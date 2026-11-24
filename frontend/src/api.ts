@@ -108,6 +108,13 @@ export interface ConnectionTestResult {
   version?: string;
 }
 
+export interface FireflyTestResult {
+  status: "ok" | "error";
+  detail?: string;
+  version?: string;
+  api_version?: string;
+}
+
 export interface VersionInfo {
   version: string;
   update_available: boolean;
@@ -330,6 +337,8 @@ export const api = {
     request<{ translated: string }>("/translate-prompt", { method: "POST", body: JSON.stringify({ text, target_language: targetLanguage }) }),
 
   testPaperlessConnection: () => request<ConnectionTestResult>("/paperless/test"),
+  testFireflyConnection: (url: string, token: string) =>
+    request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>
     request<MetadataSuggestionResponse>("/queue", { method: "POST", body: JSON.stringify(suggestion) }),
 

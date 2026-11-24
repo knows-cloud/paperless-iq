@@ -321,3 +321,13 @@ Inheritance is what makes this safe to ship without a data migration. Settings p
 **Rule:** A new per-role setting defaults to empty and inherits when empty — never copy the LLM value into the role field at save time, or you freeze what should track. Resolve roles through the registry accessors, not `providers.get(<name>)`; the registry still subclasses `dict` for older call sites, but new code must not rely on that. Any new role secret goes through all four `settings_service.py` touchpoints (`CREDENTIAL_FIELDS`, `_BYTES_CREDENTIAL_FIELDS`, `_ENV_MAP`, `*_stored`) and the UI must send `__REDACTED__` when the field is untouched — a blank field means "unchanged", never "erase".
 
 Most important: **the effective embed endpoint is part of the index's identity.** `embed_changed` compares `effective_embed_endpoint()` alongside provider and model, because the same model name served by a different host produces incompatible vectors, and mixing two vector spaces in one collection degrades retrieval with no error and no warning. Credentials are deliberately excluded from that comparison — rotating a key against the same endpoint yields identical vectors and must not prompt a needless re-index. Any future per-role endpoint that feeds embeddings must be added to `effective_embed_endpoint()`.
+
+---
+
+## D-28 · Feature modules ship as an `APIRouter` package; `main.py` only includes it
+
+**Decision:** New, optional feature areas live in their own package under `backend/<module>/` with a `router.py` exposing `make_router(get_config, require_perm) -> APIRouter`. `main.py` contains exactly one `app.include_router(...)` line per module and nothing else module-specific. Dependencies that live in `main.py` (config access, `require_perm`) are **injected** into the factory instead of imported, because the module is imported by `main.py` and importing back would create a cycle. The first module is Firefly III (`backend/firefly/`).
+
+**Rationale:** `main.py` already holds every route, both automation loops and the background tasks (~4 500 lines). An optional integration with its own client, data model and UI has no reason to grow it further, and keeping it in a package means it can be disabled, tested and reviewed on its own.
+
+**Rule:** A module is **off by default** (`<module>_enabled = False`) and must not change behaviour for installs that don't enable it. Module routes use the same `require_perm` dependency and session rules (D-05) as core routes. Module settings stay on `PaperlessIQConfig` (one settings blob, D-13), and module secrets follow the four `settings_service.py` touchpoints from D-27. Note for debugging: since FastAPI 0.16x an included router appears in `app.routes` as a single `_IncludedRouter` entry, not as its individual paths.

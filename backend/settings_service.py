@@ -64,6 +64,7 @@ CREDENTIAL_FIELDS = frozenset(
         "qdrant_api_key",
         "embed_credentials",
         "rerank_api_key",
+        "firefly_token",
     }
 )
 
@@ -71,7 +72,7 @@ CREDENTIAL_FIELDS = frozenset(
 # must be encoded to bytes before being placed on the model. webhook_secret is
 # a plain str field and is excluded.
 _BYTES_CREDENTIAL_FIELDS = frozenset(
-    {"llm_credentials", "qdrant_api_key", "embed_credentials", "rerank_api_key"}
+    {"llm_credentials", "qdrant_api_key", "embed_credentials", "rerank_api_key", "firefly_token"}
 )
 
 # Placeholder used in exported config files and masked API responses
@@ -144,6 +145,11 @@ _ENV_MAP: dict[str, tuple[str, type]] = {
     "qdrant_hnsw_m":               ("PIQ_QDRANT_HNSW_M", int),
     "qdrant_quantization":         ("PIQ_QDRANT_QUANTIZATION", str),
     "qdrant_hybrid_search":        ("PIQ_QDRANT_HYBRID_SEARCH", bool),
+    # Firefly III module (token is a credential — encoded to bytes below)
+    "firefly_enabled":             ("PIQ_FIREFLY_ENABLED", bool),
+    "firefly_url":                 ("PIQ_FIREFLY_URL", str),
+    "firefly_token":               ("PIQ_FIREFLY_TOKEN", str),
+    "firefly_timezone":            ("PIQ_FIREFLY_TIMEZONE", str),
 }
 
 
@@ -291,6 +297,7 @@ class SettingsService:
         data["qdrant_api_key_stored"] = bool(self._config.qdrant_api_key)
         data["embed_credentials_stored"] = bool(self._config.embed_credentials)
         data["rerank_api_key_stored"] = bool(self._config.rerank_api_key)
+        data["firefly_token_stored"] = bool(self._config.firefly_token)
 
         for field in CREDENTIAL_FIELDS:
             if data.get(field):  # only redact when non-empty

@@ -75,6 +75,26 @@ not the settings database (see [Environment variables](#environment-variables-no
 
 ---
 
+## Firefly III
+
+Optional module (off by default) that talks to a Firefly III instance through its REST API.
+It never touches the Firefly database or host, and the bank import keeps running in
+Firefly's own Data Importer.
+
+| Setting | Key | Default | Notes & caveats |
+|---------|-----|---------|-----------------|
+| Enable module | `firefly_enabled` | `false` | Off = all Firefly pages and routes disabled. The connection test works either way. |
+| Firefly III URL | `firefly_url` | `""` | Base URL as reachable **from the Paperless IQ server**; a trailing `/api/v1` is stripped. |
+| Personal Access Token | `firefly_token` | `""` | Stored **encrypted**. Firefly III tokens are always read-write — Paperless IQ only writes after you approve a proposal. Leaving the field blank keeps the stored token. The connection test uses the stored token only against the stored URL. |
+| Time zone | `firefly_timezone` | `Europe/Berlin` | IANA zone for comparing booking dates (bank imports often sit at 22:00/23:00 UTC of the previous day). |
+| Order number pattern | `firefly_order_regex` | Amazon, `-` or `.` separators | Regular expression that finds shop order numbers in the bank text. Validated on save. |
+| Tag prefix | `firefly_tag_prefix` | `piq` | Prefix for tags Paperless IQ writes (`piq:split`, …). `a-z 0-9 _ -`, max 20. |
+| Re-match schedule | `firefly_rematch_cron` | empty | Cron for retrying orders whose bank booking had not arrived yet. Empty = manual only. |
+
+Environment overrides (first start only, like all `PIQ_*`): `PIQ_FIREFLY_ENABLED`, `PIQ_FIREFLY_URL`, `PIQ_FIREFLY_TOKEN`, `PIQ_FIREFLY_TIMEZONE`.
+
+---
+
 ## AI Provider
 
 ### LLM

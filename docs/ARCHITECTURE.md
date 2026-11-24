@@ -153,6 +153,9 @@ Loads `PaperlessIQConfig` from the database; falls back to `PIQ_*` env vars on f
 `ApprovalQueue` — methods to list, approve, reject, and bulk-action suggestions, handling entity creation when `allow_new` policies are active.
 `InboxMonitor` — fetches documents tagged with the inbox tag that haven't been seen before.
 
+### `backend/firefly/` (optional module, D-28)
+Firefly III integration, off unless `firefly_enabled`. `client.py` — async Firefly III API client (`httpx`, base URL + Personal Access Token, pagination, error mapping that never echoes the token; `put_group` enforces `group_title` for multi-split updates). `router.py` — `make_router(get_config, require_perm)`, mounted under `/api/firefly`. Roadmap and data model: `docs/FIREFLY_PLAN.md` (working doc).
+
 ---
 
 ## 3. Frontend Structure
@@ -300,6 +303,7 @@ This means every save is a full replacement — the backend receives the complet
 - LLM API keys and Bedrock secrets are Fernet-encrypted with `SECRET_KEY` before being stored in SQLite. Plaintext never appears in logs or API responses.
 - Bedrock `__KEEP__` sentinel: the frontend sends `"__KEEP__"` for secret sub-fields that weren't changed; the backend retains the existing encrypted value.
 - `PAPERLESS_TOKEN` is stored in the environment only (not in the settings DB) and injected at request time.
+- The Firefly III token (`firefly_token`) is a settings credential like the API keys. The connection test only sends the *stored* token to the *stored* URL; testing a different URL requires typing the token again, so a settings user cannot redirect the saved token to another host.
 
 ### Authentication
 - Session tokens are HMAC-SHA256 signed (`jti.username_b64.exp.sig`) using the machine key. Valid for 7 days. Revocation is in-memory (cleared on restart).

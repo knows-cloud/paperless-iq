@@ -61,6 +61,7 @@ from backend.auth import (
     validate_paperless_credentials,
 )
 from backend.database import AsyncSessionLocal, get_session
+from backend.firefly.router import make_router as _make_firefly_router
 from backend.grooming import GroomingService
 from backend.inbox_monitor import InboxMonitor, Scheduler
 from backend.keystore import get_machine_key
@@ -1536,6 +1537,10 @@ async def rate_limit_middleware(request: Request, call_next):
                     headers={"Retry-After": str(retry_after)},
                 )
     return await call_next(request)
+
+
+# Optional feature modules (D-28): each ships an APIRouter package; main.py only includes it.
+app.include_router(_make_firefly_router(lambda: _settings_svc.config, require_perm))
 
 
 @app.get("/health", tags=["system"])
