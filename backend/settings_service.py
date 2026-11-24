@@ -56,6 +56,25 @@ def _decrypt_creds(stored: str) -> str:
 
 logger = logging.getLogger(__name__)
 
+# Credentials that are only valid for one URL: (url field, credential field).
+# Every path that changes the config (update, import) goes through
+# _bind_url_credentials so a stored secret never follows a URL to another host.
+_URL_BOUND_CREDENTIALS: tuple[tuple[str, str], ...] = (
+    ("firefly_url", "firefly_token"),
+)
+
+
+def _bind_url_credentials(old: PaperlessIQConfig, new: PaperlessIQConfig, supplied: dict[str, Any]) -> PaperlessIQConfig:
+    """Clear a stored credential whose URL changed without a new credential being supplied."""
+    for url_field, cred_field in _URL_BOUND_CREDENTIALS:
+        if (
+            getattr(new, url_field) != getattr(old, url_field)
+            and cred_field not in supplied
+            and getattr(new, cred_field)
+        ):
+            new = new.model_copy(update={cred_field: b""})
+    return new
+
 # Fields that contain credentials and must be redacted on export / API response
 CREDENTIAL_FIELDS = frozenset(
     {
@@ -358,16 +377,7 @@ class SettingsService:
         current.update(values)
 
         try:
-            new_config = PaperlessIQConfig(**current)
-            # A stored Firefly token is bound to the URL it was saved with: if the
-            # URL changes without a new token, drop the token instead of sending
-            # it to the new host (same reasoning as the connection-test guard).
-            if (
-                new_config.firefly_url != self._config.firefly_url
-                and "firefly_token" not in values
-                and new_config.firefly_token
-            ):
-                new_config = new_config.model_copy(update={"firefly_token": b""})
+            new_config = _bind_url_credentials(self._config, PaperlessIQConfig(**current), values)
         except ValidationError as exc:
             errors = "; ".join(
                 f"{'.'.join(str(loc) for loc in e['loc'])}: {e['msg']}"
@@ -437,7 +447,7 @@ class SettingsService:
             current = self._config.model_dump()
             current.update(valid_values)
             try:
-                self._config = PaperlessIQConfig(**current)
+                self._config = _bind_url_credentials(self._config, PaperlessIQConfig(**current), valid_values)
             except ValidationError:
                 pass
 

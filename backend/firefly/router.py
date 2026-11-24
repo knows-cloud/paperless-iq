@@ -53,11 +53,15 @@ def make_router(
         try:
             client = client_from_config(config)
         except FireflyError as exc:
-            return {"connected": False, "detail": str(exc), "url": config.firefly_url}
+            if exc.remote:
+                logger.warning("Firefly /info failed: %s (%s)", exc.generic, exc.remote)
+            return {"connected": False, "detail": exc.generic, "url": config.firefly_url}
         try:
             about = await client.about()
         except FireflyError as exc:
-            return {"connected": False, "detail": str(exc), "url": config.firefly_url}
+            if exc.remote:
+                logger.warning("Firefly /info failed: %s (%s)", exc.generic, exc.remote)
+            return {"connected": False, "detail": exc.generic, "url": config.firefly_url}
         finally:
             await client.aclose()
         return {"connected": True, "version": str(about.get("version") or ""), "url": config.firefly_url}

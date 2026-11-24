@@ -197,3 +197,31 @@ async def test_connection_test_does_not_echo_remote_body(app_client) -> None:
     assert resp.json()["status"] == "error"
     assert "HTTP 403" in resp.json()["detail"]
     assert "INTERNAL-SECRET" not in resp.text
+
+
+def test_config_import_also_drops_token_on_url_change(restore_settings) -> None:
+    svc = restore_settings
+    svc._config = svc.config.model_copy(update={"firefly_url": "http://ff.test", "firefly_token": b"stored"})
+    svc.import_config({"firefly_url": "http://evil.test", "firefly_token": "__REDACTED__"})
+    assert svc.config.firefly_url == "http://evil.test"
+    assert svc.config.firefly_token == b""
+
+
+@pytest.mark.asyncio
+async def test_info_does_not_echo_remote_body(app_client, restore_settings) -> None:
+    import httpx
+
+    from backend.firefly.client import FireflyClient
+
+    restore_settings._config = restore_settings.config.model_copy(update={
+        "firefly_enabled": True, "firefly_url": "http://ff.test", "firefly_token": b"stored",
+    })
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"message": "INTERNAL-SECRET"})
+
+    with patch("backend.firefly.router.client_from_config",
+               lambda c: FireflyClient(c.firefly_url, "stored", transport=httpx.MockTransport(handler))):
+        resp = await app_client.get("/api/firefly/info")
+    assert resp.json()["connected"] is False
+    assert "INTERNAL-SECRET" not in resp.text
