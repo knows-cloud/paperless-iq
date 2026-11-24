@@ -20,11 +20,19 @@ _MAX_PAGES = 500  # hard stop against a misbehaving server (500 × 50 = 25k rows
 
 
 class FireflyError(Exception):
-    """A Firefly API call failed. ``status`` is the HTTP status (0 = no response)."""
+    """A Firefly API call failed. ``status`` is the HTTP status (0 = no response).
 
-    def __init__(self, message: str, status: int = 0) -> None:
-        super().__init__(message)
+    ``str(exc)`` includes Firefly's own error text (useful for validation errors
+    against the configured instance). ``exc.generic`` is the same message
+    *without* any text taken from the response body — use it wherever the URL
+    may be user-supplied, so the endpoint cannot be used to read other hosts.
+    """
+
+    def __init__(self, message: str, status: int = 0, remote: str = "") -> None:
+        super().__init__(f"{message}: {remote}" if remote else message)
         self.status = status
+        self.generic = message
+        self.remote = remote
 
 
 class FireflyClient:
@@ -84,7 +92,7 @@ class FireflyClient:
                         msg = f"{msg} {first[0]}".strip()
             except Exception:
                 pass  # non-JSON error body: status code alone is enough
-            raise FireflyError(f"Firefly III returned HTTP {resp.status_code}" + (f": {msg[:300]}" if msg else ""), resp.status_code)
+            raise FireflyError(f"Firefly III returned HTTP {resp.status_code}", resp.status_code, msg[:300])
         if resp.status_code == 204 or not resp.content:
             return {}
         try:

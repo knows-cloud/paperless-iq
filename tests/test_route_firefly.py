@@ -51,6 +51,7 @@ def fake_client():
     _FakeClient.fail = None
     with patch("backend.firefly.router.FireflyClient", _FakeClient):
         yield _FakeClient
+    _FakeClient.fail = None
 
 
 @pytest.mark.asyncio
@@ -117,3 +118,82 @@ async def test_connection_test_reports_error(app_client, fake_client) -> None:
 async def test_connection_test_requires_url_and_token(app_client) -> None:
     resp = await app_client.post("/api/firefly/test", json={})
     assert resp.json()["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_module_routes_404_when_disabled(app_client, restore_settings) -> None:
+    restore_settings._config = restore_settings.config.model_copy(update={"firefly_enabled": False})
+    resp = await app_client.get("/api/firefly/info")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_info_when_enabled(app_client, restore_settings, fake_client) -> None:
+    restore_settings._config = restore_settings.config.model_copy(update={
+        "firefly_enabled": True, "firefly_url": "http://ff.test", "firefly_token": b"stored",
+    })
+
+    with patch("backend.firefly.router.client_from_config", lambda c: _FakeClient(c.firefly_url, "stored")):
+        resp = await app_client.get("/api/firefly/info")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body == {"connected": True, "version": "6.7.9", "url": "http://ff.test"}
+    assert "stored" not in resp.text
+
+
+@pytest.mark.asyncio
+async def test_me_reports_can_firefly_only_when_enabled(app_client, restore_settings) -> None:
+    restore_settings._config = restore_settings.config.model_copy(update={"firefly_enabled": False})
+    assert (await app_client.get("/api/piq-users/me")).json()["can_firefly"] is False
+    restore_settings._config = restore_settings.config.model_copy(update={"firefly_enabled": True})
+    assert (await app_client.get("/api/piq-users/me")).json()["can_firefly"] is True
+
+
+def test_module_perm_gate() -> None:
+    from types import SimpleNamespace
+
+    from backend.main import _module_disabled_detail
+    off = SimpleNamespace(firefly_enabled=False, grooming_enabled=False)
+    on = SimpleNamespace(firefly_enabled=True, grooming_enabled=True)
+    assert "Firefly" in _module_disabled_detail("can_firefly", off)
+    assert "Grooming" in _module_disabled_detail("can_groom", off)
+    assert _module_disabled_detail("can_firefly", on) == ""
+    assert _module_disabled_detail("can_settings", off) == ""
+
+
+@pytest.mark.asyncio
+async def test_changing_url_drops_stored_token(app_client, no_persist, restore_settings) -> None:
+    """A stored token must never follow a URL change to another host."""
+    await app_client.put("/api/settings", json={"firefly_url": "http://ff.test", "firefly_token": "stored-pat"})
+    await app_client.put("/api/settings", json={"firefly_url": "http://evil.test", "firefly_token": "__REDACTED__"})
+    assert restore_settings.config.firefly_token == b""
+    assert (await app_client.get("/api/settings")).json()["firefly_token_stored"] is False
+
+    # Same URL (cosmetic difference) keeps it; URL change with a new token stores the new one.
+    await app_client.put("/api/settings", json={"firefly_url": "http://ff.test", "firefly_token": "pat-2"})
+    await app_client.put("/api/settings", json={"firefly_url": "http://ff.test/api/v1/", "firefly_token": "__REDACTED__"})
+    assert restore_settings.config.firefly_token == b"pat-2"
+    await app_client.put("/api/settings", json={"firefly_url": "http://ff2.test", "firefly_token": "pat-3"})
+    assert restore_settings.config.firefly_token == b"pat-3"
+
+
+@pytest.mark.asyncio
+async def test_connection_test_does_not_echo_remote_body(app_client) -> None:
+    """The test endpoint may target any URL; it must not relay the remote server's text."""
+    import httpx
+
+    from backend.firefly import router as ff_router
+
+    real = ff_router.FireflyClient
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"message": "INTERNAL-SECRET-PAGE-CONTENT"})
+
+    def factory(url: str, token: str):
+        return real(url, token, transport=httpx.MockTransport(handler))
+
+    with patch("backend.firefly.router.FireflyClient", factory):
+        resp = await app_client.post("/api/firefly/test", json={"url": "http://10.0.0.1", "token": "x"})
+    assert resp.json()["status"] == "error"
+    assert "HTTP 403" in resp.json()["detail"]
+    assert "INTERNAL-SECRET" not in resp.text

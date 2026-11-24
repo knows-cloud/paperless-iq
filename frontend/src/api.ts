@@ -115,6 +115,13 @@ export interface FireflyTestResult {
   api_version?: string;
 }
 
+export interface FireflyInfo {
+  connected: boolean;
+  version?: string;
+  url?: string;
+  detail?: string;
+}
+
 export interface VersionInfo {
   version: string;
   update_available: boolean;
@@ -137,6 +144,7 @@ export interface UserPermissions {
   can_discover: boolean;
   can_settings: boolean;
   can_groom: boolean;
+  can_firefly: boolean;
   updated_at?: string | null;
   has_piq_record?: boolean;
 }
@@ -337,6 +345,7 @@ export const api = {
     request<{ translated: string }>("/translate-prompt", { method: "POST", body: JSON.stringify({ text, target_language: targetLanguage }) }),
 
   testPaperlessConnection: () => request<ConnectionTestResult>("/paperless/test"),
+  getFireflyInfo: () => request<FireflyInfo>("/firefly/info"),
   testFireflyConnection: (url: string, token: string) =>
     request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>

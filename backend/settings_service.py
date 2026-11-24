@@ -359,6 +359,15 @@ class SettingsService:
 
         try:
             new_config = PaperlessIQConfig(**current)
+            # A stored Firefly token is bound to the URL it was saved with: if the
+            # URL changes without a new token, drop the token instead of sending
+            # it to the new host (same reasoning as the connection-test guard).
+            if (
+                new_config.firefly_url != self._config.firefly_url
+                and "firefly_token" not in values
+                and new_config.firefly_token
+            ):
+                new_config = new_config.model_copy(update={"firefly_token": b""})
         except ValidationError as exc:
             errors = "; ".join(
                 f"{'.'.join(str(loc) for loc in e['loc'])}: {e['msg']}"

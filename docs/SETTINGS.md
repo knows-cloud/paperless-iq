@@ -85,7 +85,7 @@ Firefly's own Data Importer.
 |---------|-----|---------|-----------------|
 | Enable module | `firefly_enabled` | `false` | Off = all Firefly pages and routes disabled. The connection test works either way. |
 | Firefly III URL | `firefly_url` | `""` | Base URL as reachable **from the Paperless IQ server**; a trailing `/api/v1` is stripped. |
-| Personal Access Token | `firefly_token` | `""` | Stored **encrypted**. Firefly III tokens are always read-write — Paperless IQ only writes after you approve a proposal. Leaving the field blank keeps the stored token. The connection test uses the stored token only against the stored URL. |
+| Personal Access Token | `firefly_token` | `""` | Stored **encrypted**. Firefly III tokens are always read-write — Paperless IQ only writes after you approve a proposal. Leaving the field blank keeps the stored token. The connection test uses the stored token only against the stored URL. **Changing the URL clears the stored token** unless a new one is entered in the same save. |
 | Time zone | `firefly_timezone` | `Europe/Berlin` | IANA zone for comparing booking dates (bank imports often sit at 22:00/23:00 UTC of the previous day). |
 | Order number pattern | `firefly_order_regex` | Amazon, `-` or `.` separators | Regular expression that finds shop order numbers in the bank text. Validated on save. |
 | Tag prefix | `firefly_tag_prefix` | `piq` | Prefix for tags Paperless IQ writes (`piq:split`, …). `a-z 0-9 _ -`, max 20. |

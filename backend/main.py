@@ -1412,6 +1412,22 @@ async def _check_can_access(username: str) -> bool:
         return bool(perms.can_access)
 
 
+# Permissions that belong to an optional module are only effective while the
+# module is enabled: perm → (config flag, message when disabled).
+_MODULE_PERMS: dict[str, tuple[str, str]] = {
+    "can_groom": ("grooming_enabled", "Grooming is not enabled. Enable it in Settings → AI Provider."),
+    "can_firefly": ("firefly_enabled", "The Firefly III module is not enabled. Enable it in Settings → Firefly III."),
+}
+
+
+def _module_disabled_detail(perm: str, config: Any) -> str:
+    """Return the 403 message if *perm* belongs to a disabled module, else ''."""
+    gate = _MODULE_PERMS.get(perm)
+    if gate and not getattr(config, gate[0], False):
+        return gate[1]
+    return ""
+
+
 def require_perm(*perms: str):
     """Return a FastAPI dependency that checks one or more permission flags.
 
@@ -1433,19 +1449,17 @@ def require_perm(*perms: str):
         perms_row = result.scalar_one_or_none()
         config = _settings_svc.config
         if perms_row and perms_row.ng_admin and config.sync_ng_admins:
-            # ng_admin bypass, but still gate can_groom on grooming_enabled
-            if perms == ("can_groom",) and not getattr(config, "grooming_enabled", False):
+            # ng_admin bypass, but module permissions stay gated on their module switch
+            if len(perms) == 1 and _module_disabled_detail(perms[0], config):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Grooming is not enabled. Enable it in Settings → AI Provider.",
+                    detail=_module_disabled_detail(perms[0], config),
                 )
             return
         if perms_row and any(getattr(perms_row, p, False) for p in perms):
-            if "can_groom" in perms and not getattr(config, "grooming_enabled", False):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Grooming is not enabled. Enable it in Settings → AI Provider.",
-                )
+            for p in perms:
+                if detail := _module_disabled_detail(p, config):
+                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
             return
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -3998,6 +4012,7 @@ async def get_my_permissions(request: Request) -> dict:
     response so unauthenticated dev mode works without front-end guards.
     """
     grooming_enabled = getattr(_settings_svc.config, "grooming_enabled", False)
+    firefly_enabled = getattr(_settings_svc.config, "firefly_enabled", False)
     if not _is_auth_required():
         return {
             "username": "anonymous",
@@ -4009,6 +4024,7 @@ async def get_my_permissions(request: Request) -> dict:
             "can_discover": True,
             "can_settings": True,
             "can_groom": grooming_enabled,
+            "can_firefly": firefly_enabled,
         }
 
     username = getattr(request.state, "user", None)
@@ -4028,10 +4044,12 @@ async def get_my_permissions(request: Request) -> dict:
                 "can_discover": False,
                 "can_settings": False,
                 "can_groom": False,
+                "can_firefly": False,
             }
         config = _settings_svc.config
         effective_all = row.ng_admin and config.sync_ng_admins
         grooming_enabled = getattr(config, "grooming_enabled", False)
+        firefly_enabled = getattr(config, "firefly_enabled", False)
         return {
             "username": row.username,
             "ng_admin": row.ng_admin,
@@ -4042,6 +4060,7 @@ async def get_my_permissions(request: Request) -> dict:
             "can_discover": effective_all or row.can_discover,
             "can_settings": effective_all or row.can_settings,
             "can_groom": ((effective_all or row.can_groom) and grooming_enabled),
+            "can_firefly": ((effective_all or row.can_firefly) and firefly_enabled),
         }
 
 
@@ -4073,6 +4092,7 @@ async def list_piq_users(
             "can_discover": effective_all or row.can_discover,
             "can_settings": effective_all or row.can_settings,
             "can_groom": effective_all or row.can_groom,
+            "can_firefly": effective_all or row.can_firefly,
             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
             "has_piq_record": True,
         }
@@ -4101,6 +4121,8 @@ async def list_piq_users(
                                 "can_analyze": False,
                                 "can_discover": False,
                                 "can_settings": False,
+                                "can_groom": False,
+                                "can_firefly": False,
                                 "updated_at": None,
                                 "has_piq_record": False,
                             }
@@ -4119,6 +4141,7 @@ class PiqUserUpdate(BaseModel):
     can_discover: bool = False
     can_settings: bool = False
     can_groom: bool = False
+    can_firefly: bool = False
 
 
 @app.put("/api/piq-users/{username}", tags=["users"],
@@ -4140,6 +4163,7 @@ async def update_piq_user(
     row.can_discover = body.can_discover
     row.can_settings = body.can_settings
     row.can_groom = body.can_groom
+    row.can_firefly = body.can_firefly
     row.updated_at = datetime.now(UTC)
     await session.commit()
     return {"detail": f"Permissions updated for '{username}'."}

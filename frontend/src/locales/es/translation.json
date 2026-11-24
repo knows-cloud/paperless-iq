@@ -612,7 +612,7 @@
   "firefly.settings.enabled.label": "Activar el módulo Firefly III",
   "firefly.settings.enabled.tip": "Desactivado, todas las páginas y rutas API de Firefly quedan inactivas. La prueba de conexión funciona igualmente.",
   "firefly.settings.url.label": "URL de Firefly III",
-  "firefly.settings.url.description": "URL base accesible desde el servidor de Paperless IQ, sin /api/v1.",
+  "firefly.settings.url.description": "URL base accesible desde el servidor de Paperless IQ, sin /api/v1. Si la cambias, vuelve a introducir el token.",
   "firefly.settings.token.label": "Token de acceso personal",
   "firefly.settings.token.description": "Créalo en Firefly III en Opciones → Perfil → OAuth → Tokens de acceso personal. Se guarda cifrado.",
   "firefly.settings.token.writeWarning": "Los tokens de Firefly III siempre tienen acceso completo de lectura y escritura. Paperless IQ solo modifica transacciones tras tu aprobación; cada cambio queda en el registro de auditoría y se puede revertir.",
@@ -625,5 +625,17 @@
   "firefly.settings.tagPrefix.label": "Prefijo de etiquetas",
   "firefly.settings.tagPrefix.tip": "Prefijo de las etiquetas que Paperless IQ escribe en Firefly III, p. ej. piq:split. Solo minúsculas, dígitos, _ y -.",
   "firefly.settings.rematchCron.label": "Programación de reasociación (cron)",
-  "firefly.settings.rematchCron.tip": "Reintenta pedidos cuyo movimiento bancario aún no había llegado. Vacío = solo manual."
+  "firefly.settings.rematchCron.tip": "Reintenta pedidos cuyo movimiento bancario aún no había llegado. Vacío = solo manual.",
+  "nav.firefly": "Firefly III",
+  "acl.perm.firefly": "Firefly III",
+  "firefly.tabs.orders": "Pedidos online",
+  "firefly.tabs.mapping": "Asignaciones",
+  "firefly.tabs.review": "Revisión",
+  "firefly.tabs.status": "Estado",
+  "firefly.orders.placeholder": "Sube exportaciones de pedidos, asócialas a transacciones de Firefly III y divide los pagos por artículo. Llega con la próxima actualización.",
+  "firefly.mapping.placeholder": "Asigna categoría, etiquetas y tipo de coste (fijo/variable) por contraparte. Llega en una actualización posterior.",
+  "firefly.review.placeholder": "Transacciones sin categoría y nuevas contrapartes con sugerencias. Llega en una actualización posterior.",
+  "firefly.status.connection": "Conexión",
+  "firefly.status.connected": "Conectado — Firefly III {{version}}",
+  "firefly.status.notConnected": "No conectado"
 }

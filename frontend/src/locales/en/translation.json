@@ -612,7 +612,7 @@
   "firefly.settings.enabled.label": "Enable Firefly III module",
   "firefly.settings.enabled.tip": "When off, all Firefly pages and API routes are disabled. The connection test works either way.",
   "firefly.settings.url.label": "Firefly III URL",
-  "firefly.settings.url.description": "Base URL as reachable from the Paperless IQ server, without /api/v1.",
+  "firefly.settings.url.description": "Base URL as reachable from the Paperless IQ server, without /api/v1. Changing it requires entering the token again.",
   "firefly.settings.token.label": "Personal Access Token",
   "firefly.settings.token.description": "Create it in Firefly III under Options → Profile → OAuth → Personal Access Tokens. Stored encrypted.",
   "firefly.settings.token.writeWarning": "Firefly III tokens always have full read and write access. Paperless IQ only changes transactions after you approve a proposal, and every change is written to the audit log and can be reverted.",
@@ -625,5 +625,17 @@
   "firefly.settings.tagPrefix.label": "Tag prefix",
   "firefly.settings.tagPrefix.tip": "Prefix for tags Paperless IQ writes to Firefly III, e.g. piq:split. Lowercase letters, digits, _ and - only.",
   "firefly.settings.rematchCron.label": "Re-match schedule (cron)",
-  "firefly.settings.rematchCron.tip": "Retries orders whose bank booking had not arrived yet. Empty = manual only."
+  "firefly.settings.rematchCron.tip": "Retries orders whose bank booking had not arrived yet. Empty = manual only.",
+  "nav.firefly": "Firefly III",
+  "acl.perm.firefly": "Firefly III",
+  "firefly.tabs.orders": "Shop orders",
+  "firefly.tabs.mapping": "Mapping",
+  "firefly.tabs.review": "Review",
+  "firefly.tabs.status": "Status",
+  "firefly.orders.placeholder": "Upload shop order exports, match them to Firefly III transactions and split payments by item. Coming in the next update.",
+  "firefly.mapping.placeholder": "Assign categories, tags and fixed/variable cost type per counterparty. Coming in a later update.",
+  "firefly.review.placeholder": "Uncategorised transactions and new counterparties with suggestions. Coming in a later update.",
+  "firefly.status.connection": "Connection",
+  "firefly.status.connected": "Connected — Firefly III {{version}}",
+  "firefly.status.notConnected": "Not connected"
 }

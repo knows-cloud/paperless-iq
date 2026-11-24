@@ -612,7 +612,7 @@
   "firefly.settings.enabled.label": "Firefly-III-Modul aktivieren",
   "firefly.settings.enabled.tip": "Wenn aus, sind alle Firefly-Seiten und -API-Routen deaktiviert. Der Verbindungstest funktioniert trotzdem.",
   "firefly.settings.url.label": "Firefly-III-URL",
-  "firefly.settings.url.description": "Basis-URL, wie sie vom Paperless-IQ-Server erreichbar ist, ohne /api/v1.",
+  "firefly.settings.url.description": "Basis-URL, wie sie vom Paperless-IQ-Server erreichbar ist, ohne /api/v1. Nach einer Änderung muss der Token neu eingegeben werden.",
   "firefly.settings.token.label": "Persönliches Zugriffstoken",
   "firefly.settings.token.description": "In Firefly III unter Optionen → Profil → OAuth → Persönliche Zugriffstokens anlegen. Wird verschlüsselt gespeichert.",
   "firefly.settings.token.writeWarning": "Firefly-III-Tokens haben immer vollen Lese- und Schreibzugriff. Paperless IQ ändert Buchungen nur nach deiner Freigabe; jede Änderung landet im Audit-Log und lässt sich rückgängig machen.",
@@ -625,5 +625,17 @@
   "firefly.settings.tagPrefix.label": "Tag-Präfix",
   "firefly.settings.tagPrefix.tip": "Präfix für Tags, die Paperless IQ in Firefly III setzt, z. B. piq:split. Nur Kleinbuchstaben, Ziffern, _ und -.",
   "firefly.settings.rematchCron.label": "Zeitplan für erneute Zuordnung (Cron)",
-  "firefly.settings.rematchCron.tip": "Versucht Bestellungen erneut, deren Bankbuchung noch nicht da war. Leer = nur manuell."
+  "firefly.settings.rematchCron.tip": "Versucht Bestellungen erneut, deren Bankbuchung noch nicht da war. Leer = nur manuell.",
+  "nav.firefly": "Firefly III",
+  "acl.perm.firefly": "Firefly III",
+  "firefly.tabs.orders": "Shop-Bestellungen",
+  "firefly.tabs.mapping": "Zuordnung",
+  "firefly.tabs.review": "Prüfen",
+  "firefly.tabs.status": "Status",
+  "firefly.orders.placeholder": "Bestell-Exporte hochladen, Firefly-III-Buchungen zuordnen und Zahlungen nach Artikeln aufteilen. Kommt mit dem nächsten Update.",
+  "firefly.mapping.placeholder": "Kategorie, Tags und Kostenart (fix/variabel) je Gegenkonto festlegen. Kommt mit einem späteren Update.",
+  "firefly.review.placeholder": "Unkategorisierte Buchungen und neue Gegenkonten mit Vorschlägen. Kommt mit einem späteren Update.",
+  "firefly.status.connection": "Verbindung",
+  "firefly.status.connected": "Verbunden – Firefly III {{version}}",
+  "firefly.status.notConnected": "Nicht verbunden"
 }

@@ -612,7 +612,7 @@
   "firefly.settings.enabled.label": "Activer le module Firefly III",
   "firefly.settings.enabled.tip": "Désactivé, toutes les pages et routes API Firefly sont inactives. Le test de connexion fonctionne dans tous les cas.",
   "firefly.settings.url.label": "URL de Firefly III",
-  "firefly.settings.url.description": "URL de base accessible depuis le serveur Paperless IQ, sans /api/v1.",
+  "firefly.settings.url.description": "URL de base accessible depuis le serveur Paperless IQ, sans /api/v1. En cas de modification, saisissez à nouveau le jeton.",
   "firefly.settings.token.label": "Jeton d'accès personnel",
   "firefly.settings.token.description": "À créer dans Firefly III sous Options → Profil → OAuth → Jetons d'accès personnels. Stocké chiffré.",
   "firefly.settings.token.writeWarning": "Les jetons Firefly III ont toujours un accès complet en lecture et écriture. Paperless IQ ne modifie des transactions qu'après votre validation ; chaque modification est journalisée et réversible.",
@@ -625,5 +625,17 @@
   "firefly.settings.tagPrefix.label": "Préfixe des tags",
   "firefly.settings.tagPrefix.tip": "Préfixe des tags écrits par Paperless IQ dans Firefly III, ex. piq:split. Minuscules, chiffres, _ et - uniquement.",
   "firefly.settings.rematchCron.label": "Planification du rapprochement (cron)",
-  "firefly.settings.rematchCron.tip": "Réessaie les commandes dont l'opération bancaire n'était pas encore arrivée. Vide = manuel uniquement."
+  "firefly.settings.rematchCron.tip": "Réessaie les commandes dont l'opération bancaire n'était pas encore arrivée. Vide = manuel uniquement.",
+  "nav.firefly": "Firefly III",
+  "acl.perm.firefly": "Firefly III",
+  "firefly.tabs.orders": "Commandes en ligne",
+  "firefly.tabs.mapping": "Correspondances",
+  "firefly.tabs.review": "Vérification",
+  "firefly.tabs.status": "État",
+  "firefly.orders.placeholder": "Importer les exports de commandes, les rapprocher des transactions Firefly III et répartir les paiements par article. Disponible dans la prochaine mise à jour.",
+  "firefly.mapping.placeholder": "Définir catégorie, tags et type de coût (fixe/variable) par contrepartie. Disponible dans une prochaine mise à jour.",
+  "firefly.review.placeholder": "Transactions non catégorisées et nouvelles contreparties, avec suggestions. Disponible dans une prochaine mise à jour.",
+  "firefly.status.connection": "Connexion",
+  "firefly.status.connected": "Connecté — Firefly III {{version}}",
+  "firefly.status.notConnected": "Non connecté"
 }

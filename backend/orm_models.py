@@ -191,6 +191,7 @@ class UserPermissionsORM(Base):
     can_discover: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     can_settings: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     can_groom: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    can_firefly: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
