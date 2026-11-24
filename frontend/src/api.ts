@@ -122,6 +122,19 @@ export interface FireflyInfo {
   detail?: string;
 }
 
+export interface FireflyProfile { id: number; name: string; shop: string; parser: string; items: number; orders: number; }
+export interface FireflyParser { key: string; shop: string; label: string; }
+export interface FireflyUpload {
+  id: number; profile_id: number; filename: string;
+  rows_parsed: number; items_new: number; items_duplicate: number; rows_skipped: number;
+  date_from: string | null; date_to: string | null; created_at: string | null; created_by: string;
+  already_uploaded?: boolean; orders?: number; skipped?: Array<{ line: number; reason: string }>;
+}
+export interface FireflyOrderSummary {
+  items: number; orders: number; items_with_shop_category: number;
+  months: Array<{ month: string; profile_id: number; orders: number; items: number; total: string }>;
+}
+
 export interface VersionInfo {
   version: string;
   update_available: boolean;
@@ -346,6 +359,16 @@ export const api = {
 
   testPaperlessConnection: () => request<ConnectionTestResult>("/paperless/test"),
   getFireflyInfo: () => request<FireflyInfo>("/firefly/info"),
+  getFireflyParsers: () => request<FireflyParser[]>("/firefly/parsers"),
+  getFireflyProfiles: () => request<FireflyProfile[]>("/firefly/profiles"),
+  createFireflyProfile: (name: string, parser: string) =>
+    request<FireflyProfile>("/firefly/profiles", { method: "POST", body: JSON.stringify({ name, parser }) }),
+  deleteFireflyProfile: (id: number) => request<{ detail: string }>(`/firefly/profiles/${id}`, { method: "DELETE" }),
+  uploadFireflyOrders: (profileId: number, filename: string, content: string) =>
+    request<FireflyUpload>("/firefly/uploads", { method: "POST", body: JSON.stringify({ profile_id: profileId, filename, content }) }),
+  getFireflyUploads: () => request<FireflyUpload[]>("/firefly/uploads"),
+  deleteFireflyUpload: (id: number) => request<{ detail: string }>(`/firefly/uploads/${id}`, { method: "DELETE" }),
+  getFireflyOrderSummary: () => request<FireflyOrderSummary>("/firefly/orders/summary"),
   testFireflyConnection: (url: string, token: string) =>
     request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>

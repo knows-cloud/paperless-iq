@@ -85,6 +85,7 @@ def _run_migrations_sync() -> None:
                 #   003 — document_tracking.last_embedded_at column
                 #   004 — document_tracking.last_tag_ids_json column
                 #   005 — user_permissions.can_firefly column
+                #   006 — firefly_shop_profiles / firefly_uploads / firefly_order_items
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables
@@ -99,7 +100,10 @@ def _run_migrations_sync() -> None:
                 has_last_embedded = "last_embedded_at" in dt_cols
                 has_last_tag_ids = "last_tag_ids_json" in dt_cols
                 has_firefly_perm = "can_firefly" in user_perm_cols
-                if has_grooming and has_last_embedded and has_last_tag_ids and has_firefly_perm:
+                has_firefly_orders = "firefly_order_items" in tables
+                if has_grooming and has_last_embedded and has_last_tag_ids and has_firefly_perm and has_firefly_orders:
+                    baseline = "006"
+                elif has_grooming and has_last_embedded and has_last_tag_ids and has_firefly_perm:
                     baseline = "005"
                 elif has_grooming and has_last_embedded and has_last_tag_ids:
                     baseline = "004"

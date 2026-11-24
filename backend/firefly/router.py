@@ -11,10 +11,15 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.database import get_session
+from backend.firefly import service
 from backend.firefly.client import FireflyClient, FireflyError
+from backend.firefly.orders import MAX_FILE_BYTES, PARSERS
 from backend.models import PaperlessIQConfig
 from backend.settings_service import REDACTED_PLACEHOLDER
 
@@ -31,6 +36,23 @@ def stored_token(config: PaperlessIQConfig) -> str:
 def client_from_config(config: PaperlessIQConfig) -> FireflyClient:
     """Build a client from saved settings (raises FireflyError if incomplete)."""
     return FireflyClient(config.firefly_url, stored_token(config))
+
+
+class ProfileCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    parser: str = "azad_items_csv"
+
+
+class UploadBody(BaseModel):
+    profile_id: int
+    filename: str = Field(default="", max_length=255)
+    # File text read in the browser. JSON instead of multipart keeps the app
+    # free of an extra form-parsing dependency; size is capped below.
+    content: str = Field(max_length=MAX_FILE_BYTES)
+
+
+def _bad_request(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
 def make_router(
@@ -105,5 +127,56 @@ def make_router(
             "version": str(about.get("version") or ""),
             "api_version": str(about.get("api_version") or ""),
         })
+
+    # ── Shop order import (Step 3) ───────────────────────────────────────────
+
+    @router.get("/parsers", dependencies=module_deps)
+    async def parsers() -> list[dict[str, str]]:
+        return [{"key": k, "shop": v[0], "label": v[1]} for k, v in PARSERS.items()]
+
+    @router.get("/profiles", dependencies=module_deps)
+    async def list_profiles(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
+        return await service.list_profiles(session)
+
+    @router.post("/profiles", dependencies=module_deps)
+    async def create_profile(body: ProfileCreate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        try:
+            p = await service.create_profile(session, body.name, body.parser)
+        except service.OrderImportError as exc:
+            raise _bad_request(exc) from exc
+        await session.commit()
+        return {"id": p.id, "name": p.name, "shop": p.shop, "parser": p.parser, "items": 0, "orders": 0}
+
+    @router.delete("/profiles/{profile_id}", dependencies=module_deps)
+    async def delete_profile(profile_id: int, session: AsyncSession = Depends(get_session)) -> dict[str, str]:
+        await service.delete_profile(session, profile_id)
+        await session.commit()
+        return {"detail": "deleted"}
+
+    @router.post("/uploads", dependencies=module_deps)
+    async def upload(body: UploadBody, request: Request, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        try:
+            result = await service.import_file(
+                session, body.profile_id, body.filename, body.content,
+                username=str(getattr(request.state, "user", "") or ""),
+            )
+        except service.OrderImportError as exc:
+            raise _bad_request(exc) from exc
+        await session.commit()
+        return result
+
+    @router.get("/uploads", dependencies=module_deps)
+    async def list_uploads(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
+        return await service.list_uploads(session)
+
+    @router.delete("/uploads/{upload_id}", dependencies=module_deps)
+    async def delete_upload(upload_id: int, session: AsyncSession = Depends(get_session)) -> dict[str, str]:
+        await service.delete_upload(session, upload_id)
+        await session.commit()
+        return {"detail": "deleted"}
+
+    @router.get("/orders/summary", dependencies=module_deps)
+    async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        return await service.order_summary(session)
 
     return router

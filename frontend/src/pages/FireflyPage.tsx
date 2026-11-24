@@ -3,6 +3,7 @@ import { Title, Stack, Tabs, Paper, Text, Group, Badge, Loader, Alert, Anchor } 
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
+import { OrdersTab } from "./firefly/OrdersTab";
 
 type FireflyTab = "orders" | "mapping" | "review" | "status";
 
@@ -52,7 +53,7 @@ export default function FireflyPage() {
           <Tabs.Tab value="status">{t("firefly.tabs.status")}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="orders" keepMounted={false}>
-          <ComingSoon title={t("firefly.tabs.orders")} body={t("firefly.orders.placeholder")} />
+          <OrdersTab />
         </Tabs.Panel>
         <Tabs.Panel value="mapping" keepMounted={false}>
           <ComingSoon title={t("firefly.tabs.mapping")} body={t("firefly.mapping.placeholder")} />
