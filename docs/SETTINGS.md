@@ -93,6 +93,13 @@ Firefly's own Data Importer.
 
 Environment overrides (first start only, like all `PIQ_*`): `PIQ_FIREFLY_ENABLED`, `PIQ_FIREFLY_URL`, `PIQ_FIREFLY_TOKEN`, `PIQ_FIREFLY_TIMEZONE`.
 
+**Firefly III behind single sign-on.** If Firefly III identifies users by a proxy header
+(`AUTHENTICATION_GUARD=remote_user_guard`, e.g. behind Authentik or Authelia), do **not**
+give Paperless IQ direct access to the Firefly container: anyone who can reach it directly
+can send that header and act as any user. Instead let the reverse proxy pass only
+`/api/v1/*` without the SSO step and **always strip the identity header** there. The API
+then authenticates by the Personal Access Token alone, and Paperless IQ uses the proxy URL.
+
 ---
 
 ## AI Provider
