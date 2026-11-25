@@ -12,6 +12,7 @@ from decimal import ROUND_DOWN, Decimal
 CENT = Decimal("0.01")
 EXACT_TOLERANCE = Decimal("0.02")  # bank vs. shop rounding
 _MAX_SEARCH_LINES = 14             # subset-sum search is exponential; orders are small
+_MAX_SEARCH_STEPS = 200_000        # hard budget (≈ <1 s) whatever the number of debits
 
 # Deviation codes for "amount charged vs. item sum"
 DISCOUNT = "discount"                # 0.85 ≤ ratio < 1
@@ -84,9 +85,9 @@ def _assign(lines: list[Line], debits: list[Decimal], allow_unassigned: bool) ->
 
     Depth-first search over lines sorted by size, pruning partial sums that
     overshoot. Returns ``None`` if no exact assignment exists or the order is
-    too large to search.
+    too large to search (line count or step budget exceeded).
     """
-    if len(lines) > _MAX_SEARCH_LINES:
+    if len(lines) > _MAX_SEARCH_LINES or not debits:
         return None
     tol = to_cents(EXACT_TOLERANCE)
     targets = [to_cents(d) for d in debits]
@@ -95,8 +96,16 @@ def _assign(lines: list[Line], debits: list[Decimal], allow_unassigned: bool) ->
     sums = [0] * len(debits)
     assign = [-1] * len(lines)
     choices = list(range(len(debits))) + ([-1] if allow_unassigned else [])
+    steps = 0
+
+    class _Budget(Exception):
+        pass
 
     def dfs(pos: int) -> bool:
+        nonlocal steps
+        steps += 1
+        if steps > _MAX_SEARCH_STEPS:
+            raise _Budget
         if pos == len(order):
             return all(abs(s - t) <= tol for s, t in zip(sums, targets, strict=True))
         i = order[pos]
@@ -113,7 +122,10 @@ def _assign(lines: list[Line], debits: list[Decimal], allow_unassigned: bool) ->
         assign[i] = -1
         return False
 
-    return assign if dfs(0) else None
+    try:
+        return assign if dfs(0) else None
+    except _Budget:
+        return None
 
 
 def _exact_plan(amount: Decimal, lines: list[Line]) -> DebitPlan:

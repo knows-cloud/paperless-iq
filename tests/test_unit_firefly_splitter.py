@@ -160,3 +160,13 @@ def test_components_join_orders_sharing_a_debit() -> None:
     assert comps[0][0] == ["111-0000001-0000001", "222-0000002-0000002"]
     assert [t.group_id for t in comps[0][1]] == [1, 2]
     assert comps[1][0] == ["333-0000003-0000003"]
+
+
+def test_search_is_bounded_with_many_debits() -> None:
+    import time
+    lines = [Line(i, D("1.00") + D(i) / 100) for i in range(14)]
+    debits = [D("0.50")] * 13 + [D("999.00")]  # no exact partition exists
+    t0 = time.monotonic()
+    plans = plan_debits(lines, debits)
+    assert time.monotonic() - t0 < 5
+    assert all(p.reasons == [splitter.SPLIT_PROPORTIONAL] for p in plans)
