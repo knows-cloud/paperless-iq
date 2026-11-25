@@ -321,6 +321,12 @@ class PaperlessIQConfig(BaseModel):
             raise ValueError("batch_size must be at least 1")
         return v
 
+    @field_validator("paperless_public_url", mode="before")
+    @classmethod
+    def coerce_public_url(cls, v: object) -> object:
+        """Older UI builds send null for an empty field; treat it as unset."""
+        return "" if v is None else v
+
     @field_validator("schedule_cron", "grooming_scan_cron", "firefly_rematch_cron")
     @classmethod
     def validate_cron(cls, v: str | None) -> str | None:

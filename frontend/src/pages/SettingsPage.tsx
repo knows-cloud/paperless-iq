@@ -445,7 +445,7 @@ export default function SettingsPage() {
 
     values.global_prompt_template     = promptText;
     values.discovery_system_prompt    = discoveryPrompt || null;
-    values.paperless_public_url       = paperlessPublicUrl.trim() || null;
+    values.paperless_public_url       = paperlessPublicUrl.trim();
     values.paperless_iq_internal_url  = paperlessIqInternalUrl.trim();
     values.inbox_tag_id               = inboxTagId ? Number(inboxTagId) : null;
 
