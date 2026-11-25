@@ -126,7 +126,7 @@ export default function SettingsPage() {
   // Firefly III tab
   const [firefly, setFireflyState] = useState<FireflyFormState>({
     enabled: false, url: "", token: "", timezone: "Europe/Berlin",
-    tagPrefix: "piq", orderRegex: "", rematchCron: "",
+    tagPrefix: "piq", orderRegex: "", rematchCron: "", llmFallback: false,
   });
   const setFirefly = (patch: Partial<FireflyFormState>) => setFireflyState(prev => ({ ...prev, ...patch }));
   const [fireflyTestResult, setFireflyTestResult] = useState<FireflyTestResult | null>(null);
@@ -210,6 +210,7 @@ export default function SettingsPage() {
       tagPrefix:   String(s.firefly_tag_prefix ?? "piq"),
       orderRegex:  String(s.firefly_order_regex ?? ""),
       rematchCron: String(s.firefly_rematch_cron ?? ""),
+      llmFallback: Boolean(s.firefly_llm_fallback),
     });
   }, [s]);
 
@@ -481,6 +482,7 @@ export default function SettingsPage() {
     values.firefly_tag_prefix   = firefly.tagPrefix.trim();
     values.firefly_order_regex  = firefly.orderRegex;
     values.firefly_rematch_cron = firefly.rematchCron.trim() || null;
+    values.firefly_llm_fallback = firefly.llmFallback;
     delete values.firefly_token_stored;
 
     setMsg("");

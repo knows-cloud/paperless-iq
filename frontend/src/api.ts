@@ -130,6 +130,28 @@ export interface FireflyUpload {
   date_from: string | null; date_to: string | null; created_at: string | null; created_by: string;
   already_uploaded?: boolean; orders?: number; skipped?: Array<{ line: number; reason: string }>;
 }
+export interface FireflySplit {
+  item_id: number; title: string; amount: string; category: string | null;
+  category_source: string; rule_id: number | null; order_id: string; asin: string;
+  shop_category: string; quantity: number;
+}
+export interface FireflyProposal {
+  id: number; tx_group_id: number; tx_type: string; tx_date: string; amount: string; currency: string;
+  description: string; counterparty: string; status: string; confidence: "high" | "medium" | "low";
+  reasons: string[]; order_ids: string[]; splits: FireflySplit[]; error: string | null; updated_at: string | null;
+}
+export interface FireflyProposalList { total: number; items: FireflyProposal[]; counts: Record<string, number>; }
+export interface FireflyMatchStats {
+  orders_total: number; orders_matched: number; transactions_matched: number;
+  proposals_created: number; proposals_updated: number; proposals_kept: number; proposals_removed: number;
+  skipped_already_split: number; refunds_unmatched: number; llm_queries: number; llm_rules_created: number;
+  by_confidence: Record<string, number>;
+  unmatched_orders: Array<{ order_id: string; order_date: string; total: string; items: number; profile_id: number }>;
+}
+export interface FireflyMatchState {
+  running: boolean; started_at: string | null; finished_at: string | null;
+  stats: FireflyMatchStats | null; error: string | null;
+}
 export interface FireflyOrderSummary {
   items: number; orders: number; items_with_shop_category: number;
   months: Array<{ month: string; profile_id: number; orders: number; items: number; total: string }>;
@@ -369,6 +391,13 @@ export const api = {
   getFireflyUploads: () => request<FireflyUpload[]>("/firefly/uploads"),
   deleteFireflyUpload: (id: number) => request<{ detail: string }>(`/firefly/uploads/${id}`, { method: "DELETE" }),
   getFireflyOrderSummary: () => request<FireflyOrderSummary>("/firefly/orders/summary"),
+  startFireflyMatch: () => request<FireflyMatchState>("/firefly/match", { method: "POST" }),
+  getFireflyMatch: () => request<FireflyMatchState>("/firefly/match"),
+  getFireflyProposals: (params: { status?: string; confidence?: string; limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return request<FireflyProposalList>(`/firefly/proposals?${q.toString()}`);
+  },
   testFireflyConnection: (url: string, token: string) =>
     request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>

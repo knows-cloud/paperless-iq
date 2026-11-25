@@ -311,3 +311,57 @@ class FireflyOrderItemORM(Base):
     shop_category: Mapped[str] = mapped_column(Text, nullable=False, default="")
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     unit_price: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class FireflyProposalORM(Base):
+    """A proposed category/split change for one Firefly transaction group.
+
+    One proposal per Firefly group. ``splits_json`` holds the proposed splits
+    (Decimal strings); ``original_json`` is filled with the Firefly snapshot
+    right before the change is applied (Step 6), so it can be reverted.
+    """
+
+    __tablename__ = "firefly_proposals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tx_group_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    journal_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    tx_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    tx_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    amount: Mapped[str] = mapped_column(String(20), nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    counterparty: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    # pending | approved | rejected | applied | reverted | failed
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", index=True)
+    confidence: Mapped[str] = mapped_column(String(10), nullable=False, default="low", index=True)
+    reasons: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    order_ids: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    splits_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    original_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
+
+
+class FireflyCategoryRuleORM(Base):
+    """Maps a shop item to a Firefly category.
+
+    ``kind``: ``asin`` (exact product), ``shop_category_prefix`` (longest prefix
+    of the shop's category path wins) or ``keyword`` (case-insensitive substring
+    of the item title). ``source``: ``manual``, ``learned`` or ``llm`` — LLM rules
+    are suggestions and keep a proposal at medium confidence until confirmed.
+    """
+
+    __tablename__ = "firefly_category_rules"
+    __table_args__ = (UniqueConstraint("kind", "pattern", name="uq_firefly_category_rule"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    pattern: Mapped[str] = mapped_column(Text, nullable=False)
+    firefly_category: Mapped[str] = mapped_column(String(255), nullable=False)
+    tags: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)

@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { OrdersTab } from "./firefly/OrdersTab";
+import { ProposalsTab } from "./firefly/ProposalsTab";
 
-type FireflyTab = "orders" | "mapping" | "review" | "status";
+type FireflyTab = "orders" | "proposals" | "mapping" | "review" | "status";
 
 function ComingSoon({ title, body }: { title: string; body: string }) {
   return (
@@ -48,12 +49,16 @@ export default function FireflyPage() {
       <Tabs variant="pills" value={tab} onChange={v => setTab((v as FireflyTab) ?? "orders")}>
         <Tabs.List mb="md">
           <Tabs.Tab value="orders">{t("firefly.tabs.orders")}</Tabs.Tab>
+          <Tabs.Tab value="proposals">{t("firefly.tabs.proposals")}</Tabs.Tab>
           <Tabs.Tab value="mapping">{t("firefly.tabs.mapping")}</Tabs.Tab>
           <Tabs.Tab value="review">{t("firefly.tabs.review")}</Tabs.Tab>
           <Tabs.Tab value="status">{t("firefly.tabs.status")}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="orders" keepMounted={false}>
           <OrdersTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="proposals" keepMounted={false}>
+          <ProposalsTab />
         </Tabs.Panel>
         <Tabs.Panel value="mapping" keepMounted={false}>
           <ComingSoon title={t("firefly.tabs.mapping")} body={t("firefly.mapping.placeholder")} />

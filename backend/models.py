@@ -298,6 +298,9 @@ class PaperlessIQConfig(BaseModel):
     # Shop order numbers in bank text; separators vary ("-" or ".") between banks/importers.
     firefly_order_regex: str = r"\b(\d{3}|D01)[-.](\d{7})[-.](\d{7})\b"
     firefly_tag_prefix: str = "piq"  # tags written by PIQ: <prefix>:split, <prefix>:<shop>
+    # Ask the configured LLM for a category when no rule matches. Off by default:
+    # with a cloud provider, item titles and shop categories leave the server.
+    firefly_llm_fallback: bool = False
     firefly_rematch_cron: str | None = None  # re-match orders whose bank booking arrived later
 
     @field_validator("audit_retention_days")

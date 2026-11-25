@@ -74,7 +74,7 @@ def _table_names(db_path) -> set[str]:
 
 
 # Head of the migration chain (001 → … → 006).
-_HEAD_REVISION = "006"
+_HEAD_REVISION = "007"
 
 
 def test_fresh_db_migrates_to_head(temp_db):

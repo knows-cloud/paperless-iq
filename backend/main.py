@@ -1554,7 +1554,11 @@ async def rate_limit_middleware(request: Request, call_next):
 
 
 # Optional feature modules (D-28): each ships an APIRouter package; main.py only includes it.
-app.include_router(_make_firefly_router(lambda: _settings_svc.config, require_perm))
+app.include_router(_make_firefly_router(
+    lambda: _settings_svc.config,
+    require_perm,
+    get_llm=lambda: _llm_provider(getattr(app.state, "providers", None), _settings_svc.config),
+))
 
 
 @app.get("/health", tags=["system"])

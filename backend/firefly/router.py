@@ -7,17 +7,20 @@ in ``main.py`` knows about Firefly. Dependencies that live in ``main.py``
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend import database
 from backend.database import get_session
-from backend.firefly import service
+from backend.firefly import proposals, service
 from backend.firefly.client import FireflyClient, FireflyError
 from backend.firefly.orders import MAX_FILE_BYTES, PARSERS
 from backend.models import PaperlessIQConfig
@@ -51,6 +54,51 @@ class UploadBody(BaseModel):
     content: str = Field(max_length=MAX_FILE_BYTES)
 
 
+class MatchRunner:
+    """One background matching run at a time; state is kept in memory.
+
+    Matching pages through months of Firefly transactions and may call the LLM,
+    so it runs outside the request. Uses its own DB session (D-05).
+    """
+
+    def __init__(self) -> None:
+        self._task: asyncio.Task[None] | None = None
+        self.state: dict[str, Any] = {"running": False, "started_at": None, "finished_at": None, "stats": None, "error": None}
+
+    @property
+    def running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    def start(self, config: PaperlessIQConfig, llm: Any | None) -> None:
+        self.state = {"running": True, "started_at": datetime.now(UTC).isoformat(), "finished_at": None, "stats": None, "error": None}
+        self._task = asyncio.create_task(self._run(config, llm))
+
+    async def wait(self) -> None:
+        if self._task is not None:
+            await self._task
+
+    async def _run(self, config: PaperlessIQConfig, llm: Any | None) -> None:
+        try:
+            client = client_from_config(config)
+            try:
+                async with database.AsyncSessionLocal() as session:
+                    stats = await proposals.run_matching(session, client, config, llm)
+                    await session.commit()
+            finally:
+                await client.aclose()
+            self.state["stats"] = stats
+        except FireflyError as exc:
+            if exc.remote:
+                logger.warning("Firefly matching failed: %s (%s)", exc.generic, exc.remote)
+            self.state["error"] = exc.generic
+        except Exception:
+            logger.exception("Firefly matching failed unexpectedly")
+            self.state["error"] = "An unexpected error occurred. Check server logs."
+        finally:
+            self.state["running"] = False
+            self.state["finished_at"] = datetime.now(UTC).isoformat()
+
+
 def _bad_request(exc: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
@@ -58,8 +106,11 @@ def _bad_request(exc: Exception) -> HTTPException:
 def make_router(
     get_config: Callable[[], PaperlessIQConfig],
     require_perm: Callable[..., Any],
+    get_llm: Callable[[], Any | None] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/firefly", tags=["firefly"])
+    runner = MatchRunner()
+    router.match_runner = runner  # type: ignore[attr-defined]  # for tests
 
     def require_enabled() -> None:
         """404 for every module route while the module is off (also in no-auth dev mode)."""
@@ -178,5 +229,36 @@ def make_router(
     @router.get("/orders/summary", dependencies=module_deps)
     async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
         return await service.order_summary(session)
+
+    # ── Matching + proposals (Step 4) ────────────────────────────────────────
+
+    @router.post("/match", dependencies=module_deps)
+    async def start_match() -> dict[str, Any]:
+        """Start a background matching run (read-only towards Firefly)."""
+        if runner.running:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A matching run is already in progress.")
+        config = get_config()
+        llm = None
+        if config.firefly_llm_fallback and get_llm is not None:
+            try:
+                llm = get_llm()
+            except Exception:
+                logger.warning("Firefly matching: LLM provider unavailable, continuing with rules only")
+        runner.start(config, llm)
+        return runner.state
+
+    @router.get("/match", dependencies=module_deps)
+    async def match_state() -> dict[str, Any]:
+        return runner.state
+
+    @router.get("/proposals", dependencies=module_deps)
+    async def list_proposals(
+        status_: str | None = Query(default=None, alias="status", pattern="^(pending|approved|rejected|applied|reverted|failed)$"),
+        confidence: str | None = Query(default=None, pattern="^(high|medium|low)$"),
+        limit: int = Query(default=100, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        return await proposals.list_proposals(session, status_, confidence, limit, offset)
 
     return router

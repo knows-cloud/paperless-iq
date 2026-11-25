@@ -90,6 +90,7 @@ Firefly's own Data Importer.
 | Order number pattern | `firefly_order_regex` | Amazon, `-` or `.` separators | Regular expression that finds shop order numbers in the bank text. Validated on save. |
 | Tag prefix | `firefly_tag_prefix` | `piq` | Prefix for tags Paperless IQ writes (`piq:split`, …). `a-z 0-9 _ -`, max 20. |
 | Re-match schedule | `firefly_rematch_cron` | empty | Cron for retrying orders whose bank booking had not arrived yet. Empty = manual only. |
+| LLM for unknown categories | `firefly_llm_fallback` | `false` | When no category rule matches an item, ask the configured chat LLM to pick one of the existing Firefly categories. **Only item titles and shop category paths are sent** — never bank text, amounts or account names — but with a cloud provider they do leave the server. Answers are stored as `llm` rules (one per shop category path, or per ASIN when the item has no path) and keep proposals at medium confidence until confirmed. |
 
 Environment overrides (first start only, like all `PIQ_*`): `PIQ_FIREFLY_ENABLED`, `PIQ_FIREFLY_URL`, `PIQ_FIREFLY_TOKEN`, `PIQ_FIREFLY_TIMEZONE`.
 

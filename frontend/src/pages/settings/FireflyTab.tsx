@@ -11,6 +11,7 @@ export interface FireflyFormState {
   tagPrefix: string;
   orderRegex: string;
   rematchCron: string;
+  llmFallback: boolean;
 }
 
 interface Props {
@@ -97,6 +98,12 @@ export function FireflyTab({ value, onChange, tokenStored, testResult, testing, 
             value={value.rematchCron}
             onChange={e => onChange({ rematchCron: e.target.value })}
             placeholder="0 6 * * *"
+          />
+          <Switch
+            label={t("firefly.settings.llmFallback.label")}
+            description={t("firefly.settings.llmFallback.tip")}
+            checked={value.llmFallback}
+            onChange={e => onChange({ llmFallback: e.currentTarget.checked })}
           />
         </Stack>
       </Paper>
