@@ -605,7 +605,7 @@
   "grooming.settings.scan.resuggestDays.label": "Erneut vorschlagen nach (Tage)",
   "grooming.settings.scan.resuggestDays.tip": "Tage nach denen ein verworfener Vorschlag erneut generiert werden kann. 0 = nie.",
   "version.updateAvailable": "Update verfügbar",
-  "version.updateTooltip": "v{{latest}} ist verfügbar – Versionshinweise ansehen",
+  "version.updateTooltip": "v{latest} ist verfügbar – Versionshinweise ansehen",
   "settings.tabs.firefly": "Firefly III",
   "firefly.settings.title": "Firefly-III-Verbindung",
   "firefly.settings.description": "Optionales Modul: Zahlungen an Onlineshops in Firefly III nach Artikeln mit Kategorien aufteilen. Paperless IQ spricht nur mit der Firefly-III-API; der Bankimport läuft weiter im Data Importer von Firefly.",

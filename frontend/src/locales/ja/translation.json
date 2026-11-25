@@ -605,7 +605,7 @@
   "grooming.settings.scan.resuggestDays.label": "再提案までの日数",
   "grooming.settings.scan.resuggestDays.tip": "却下された提案が再生成される可能性があるまでの日数です。0 = 再提案しない。",
   "version.updateAvailable": "アップデートがあります",
-  "version.updateTooltip": "v{{latest}} が利用可能です — リリースノートを確認してください",
+  "version.updateTooltip": "v{latest} が利用可能です — リリースノートを確認してください",
   "settings.tabs.firefly": "Firefly III",
   "firefly.settings.title": "Firefly III 接続",
   "firefly.settings.description": "オプションモジュール：Firefly III 内のオンラインショップへの支払いを、カテゴリ付きの商品ごとに分割します。Paperless IQ は Firefly III の API とのみ通信し、銀行取引の取り込みは引き続き Firefly の Data Importer で行われます。",
