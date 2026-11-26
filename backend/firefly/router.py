@@ -99,6 +99,16 @@ class MatchRunner:
             self.state["finished_at"] = datetime.now(UTC).isoformat()
 
 
+class RuleCreate(BaseModel):
+    kind: str = Field(pattern="^(asin|shop_category_prefix|keyword)$")
+    pattern: str = Field(min_length=1, max_length=500)
+    category: str = Field(min_length=1, max_length=255)
+
+
+class RuleUpdate(BaseModel):
+    category: str = Field(min_length=1, max_length=255)
+
+
 def _bad_request(exc: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
@@ -260,5 +270,50 @@ def make_router(
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
         return await proposals.list_proposals(session, status_, confidence, limit, offset)
+
+    # ── Category rules ───────────────────────────────────────────────────────
+
+    @router.get("/categories", dependencies=module_deps)
+    async def categories() -> list[str]:
+        """Firefly category names (for rule editing)."""
+        client = client_from_config(get_config())
+        try:
+            rows = await client.list_categories()
+        except FireflyError as exc:
+            if exc.remote:
+                logger.warning("Firefly categories failed: %s (%s)", exc.generic, exc.remote)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.generic) from exc
+        finally:
+            await client.aclose()
+        names = {str((c.get("attributes") or {}).get("name") or "") for c in rows}
+        return sorted((n for n in names if n), key=str.casefold)
+
+    @router.get("/rules", dependencies=module_deps)
+    async def list_rules(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
+        return await proposals.list_rules(session)
+
+    @router.post("/rules", dependencies=module_deps)
+    async def create_rule(body: RuleCreate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        try:
+            r = await proposals.create_rule(session, body.kind, body.pattern, body.category)
+        except proposals.RuleError as exc:
+            raise _bad_request(exc) from exc
+        await session.commit()
+        return proposals.rule_dict(r)
+
+    @router.put("/rules/{rule_id}", dependencies=module_deps)
+    async def update_rule(rule_id: int, body: RuleUpdate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        try:
+            r = await proposals.update_rule(session, rule_id, body.category)
+        except proposals.RuleError as exc:
+            raise _bad_request(exc) from exc
+        await session.commit()
+        return proposals.rule_dict(r)
+
+    @router.delete("/rules/{rule_id}", dependencies=module_deps)
+    async def delete_rule(rule_id: int, session: AsyncSession = Depends(get_session)) -> dict[str, str]:
+        await proposals.delete_rule(session, rule_id)
+        await session.commit()
+        return {"detail": "deleted"}
 
     return router

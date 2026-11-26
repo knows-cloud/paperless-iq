@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api";
 import { OrdersTab } from "./firefly/OrdersTab";
 import { ProposalsTab } from "./firefly/ProposalsTab";
+import { RulesTab } from "./firefly/RulesTab";
 
-type FireflyTab = "orders" | "proposals" | "mapping" | "review" | "status";
+type FireflyTab = "orders" | "proposals" | "rules" | "mapping" | "review" | "status";
 
 function ComingSoon({ title, body }: { title: string; body: string }) {
   return (
@@ -50,6 +51,7 @@ export default function FireflyPage() {
         <Tabs.List mb="md">
           <Tabs.Tab value="orders">{t("firefly.tabs.orders")}</Tabs.Tab>
           <Tabs.Tab value="proposals">{t("firefly.tabs.proposals")}</Tabs.Tab>
+          <Tabs.Tab value="rules">{t("firefly.tabs.rules")}</Tabs.Tab>
           <Tabs.Tab value="mapping">{t("firefly.tabs.mapping")}</Tabs.Tab>
           <Tabs.Tab value="review">{t("firefly.tabs.review")}</Tabs.Tab>
           <Tabs.Tab value="status">{t("firefly.tabs.status")}</Tabs.Tab>
@@ -59,6 +61,9 @@ export default function FireflyPage() {
         </Tabs.Panel>
         <Tabs.Panel value="proposals" keepMounted={false}>
           <ProposalsTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="rules" keepMounted={false}>
+          <RulesTab />
         </Tabs.Panel>
         <Tabs.Panel value="mapping" keepMounted={false}>
           <ComingSoon title={t("firefly.tabs.mapping")} body={t("firefly.mapping.placeholder")} />

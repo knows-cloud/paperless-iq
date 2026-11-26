@@ -313,3 +313,77 @@ async def list_proposals(
     )).all():
         counts[f"{st}:{conf}"] = int(n)
     return {"total": int(total), "items": [proposal_dict(p) for p in rows], "counts": dict(counts)}
+
+
+# ── Category rules ───────────────────────────────────────────────────────────
+
+class RuleError(ValueError):
+    """User-facing rule validation problem."""
+
+
+def rule_dict(r: FireflyCategoryRuleORM, items: int = 0) -> dict[str, Any]:
+    return {
+        "id": r.id, "kind": r.kind, "pattern": r.pattern, "category": r.firefly_category,
+        "source": r.source, "items": items,
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+    }
+
+
+async def list_rules(session: AsyncSession) -> list[dict[str, Any]]:
+    """All rules with the number of uploaded items each one currently decides."""
+    rows = list((await session.execute(select(FireflyCategoryRuleORM))).scalars().all())
+    rules = mapping.RuleSet([mapping.Rule(r.id, r.kind, r.pattern, r.firefly_category, r.source) for r in rows])
+    hits: Counter[int] = Counter()
+    for asin, title, cat in (await session.execute(
+        select(FireflyOrderItemORM.asin, FireflyOrderItemORM.title, FireflyOrderItemORM.shop_category)
+    )).all():
+        if (m := rules.match(mapping.Item(asin, title, cat))) is not None:
+            hits[m.id] += 1
+    out = [rule_dict(r, hits[r.id]) for r in rows]
+    out.sort(key=lambda d: (-d["items"], d["pattern"].casefold()))
+    return out
+
+
+def _clean_rule(kind: str, pattern: str, category: str) -> tuple[str, str, str]:
+    if kind not in mapping.KINDS:
+        raise RuleError(f"Unknown rule type: {kind}")
+    pattern = (pattern or "").strip()
+    if kind == "shop_category_prefix":
+        pattern = mapping.normalise_path(pattern)
+    elif kind == "asin":
+        pattern = pattern.upper()
+    category = (category or "").strip()
+    if not pattern or len(pattern) > 500:
+        raise RuleError("Pattern must be 1–500 characters.")
+    if not category or len(category) > 255:
+        raise RuleError("Category must be 1–255 characters.")
+    return kind, pattern, category
+
+
+async def create_rule(session: AsyncSession, kind: str, pattern: str, category: str) -> FireflyCategoryRuleORM:
+    kind, pattern, category = _clean_rule(kind, pattern, category)
+    exists = (await session.execute(select(FireflyCategoryRuleORM).where(
+        FireflyCategoryRuleORM.kind == kind, FireflyCategoryRuleORM.pattern == pattern,
+    ))).scalar_one_or_none()
+    if exists is not None:
+        raise RuleError("A rule with this pattern already exists.")
+    r = FireflyCategoryRuleORM(kind=kind, pattern=pattern, firefly_category=category, source="manual")
+    session.add(r)
+    await session.flush()
+    return r
+
+
+async def update_rule(session: AsyncSession, rule_id: int, category: str) -> FireflyCategoryRuleORM:
+    """Change a rule's category. Any edit (also confirming an LLM rule) makes it ``manual``."""
+    r = await session.get(FireflyCategoryRuleORM, rule_id)
+    if r is None:
+        raise RuleError("Unknown rule.")
+    _, _, category = _clean_rule(r.kind, r.pattern, category)
+    r.firefly_category = category
+    r.source = "manual"
+    await session.flush()
+    return r
+
+
+async def delete_rule(session: AsyncSession, rule_id: int) -> None:
+    await session.execute(delete(FireflyCategoryRuleORM).where(FireflyCategoryRuleORM.id == rule_id))

@@ -152,6 +152,10 @@ export interface FireflyMatchState {
   running: boolean; started_at: string | null; finished_at: string | null;
   stats: FireflyMatchStats | null; error: string | null;
 }
+export interface FireflyRule {
+  id: number; kind: "asin" | "shop_category_prefix" | "keyword"; pattern: string; category: string;
+  source: "manual" | "learned" | "llm"; items: number; created_at: string | null;
+}
 export interface FireflyOrderSummary {
   items: number; orders: number; items_with_shop_category: number;
   months: Array<{ month: string; profile_id: number; orders: number; items: number; total: string }>;
@@ -391,6 +395,13 @@ export const api = {
   getFireflyUploads: () => request<FireflyUpload[]>("/firefly/uploads"),
   deleteFireflyUpload: (id: number) => request<{ detail: string }>(`/firefly/uploads/${id}`, { method: "DELETE" }),
   getFireflyOrderSummary: () => request<FireflyOrderSummary>("/firefly/orders/summary"),
+  getFireflyCategories: () => request<string[]>("/firefly/categories"),
+  getFireflyRules: () => request<FireflyRule[]>("/firefly/rules"),
+  createFireflyRule: (kind: string, pattern: string, category: string) =>
+    request<FireflyRule>("/firefly/rules", { method: "POST", body: JSON.stringify({ kind, pattern, category }) }),
+  updateFireflyRule: (id: number, category: string) =>
+    request<FireflyRule>(`/firefly/rules/${id}`, { method: "PUT", body: JSON.stringify({ category }) }),
+  deleteFireflyRule: (id: number) => request<{ detail: string }>(`/firefly/rules/${id}`, { method: "DELETE" }),
   startFireflyMatch: () => request<FireflyMatchState>("/firefly/match", { method: "POST" }),
   getFireflyMatch: () => request<FireflyMatchState>("/firefly/match"),
   getFireflyProposals: (params: { status?: string; confidence?: string; limit?: number; offset?: number }) => {

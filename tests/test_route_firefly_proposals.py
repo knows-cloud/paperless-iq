@@ -172,3 +172,30 @@ async def test_deleting_upload_removes_pending_proposals(app_client, firefly) ->
     st = (await _run(app_client))["stats"]
     assert st["orders_total"] == 0
     assert (await app_client.get("/api/firefly/proposals")).json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_rules_crud_and_counts(app_client, firefly) -> None:
+    _svc, factory = firefly
+    await _setup(app_client, factory)
+    rules = (await app_client.get("/api/firefly/rules")).json()
+    counts = {r["pattern"]: r["items"] for r in rules}
+    assert counts == {"Electronics": 1, "Household": 2}
+
+    r = await app_client.post("/api/firefly/rules", json={"kind": "shop_category_prefix", "pattern": "Kindle Store›eBooks", "category": "Books"})
+    assert r.status_code == 200 and r.json()["pattern"] == "Kindle Store › eBooks" and r.json()["source"] == "manual"
+    dup = await app_client.post("/api/firefly/rules", json={"kind": "shop_category_prefix", "pattern": "Kindle Store › eBooks", "category": "X"})
+    assert dup.status_code == 400
+    bad = await app_client.post("/api/firefly/rules", json={"kind": "regex", "pattern": "x", "category": "X"})
+    assert bad.status_code == 422
+
+    rid = r.json()["id"]
+    upd = (await app_client.put(f"/api/firefly/rules/{rid}", json={"category": "Media"})).json()
+    assert upd["category"] == "Media"
+    await app_client.delete(f"/api/firefly/rules/{rid}")
+    assert len((await app_client.get("/api/firefly/rules")).json()) == 2
+
+
+@pytest.mark.asyncio
+async def test_categories_route(app_client, firefly) -> None:
+    assert (await app_client.get("/api/firefly/categories")).json() == ["Books", "Household", "Tech"]
