@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+import secrets
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import database
 from backend.database import get_session
-from backend.firefly import proposals, service
+from backend.firefly import proposals, review, service
 from backend.firefly.client import FireflyClient, FireflyError
 from backend.firefly.orders import MAX_FILE_BYTES, PARSERS
 from backend.models import PaperlessIQConfig
@@ -54,49 +55,75 @@ class UploadBody(BaseModel):
     content: str = Field(max_length=MAX_FILE_BYTES)
 
 
-class MatchRunner:
-    """One background matching run at a time; state is kept in memory.
+JobFn = Callable[[AsyncSession, FireflyClient], Awaitable[dict[str, Any]]]
 
-    Matching pages through months of Firefly transactions and may call the LLM,
-    so it runs outside the request. Uses its own DB session (D-05).
+
+class JobRunner:
+    """One background Firefly job at a time (match, apply or revert).
+
+    Matching pages through months of bookings and may call the LLM; apply and
+    revert write group by group. A single slot keeps them from overlapping.
+    Uses its own DB session (D-05); state is kept in memory.
     """
 
     def __init__(self) -> None:
         self._task: asyncio.Task[None] | None = None
-        self.state: dict[str, Any] = {"running": False, "started_at": None, "finished_at": None, "stats": None, "error": None}
+        self.state: dict[str, Any] = {
+            "job": None, "running": False, "started_at": None, "finished_at": None, "stats": None, "error": None,
+        }
 
     @property
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    def start(self, config: PaperlessIQConfig, llm: Any | None) -> None:
-        self.state = {"running": True, "started_at": datetime.now(UTC).isoformat(), "finished_at": None, "stats": None, "error": None}
-        self._task = asyncio.create_task(self._run(config, llm))
+    def start(self, job: str, config: PaperlessIQConfig, fn: JobFn) -> None:
+        self.state = {
+            "job": job, "running": True, "started_at": datetime.now(UTC).isoformat(),
+            "finished_at": None, "stats": None, "error": None,
+        }
+        self._task = asyncio.create_task(self._run(config, fn))
 
     async def wait(self) -> None:
         if self._task is not None:
             await self._task
 
-    async def _run(self, config: PaperlessIQConfig, llm: Any | None) -> None:
+    async def _run(self, config: PaperlessIQConfig, fn: JobFn) -> None:
         try:
             client = client_from_config(config)
             try:
                 async with database.AsyncSessionLocal() as session:
-                    stats = await proposals.run_matching(session, client, config, llm)
+                    stats = await fn(session, client)
                     await session.commit()
             finally:
                 await client.aclose()
             self.state["stats"] = stats
         except FireflyError as exc:
             if exc.remote:
-                logger.warning("Firefly matching failed: %s (%s)", exc.generic, exc.remote)
+                logger.warning("Firefly %s failed: %s (%s)", self.state["job"], exc.generic, exc.remote)
             self.state["error"] = exc.generic
         except Exception:
-            logger.exception("Firefly matching failed unexpectedly")
+            logger.exception("Firefly %s failed unexpectedly", self.state["job"])
             self.state["error"] = "An unexpected error occurred. Check server logs."
         finally:
             self.state["running"] = False
             self.state["finished_at"] = datetime.now(UTC).isoformat()
+
+
+class SplitEdit(BaseModel):
+    category: str = Field(min_length=1, max_length=255)
+
+
+class StatusChange(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+    action: str = Field(pattern="^(approve|reject|reset)$")
+
+
+class SampleRequest(BaseModel):
+    confidence: str = Field(default="high", pattern="^(high|medium|low)$")
+
+
+class JobRequest(BaseModel):
+    ids: list[int] | None = Field(default=None, max_length=5000)
 
 
 class RuleCreate(BaseModel):
@@ -123,8 +150,10 @@ def make_router(
     get_llm: Callable[[], Any | None] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/firefly", tags=["firefly"])
-    runner = MatchRunner()
-    router.match_runner = runner  # type: ignore[attr-defined]  # for tests
+    runner = JobRunner()
+    # Sample draws for bulk approval: token → ids. In memory on purpose — a
+    # restart only means drawing a new sample.
+    samples: dict[str, dict[str, Any]] = {}
 
     def require_enabled() -> None:
         """404 for every module route while the module is off (also in no-auth dev mode)."""
@@ -246,11 +275,17 @@ def make_router(
 
     # ── Matching + proposals (Step 4) ────────────────────────────────────────
 
+    def _actor(request: Request) -> str:
+        return str(getattr(request.state, "user", "") or "")
+
+    def _busy() -> HTTPException:
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Another Firefly job is still running.")
+
     @router.post("/match", dependencies=module_deps)
     async def start_match() -> dict[str, Any]:
         """Start a background matching run (read-only towards Firefly)."""
         if runner.running:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A matching run is already in progress.")
+            raise _busy()
         config = get_config()
         llm = None
         if config.firefly_llm_fallback and get_llm is not None:
@@ -258,12 +293,78 @@ def make_router(
                 llm = get_llm()
             except Exception:
                 logger.warning("Firefly matching: LLM provider unavailable, continuing with rules only")
-        runner.start(config, llm)
+        runner.start("match", config, lambda s, c: proposals.run_matching(s, c, config, llm))
+        return runner.state
+
+    @router.post("/apply", dependencies=module_deps)
+    async def start_apply(body: JobRequest, request: Request) -> dict[str, Any]:
+        """Write approved proposals to Firefly (all approved, or the given ids)."""
+        if runner.running:
+            raise _busy()
+        config, actor = get_config(), _actor(request)
+        runner.start("apply", config, lambda s, c: review.apply_proposals(s, c, config, body.ids, actor))
+        return runner.state
+
+    @router.post("/revert", dependencies=module_deps)
+    async def start_revert(body: JobRequest, request: Request) -> dict[str, Any]:
+        """Restore applied proposals from their snapshot (all applied, or the given ids)."""
+        if runner.running:
+            raise _busy()
+        config, actor = get_config(), _actor(request)
+        runner.start("revert", config, lambda s, c: review.revert_proposals(s, c, config, body.ids, actor))
+        return runner.state
+
+    @router.get("/job", dependencies=module_deps)
+    async def job_state() -> dict[str, Any]:
         return runner.state
 
     @router.get("/match", dependencies=module_deps)
     async def match_state() -> dict[str, Any]:
         return runner.state
+
+    @router.put("/proposals/{proposal_id}/splits/{index}", dependencies=module_deps)
+    async def edit_split(
+        proposal_id: int, index: int, body: SplitEdit, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        try:
+            p = await review.edit_split(session, proposal_id, index, body.category)
+        except review.ReviewError as exc:
+            raise _bad_request(exc) from exc
+        await session.commit()
+        return proposals.proposal_dict(p)
+
+    @router.post("/proposals/status", dependencies=module_deps)
+    async def change_status(body: StatusChange, request: Request, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        if runner.running and runner.state["job"] in ("apply", "revert"):
+            raise _busy()
+        result = await review.change_status(session, body.ids, body.action, _actor(request))
+        await session.commit()
+        return result
+
+    @router.post("/proposals/sample", dependencies=module_deps)
+    async def draw_sample(body: SampleRequest, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        """Draw a random sample for bulk approval of one confidence level."""
+        drawn = await review.draw_sample(session, body.confidence)
+        token = secrets.token_urlsafe(12)
+        samples.clear()  # one open sample at a time
+        samples[token] = drawn
+        rows = await proposals.proposals_by_ids(session, drawn["sample"])
+        return {"token": token, "population": len(drawn["population"]), "sample": rows}
+
+    @router.post("/proposals/sample/{token}/commit", dependencies=module_deps)
+    async def commit_sample(token: str, request: Request, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        """Approve the whole population if the sample needed at most one correction."""
+        drawn = samples.get(token)
+        if drawn is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample expired — draw a new one.")
+        corrections = await review.sample_corrections(session, drawn["sample"])
+        corrected = len({pid for c in corrections for pid in c["proposals"]})
+        if corrected > review.MAX_CORRECTIONS:
+            return {"approved": False, "corrected": corrected, "corrections": corrections}
+        result = await review.change_status(session, drawn["population"], "approve", _actor(request))
+        await session.commit()
+        samples.pop(token, None)
+        return {"approved": True, "corrected": corrected, "corrections": corrections, **result}
 
     @router.get("/proposals", dependencies=module_deps)
     async def list_proposals(

@@ -133,12 +133,24 @@ export interface FireflyUpload {
 export interface FireflySplit {
   item_id: number; title: string; amount: string; category: string | null;
   category_source: string; rule_id: number | null; order_id: string; asin: string;
-  shop_category: string; quantity: number;
+  shop_category: string; quantity: number; shop?: string;
+  suggested?: string | null; suggested_source?: string | null;
 }
 export interface FireflyProposal {
   id: number; tx_group_id: number; tx_type: string; tx_date: string; amount: string; currency: string;
   description: string; counterparty: string; status: string; confidence: "high" | "medium" | "low";
   reasons: string[]; order_ids: string[]; splits: FireflySplit[]; error: string | null; updated_at: string | null;
+  applied_at: string | null; revertible: boolean;
+}
+export interface FireflyStatusResult { changed: number; learned_rules: number; skipped: Array<{ id: number; reason: string }>; }
+export interface FireflySample { token: string; population: number; sample: FireflyProposal[]; }
+export interface FireflySampleCorrection {
+  rule_id: number | null; suggested: string | null; suggested_source: string | null; shop_category: string;
+  proposals: number[]; corrected_to: string[];
+  rule: { id: number; kind: string; pattern: string; category: string; source: string } | null;
+}
+export interface FireflySampleCommit extends Partial<FireflyStatusResult> {
+  approved: boolean; corrected: number; corrections: FireflySampleCorrection[];
 }
 export interface FireflyProposalList { total: number; items: FireflyProposal[]; counts: Record<string, number>; }
 export interface FireflyMatchStats {
@@ -149,8 +161,10 @@ export interface FireflyMatchStats {
   unmatched_orders: Array<{ order_id: string; order_date: string; total: string; items: number; profile_id: number }>;
 }
 export interface FireflyMatchState {
+  job: "match" | "apply" | "revert" | null;
   running: boolean; started_at: string | null; finished_at: string | null;
-  stats: FireflyMatchStats | null; error: string | null;
+  stats: (FireflyMatchStats & { applied?: number; reverted?: number; failed?: number; errors?: Array<{ id: number; error: string }> }) | null;
+  error: string | null;
 }
 export interface FireflyRule {
   id: number; kind: "asin" | "shop_category_prefix" | "keyword"; pattern: string; category: string;
@@ -405,7 +419,19 @@ export const api = {
     request<{ confirmed: number }>("/firefly/rules/confirm", { method: "POST", body: JSON.stringify({ ids }) }),
   deleteFireflyRule: (id: number) => request<{ detail: string }>(`/firefly/rules/${id}`, { method: "DELETE" }),
   startFireflyMatch: () => request<FireflyMatchState>("/firefly/match", { method: "POST" }),
-  getFireflyMatch: () => request<FireflyMatchState>("/firefly/match"),
+  getFireflyMatch: () => request<FireflyMatchState>("/firefly/job"),
+  applyFireflyProposals: (ids?: number[]) =>
+    request<FireflyMatchState>("/firefly/apply", { method: "POST", body: JSON.stringify({ ids: ids ?? null }) }),
+  revertFireflyProposals: (ids?: number[]) =>
+    request<FireflyMatchState>("/firefly/revert", { method: "POST", body: JSON.stringify({ ids: ids ?? null }) }),
+  editFireflySplit: (proposalId: number, index: number, category: string) =>
+    request<FireflyProposal>(`/firefly/proposals/${proposalId}/splits/${index}`, { method: "PUT", body: JSON.stringify({ category }) }),
+  changeFireflyStatus: (ids: number[], action: "approve" | "reject" | "reset") =>
+    request<FireflyStatusResult>("/firefly/proposals/status", { method: "POST", body: JSON.stringify({ ids, action }) }),
+  drawFireflySample: (confidence = "high") =>
+    request<FireflySample>("/firefly/proposals/sample", { method: "POST", body: JSON.stringify({ confidence }) }),
+  commitFireflySample: (token: string) =>
+    request<FireflySampleCommit>(`/firefly/proposals/sample/${token}/commit`, { method: "POST" }),
   getFireflyProposals: (params: { status?: string; confidence?: string; limit?: number; offset?: number }) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));

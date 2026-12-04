@@ -26,6 +26,7 @@ from backend.orm_models import (
     FireflyCategoryRuleORM,
     FireflyOrderItemORM,
     FireflyProposalORM,
+    FireflyShopProfileORM,
 )
 
 # Reason codes (beyond the splitter's deviation codes)
@@ -66,8 +67,9 @@ def _line_total(row: FireflyOrderItemORM) -> Decimal:
     return (Decimal(row.unit_price) * row.quantity).quantize(splitter.CENT)
 
 
-def _split(row: FireflyOrderItemORM, amount: Decimal, rule: mapping.Rule | None) -> dict[str, Any]:
+def _split(row: FireflyOrderItemORM, amount: Decimal, rule: mapping.Rule | None, shop: str = "") -> dict[str, Any]:
     return {
+        "shop": shop,
         "item_id": row.id,
         "title": row.title[:255],
         "amount": str(amount),
@@ -200,6 +202,7 @@ async def run_matching(
     rule_of, llm_stats = await _map_items(session, item_rows, client, llm)
     stats.update(llm_stats)
     item_by_id = {r.id: r for r in item_rows}
+    shops = dict((await session.execute(select(FireflyShopProfileORM.id, FireflyShopProfileORM.shop))).all())
 
     existing = {
         p.tx_group_id: p for p in (await session.execute(
@@ -247,7 +250,7 @@ async def run_matching(
             if not editable(tx):
                 continue
             splits = [
-                _split(item_by_id[ref], amount, rule_of.get(ref))
+                _split(item_by_id[ref], amount, rule_of.get(ref), shops.get(item_by_id[ref].profile_id, ""))
                 for ref, amount in plan.allocations if amount > 0
             ]
             if not splits:
@@ -268,7 +271,7 @@ async def run_matching(
         if not candidates or len({ru.category if ru else None for ru in rules}) != 1 or None in rules:
             stats["refunds_unmatched"] += 1
             continue
-        split = _split(candidates[0], tx.amount, rule_of.get(candidates[0].id))
+        split = _split(candidates[0], tx.amount, rule_of.get(candidates[0].id), shops.get(candidates[0].profile_id, ""))
         upsert(tx, [split], [REFUND, *_category_reasons([split])])
 
     # Pending proposals that this run no longer produces (upload deleted, booking
@@ -289,8 +292,17 @@ def proposal_dict(p: FireflyProposalORM) -> dict[str, Any]:
         "status": p.status, "confidence": p.confidence,
         "reasons": json.loads(p.reasons or "[]"), "order_ids": json.loads(p.order_ids or "[]"),
         "splits": json.loads(p.splits_json or "[]"), "error": p.error,
+        "applied_at": p.applied_at.isoformat() if p.applied_at else None,
+        "revertible": p.original_json is not None and p.status in ("applied", "failed"),
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
     }
+
+
+async def proposals_by_ids(session: AsyncSession, ids: list[int]) -> list[dict[str, Any]]:
+    rows = (await session.execute(
+        select(FireflyProposalORM).where(FireflyProposalORM.id.in_(ids)).order_by(FireflyProposalORM.tx_date.desc())
+    )).scalars().all()
+    return [proposal_dict(p) for p in rows]
 
 
 async def list_proposals(
