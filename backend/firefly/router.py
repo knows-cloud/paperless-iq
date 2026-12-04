@@ -105,6 +105,10 @@ class RuleCreate(BaseModel):
     category: str = Field(min_length=1, max_length=255)
 
 
+class RuleConfirm(BaseModel):
+    ids: list[int] = Field(max_length=5000)
+
+
 class RuleUpdate(BaseModel):
     category: str = Field(min_length=1, max_length=255)
 
@@ -300,6 +304,13 @@ def make_router(
             raise _bad_request(exc) from exc
         await session.commit()
         return proposals.rule_dict(r)
+
+    @router.post("/rules/confirm", dependencies=module_deps)
+    async def confirm_rules(body: RuleConfirm, session: AsyncSession = Depends(get_session)) -> dict[str, int]:
+        """Bulk-confirm LLM rules (they become ``manual``)."""
+        n = await proposals.confirm_rules(session, body.ids)
+        await session.commit()
+        return {"confirmed": n}
 
     @router.put("/rules/{rule_id}", dependencies=module_deps)
     async def update_rule(rule_id: int, body: RuleUpdate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:

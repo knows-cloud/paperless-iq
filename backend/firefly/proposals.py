@@ -387,3 +387,16 @@ async def update_rule(session: AsyncSession, rule_id: int, category: str) -> Fir
 
 async def delete_rule(session: AsyncSession, rule_id: int) -> None:
     await session.execute(delete(FireflyCategoryRuleORM).where(FireflyCategoryRuleORM.id == rule_id))
+
+
+async def confirm_rules(session: AsyncSession, rule_ids: list[int]) -> int:
+    """Mark the given LLM rules as confirmed (``manual``). Other sources are left alone."""
+    if not rule_ids:
+        return 0
+    rows = (await session.execute(select(FireflyCategoryRuleORM).where(
+        FireflyCategoryRuleORM.id.in_(rule_ids), FireflyCategoryRuleORM.source == "llm",
+    ))).scalars().all()
+    for r in rows:
+        r.source = "manual"
+    await session.flush()
+    return len(rows)

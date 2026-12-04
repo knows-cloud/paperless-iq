@@ -732,5 +732,7 @@
   "firefly.rules.add": "Aggiungi regola",
   "firefly.rules.placeholder.asin": "B0…",
   "firefly.rules.placeholder.shop_category_prefix": "Casa e cucina › Utensili",
-  "firefly.rules.placeholder.keyword": "es. batteria"
+  "firefly.rules.placeholder.keyword": "es. batteria",
+  "firefly.rules.confirmAll": "Conferma tutte le regole LLM mostrate ({n})",
+  "firefly.rules.confirmAllPrompt": "Confermare {n} regole LLM mostrate? Verranno poi trattate come regole tue."
 }

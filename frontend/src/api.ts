@@ -401,6 +401,8 @@ export const api = {
     request<FireflyRule>("/firefly/rules", { method: "POST", body: JSON.stringify({ kind, pattern, category }) }),
   updateFireflyRule: (id: number, category: string) =>
     request<FireflyRule>(`/firefly/rules/${id}`, { method: "PUT", body: JSON.stringify({ category }) }),
+  confirmFireflyRules: (ids: number[]) =>
+    request<{ confirmed: number }>("/firefly/rules/confirm", { method: "POST", body: JSON.stringify({ ids }) }),
   deleteFireflyRule: (id: number) => request<{ detail: string }>(`/firefly/rules/${id}`, { method: "DELETE" }),
   startFireflyMatch: () => request<FireflyMatchState>("/firefly/match", { method: "POST" }),
   getFireflyMatch: () => request<FireflyMatchState>("/firefly/match"),

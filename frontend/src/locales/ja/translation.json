@@ -732,5 +732,7 @@
   "firefly.rules.add": "ルールを追加",
   "firefly.rules.placeholder.asin": "B0…",
   "firefly.rules.placeholder.shop_category_prefix": "ホーム&キッチン › キッチン用品",
-  "firefly.rules.placeholder.keyword": "例: 電池"
+  "firefly.rules.placeholder.keyword": "例: 電池",
+  "firefly.rules.confirmAll": "表示中のLLMルールをすべて確認 ({n})",
+  "firefly.rules.confirmAllPrompt": "表示中の{n}件のLLMルールを確認しますか?確認後はあなた自身のルールとして扱われます。"
 }

@@ -86,6 +86,12 @@ export function RulesTab() {
       && (!q || r.pattern.toLowerCase().includes(q) || r.category.toLowerCase().includes(q)));
   }, [all, source, search]);
   const categories = cats.data ?? [];
+  const shownLlm = shown.filter(r => r.source === "llm");
+  const confirmAll = useMutation({
+    mutationFn: () => api.confirmFireflyRules(shownLlm.map(r => r.id)),
+    onSuccess: () => { setError(null); qc.invalidateQueries({ queryKey: ["ff-rules"] }); },
+    onError: (e: Error) => setError(e.message),
+  });
 
   return (
     <Stack gap="md">
@@ -105,10 +111,21 @@ export function RulesTab() {
               { value: "learned", label: `${t("firefly.proposals.source.learned")} (${count("learned")})` },
             ]}
           />
+          <Group gap="sm" wrap="wrap">
+          {shownLlm.length > 0 && (
+            <Button
+              size="xs" variant="light" color="teal" leftSection={<IconCheck size={14} />}
+              loading={confirmAll.isPending}
+              onClick={() => { if (window.confirm(t("firefly.rules.confirmAllPrompt", { n: shownLlm.length }))) confirmAll.mutate(); }}
+            >
+              {t("firefly.rules.confirmAll", { n: shownLlm.length })}
+            </Button>
+          )}
           <TextInput
             size="xs" leftSection={<IconSearch size={14} />} placeholder={t("firefly.rules.search")}
             value={search} onChange={e => setSearch(e.target.value)} style={{ minWidth: 220 }}
           />
+          </Group>
         </Group>
         {rules.isLoading ? <Loader size="sm" /> : shown.length === 0 ? (
           <Text size="sm" c="dimmed">{t("firefly.rules.empty")}</Text>

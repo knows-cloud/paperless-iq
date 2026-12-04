@@ -199,3 +199,20 @@ async def test_rules_crud_and_counts(app_client, firefly) -> None:
 @pytest.mark.asyncio
 async def test_categories_route(app_client, firefly) -> None:
     assert (await app_client.get("/api/firefly/categories")).json() == ["Books", "Household", "Tech"]
+
+
+@pytest.mark.asyncio
+async def test_bulk_confirm_only_touches_llm_rules(app_client, firefly) -> None:
+    _svc, factory = firefly
+    async with factory() as s:
+        s.add_all([
+            FireflyCategoryRuleORM(kind="asin", pattern="A1", firefly_category="Tech", source="llm"),
+            FireflyCategoryRuleORM(kind="asin", pattern="A2", firefly_category="Tech", source="llm"),
+            FireflyCategoryRuleORM(kind="asin", pattern="A3", firefly_category="Tech", source="learned"),
+        ])
+        await s.commit()
+    rules = (await app_client.get("/api/firefly/rules")).json()
+    ids = [r["id"] for r in rules if r["pattern"] in ("A1", "A3")]
+    assert (await app_client.post("/api/firefly/rules/confirm", json={"ids": ids})).json() == {"confirmed": 1}
+    src = {r["pattern"]: r["source"] for r in (await app_client.get("/api/firefly/rules")).json()}
+    assert src == {"A1": "manual", "A2": "llm", "A3": "learned"}

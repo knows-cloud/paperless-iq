@@ -732,5 +732,7 @@
   "firefly.rules.add": "Añadir regla",
   "firefly.rules.placeholder.asin": "B0…",
   "firefly.rules.placeholder.shop_category_prefix": "Hogar y cocina › Utensilios",
-  "firefly.rules.placeholder.keyword": "p. ej. pila"
+  "firefly.rules.placeholder.keyword": "p. ej. pila",
+  "firefly.rules.confirmAll": "Confirmar todas las reglas LLM mostradas ({n})",
+  "firefly.rules.confirmAllPrompt": "¿Confirmar {n} reglas LLM mostradas? Después se tratarán como tus propias reglas."
 }

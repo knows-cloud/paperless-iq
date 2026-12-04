@@ -732,5 +732,7 @@
   "firefly.rules.add": "Add rule",
   "firefly.rules.placeholder.asin": "B0…",
   "firefly.rules.placeholder.shop_category_prefix": "Home & Kitchen › Kitchenware",
-  "firefly.rules.placeholder.keyword": "e.g. battery"
+  "firefly.rules.placeholder.keyword": "e.g. battery",
+  "firefly.rules.confirmAll": "Confirm all LLM rules shown ({n})",
+  "firefly.rules.confirmAllPrompt": "Confirm {n} LLM rules shown? They are then treated as your own rules."
 }
