@@ -19,24 +19,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN pip install --no-cache-dir uv
 
-# Install Python dependencies (layer cached until pyproject.toml changes).
+# Install Python dependencies from uv.lock (layer cached until the lock changes),
+# so an image gets exactly the versions the tests ran against. Resolving from
+# pyproject.toml alone picked up whatever was newest on build day.
 # Optional extras are controlled by the PIQ_EXTRAS build arg (comma-separated):
 #   qdrant-hybrid  — fastembed sparse encoder for Qdrant hybrid search
 #   rerank-local   — sentence-transformers + CPU torch cross-encoder reranker
 # docker-compose.yml defaults to both; set PIQ_EXTRAS= for the leanest image.
-COPY pyproject.toml ./
+COPY pyproject.toml uv.lock ./
 ARG PIQ_EXTRAS="qdrant-hybrid"
 
 # When the local reranker is bundled, pre-install the CPU-only torch wheel so
 # sentence-transformers reuses it instead of pulling the default ~3 GB CUDA
-# build. Must run BEFORE the main install so the CPU build wins resolution.
+# build. Must run BEFORE the main install so the CPU build wins resolution;
+# it is pinned to the locked version, which the "+cpu" wheel then satisfies.
 RUN if echo ",$PIQ_EXTRAS," | grep -q ',rerank-local,'; then \
         uv pip install --system --no-cache \
-            --index-url https://download.pytorch.org/whl/cpu torch; \
+            --index-url https://download.pytorch.org/whl/cpu \
+            "torch==$(grep -A1 '^name = "torch"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"; \
     fi
 
-RUN uv pip install --system --no-cache -r pyproject.toml \
-    $(for e in $(echo "$PIQ_EXTRAS" | tr ',' ' '); do printf -- '--extra %s ' "$e"; done)
+RUN uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt \
+        $(for e in $(echo "$PIQ_EXTRAS" | tr ',' ' '); do printf -- '--extra %s ' "$e"; done) && \
+    uv pip install --system --no-cache -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
 
 # Copy source and register the package so importlib.metadata.version() works.
 COPY backend/ ./backend/
