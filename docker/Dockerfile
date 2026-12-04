@@ -39,8 +39,11 @@ RUN if echo ",$PIQ_EXTRAS," | grep -q ',rerank-local,'; then \
             "torch==$(grep -A1 '^name = "torch"$' uv.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"; \
     fi
 
-RUN uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt \
-        $(for e in $(echo "$PIQ_EXTRAS" | tr ',' ' '); do printf -- '--extra %s ' "$e"; done) && \
+# The lock lists torch's CUDA runtime (nvidia-*, cuda-*, triton) as separate
+# Linux packages; the image is CPU-only, so they are dropped (~5 GB).
+RUN uv export --frozen --no-dev --no-emit-project --no-hashes \
+        $(for e in $(echo "$PIQ_EXTRAS" | tr ',' ' '); do printf -- '--extra %s ' "$e"; done) \
+        | grep -vE '^(nvidia-|cuda-|triton==)' > /tmp/requirements.txt && \
     uv pip install --system --no-cache -r /tmp/requirements.txt && \
     rm /tmp/requirements.txt
 
