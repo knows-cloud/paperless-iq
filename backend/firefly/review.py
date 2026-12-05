@@ -113,8 +113,21 @@ _TRANSITIONS = {
 }
 
 
-async def change_status(session: AsyncSession, ids: list[int], action: str, actor: str = "") -> dict[str, Any]:
-    """Approve / reject / reset proposals. Unsuitable ones are skipped with a reason."""
+def unknown_categories(splits: list[dict[str, Any]], known: set[str] | None) -> list[str]:
+    """Split categories that do not exist in Firefly (Firefly would silently create them)."""
+    if known is None:
+        return []
+    return sorted({s["category"] for s in splits if s.get("category") and s["category"] not in known})
+
+
+async def change_status(
+    session: AsyncSession, ids: list[int], action: str, actor: str = "", known_categories: set[str] | None = None,
+) -> dict[str, Any]:
+    """Approve / reject / reset proposals. Unsuitable ones are skipped with a reason.
+
+    ``known_categories``: Firefly's category names; approving a proposal with
+    any other category is refused (typo protection).
+    """
     if action not in _TRANSITIONS:
         raise ReviewError(f"Unknown action: {action}")
     allowed, target = _TRANSITIONS[action]
@@ -128,6 +141,9 @@ async def change_status(session: AsyncSession, ids: list[int], action: str, acto
         if action == "approve":
             if any(not s.get("category") for s in splits):
                 skipped.append({"id": p.id, "reason": "category missing"})
+                continue
+            if bad := unknown_categories(splits, known_categories):
+                skipped.append({"id": p.id, "reason": f"unknown category: {', '.join(bad)}"})
                 continue
             learned += await _learn(session, splits)
         if action == "reset":
@@ -287,8 +303,11 @@ async def apply_proposals(
     rows = (await session.execute(q.order_by(FireflyProposalORM.tx_date))).scalars().all()
     stats = {"applied": 0, "failed": 0, "errors": []}
     prefix = config.firefly_tag_prefix
+    known = {str((c.get("attributes") or {}).get("name") or "") for c in await client.list_categories()} if rows else set()
     for p in rows:
         try:
+            if bad := unknown_categories(_splits(p), known):
+                raise ReviewError(f"Category does not exist in Firefly: {', '.join(bad)}. Create it in Firefly or pick another one.")
             group = await client.get_group(p.tx_group_id)
             problem = _check_unchanged(p, group, prefix)
             if problem:

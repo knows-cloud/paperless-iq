@@ -226,3 +226,28 @@ async def test_sample_bulk_approval(app_client, ff) -> None:
 def test_sample_size_bounds() -> None:
     from backend.firefly.review import sample_size
     assert [sample_size(n) for n in (0, 3, 10, 100, 300, 2000)] == [0, 3, 10, 10, 15, 30]
+
+
+@pytest.mark.asyncio
+async def test_unknown_categories_are_refused(app_client, ff) -> None:
+    props = await _prepare(app_client, ff)
+    exact, ebook = props[1], props[2]
+    r = await app_client.put(f"/api/firefly/proposals/{ebook['id']}/splits/0", json={"category": "Bokos"})
+    assert r.status_code == 400 and "does not exist in Firefly" in r.json()["detail"]
+
+    # a rule category that no longer exists in Firefly blocks approval …
+    async with ff() as s:
+        p = await s.get(FireflyProposalORM, exact["id"])
+        p.splits_json = p.splits_json.replace('"Tech"', '"Gone"')
+        await s.commit()
+    r = (await app_client.post("/api/firefly/proposals/status", json={"ids": [exact["id"]], "action": "approve"})).json()
+    assert r["changed"] == 0 and r["skipped"][0]["reason"] == "unknown category: Gone"
+
+    # … and apply re-checks (category deleted after approval)
+    async with ff() as s:
+        p = await s.get(FireflyProposalORM, exact["id"])
+        p.status = "approved"
+        await s.commit()
+    st = await _job(app_client, "/api/firefly/apply")
+    assert st["failed"] == 1 and "does not exist in Firefly: Gone" in st["errors"][0]["error"]
+    assert FakeFirefly.puts == []

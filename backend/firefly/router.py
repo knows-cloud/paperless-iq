@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -30,6 +31,7 @@ from backend.settings_service import REDACTED_PLACEHOLDER
 logger = logging.getLogger(__name__)
 
 _KEEP = {"", REDACTED_PLACEHOLDER, "__KEEP__"}
+_CATEGORY_TTL = 60.0
 
 
 def stored_token(config: PaperlessIQConfig) -> str:
@@ -154,6 +156,35 @@ def make_router(
     # Sample draws for bulk approval: token → ids. In memory on purpose — a
     # restart only means drawing a new sample.
     samples: dict[str, dict[str, Any]] = {}
+    category_cache: dict[str, Any] = {"at": 0.0, "names": []}
+
+    async def firefly_categories(force: bool = False) -> list[str]:
+        """Firefly category names, cached for a minute (502 if Firefly is unreachable)."""
+        if not force and category_cache["names"] and time.monotonic() - category_cache["at"] < _CATEGORY_TTL:
+            return category_cache["names"]
+        client = client_from_config(get_config())
+        try:
+            rows = await client.list_categories()
+        except FireflyError as exc:
+            if exc.remote:
+                logger.warning("Firefly categories failed: %s (%s)", exc.generic, exc.remote)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.generic) from exc
+        finally:
+            await client.aclose()
+        names = sorted({str((c.get("attributes") or {}).get("name") or "") for c in rows} - {""}, key=str.casefold)
+        category_cache.update(at=time.monotonic(), names=names)
+        return names
+
+    async def require_category(name: str) -> None:
+        """Refuse names Firefly does not know — it would silently create them."""
+        if name.strip() in await firefly_categories():
+            return
+        if name.strip() in await firefly_categories(force=True):  # created in Firefly a moment ago
+            return
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Category does not exist in Firefly: {name.strip()}. Create it in Firefly first.",
+        )
 
     def require_enabled() -> None:
         """404 for every module route while the module is off (also in no-auth dev mode)."""
@@ -326,6 +357,7 @@ def make_router(
     async def edit_split(
         proposal_id: int, index: int, body: SplitEdit, session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
+        await require_category(body.category)
         try:
             p = await review.edit_split(session, proposal_id, index, body.category)
         except review.ReviewError as exc:
@@ -337,7 +369,8 @@ def make_router(
     async def change_status(body: StatusChange, request: Request, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
         if runner.running and runner.state["job"] in ("apply", "revert"):
             raise _busy()
-        result = await review.change_status(session, body.ids, body.action, _actor(request))
+        known = set(await firefly_categories(force=True)) if body.action == "approve" else None
+        result = await review.change_status(session, body.ids, body.action, _actor(request), known)
         await session.commit()
         return result
 
@@ -361,7 +394,8 @@ def make_router(
         corrected = len({pid for c in corrections for pid in c["proposals"]})
         if corrected > review.MAX_CORRECTIONS:
             return {"approved": False, "corrected": corrected, "corrections": corrections}
-        result = await review.change_status(session, drawn["population"], "approve", _actor(request))
+        known = set(await firefly_categories(force=True))
+        result = await review.change_status(session, drawn["population"], "approve", _actor(request), known)
         await session.commit()
         samples.pop(token, None)
         return {"approved": True, "corrected": corrected, "corrections": corrections, **result}
@@ -380,18 +414,8 @@ def make_router(
 
     @router.get("/categories", dependencies=module_deps)
     async def categories() -> list[str]:
-        """Firefly category names (for rule editing)."""
-        client = client_from_config(get_config())
-        try:
-            rows = await client.list_categories()
-        except FireflyError as exc:
-            if exc.remote:
-                logger.warning("Firefly categories failed: %s (%s)", exc.generic, exc.remote)
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.generic) from exc
-        finally:
-            await client.aclose()
-        names = {str((c.get("attributes") or {}).get("name") or "") for c in rows}
-        return sorted((n for n in names if n), key=str.casefold)
+        """Firefly category names (for rule and split editing)."""
+        return await firefly_categories(force=True)
 
     @router.get("/rules", dependencies=module_deps)
     async def list_rules(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
@@ -399,6 +423,7 @@ def make_router(
 
     @router.post("/rules", dependencies=module_deps)
     async def create_rule(body: RuleCreate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        await require_category(body.category)
         try:
             r = await proposals.create_rule(session, body.kind, body.pattern, body.category)
         except proposals.RuleError as exc:
@@ -415,6 +440,7 @@ def make_router(
 
     @router.put("/rules/{rule_id}", dependencies=module_deps)
     async def update_rule(rule_id: int, body: RuleUpdate, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        await require_category(body.category)
         try:
             r = await proposals.update_rule(session, rule_id, body.category)
         except proposals.RuleError as exc:

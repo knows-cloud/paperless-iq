@@ -236,7 +236,9 @@ export function ProposalsTab() {
   const status = useMutation({
     mutationFn: (action: "approve" | "reject" | "reset") => api.changeFireflyStatus([...selected], action),
     onSuccess: r => {
-      setInfo(t("firefly.proposals.statusResult", { changed: r.changed, skipped: r.skipped.length, rules: r.learned_rules }));
+      const reasons = [...new Set(r.skipped.map(x => x.reason))].slice(0, 3).join(" · ");
+      setInfo(t("firefly.proposals.statusResult", { changed: r.changed, skipped: r.skipped.length, rules: r.learned_rules })
+        + (reasons ? ` (${reasons})` : ""));
       refresh();
     },
     onError: (e: Error) => setError(e.message),
