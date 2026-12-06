@@ -781,5 +781,6 @@
   "firefly.revert.confirmAll": "Restaurer les {n} opérations appliquées dans Firefly ?",
   "firefly.revert.all": "Tout annuler ({n})",
   "firefly.revert.confirm": "Restaurer {n} opérations dans Firefly ?",
-  "firefly.revert.selected": "Annuler la sélection"
+  "firefly.revert.selected": "Annuler la sélection",
+  "firefly.reasons.split_shipment_approx": "Plusieurs livraisons (meilleure correspondance)"
 }

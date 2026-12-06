@@ -781,5 +781,6 @@
   "firefly.revert.confirmAll": "Ripristinare tutte le {n} registrazioni applicate in Firefly?",
   "firefly.revert.all": "Annulla tutte ({n})",
   "firefly.revert.confirm": "Ripristinare {n} registrazioni in Firefly?",
-  "firefly.revert.selected": "Annulla selezione"
+  "firefly.revert.selected": "Annulla selezione",
+  "firefly.reasons.split_shipment_approx": "Più spedizioni (corrispondenza migliore)"
 }

@@ -781,5 +781,6 @@
   "firefly.revert.confirmAll": "Alle {n} übernommenen Buchungen in Firefly wiederherstellen?",
   "firefly.revert.all": "Alle {n} rückgängig machen",
   "firefly.revert.confirm": "{n} Buchungen in Firefly wiederherstellen?",
-  "firefly.revert.selected": "Auswahl rückgängig machen"
+  "firefly.revert.selected": "Auswahl rückgängig machen",
+  "firefly.reasons.split_shipment_approx": "Mehrere Lieferungen (beste Zuordnung)"
 }

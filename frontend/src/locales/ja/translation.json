@@ -781,5 +781,6 @@
   "firefly.revert.confirmAll": "適用済みの{n}件すべてをFireflyで復元しますか?",
   "firefly.revert.all": "{n}件すべて元に戻す",
   "firefly.revert.confirm": "{n}件の取引をFireflyで復元しますか?",
-  "firefly.revert.selected": "選択分を元に戻す"
+  "firefly.revert.selected": "選択分を元に戻す",
+  "firefly.reasons.split_shipment_approx": "分割発送(最も近い組み合わせ)"
 }

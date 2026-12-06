@@ -65,6 +65,12 @@ def test_single_debit_matching_a_subset_is_partial_shipment() -> None:
     assert _alloc(p) == {2: D("12.50"), 3: D("7.50")} and p.reasons == [splitter.PARTIAL_SHIPMENT]
 
 
+def test_two_debits_each_one_discounted_item() -> None:
+    plans = plan_debits([Line(1, D("10.00")), Line(2, D("10.00"))], [D("9.00"), D("9.00")])
+    assert [_alloc(p) for p in plans] == [{1: D("9.00")}, {2: D("9.00")}] or [_alloc(p) for p in plans] == [{2: D("9.00")}, {1: D("9.00")}]
+    assert all(p.reasons == [splitter.SPLIT_APPROX] for p in plans)
+
+
 def test_free_items_are_not_charged() -> None:
     [p] = plan_debits([Line(1, D("5.00")), Line(2, D("0"))], [D("5.00")])
     assert _alloc(p) == {1: D("5.00")}
@@ -77,9 +83,9 @@ def test_two_debits_exact_partition() -> None:
 
 
 def test_two_debits_without_exact_partition_fall_back_to_proportional() -> None:
-    plans = plan_debits([Line(1, D("10.00")), Line(2, D("10.00"))], [D("9.00"), D("9.00")])
+    plans = plan_debits([Line(1, D("10.00")), Line(2, D("10.00"))], [D("5.00"), D("13.00")])
     assert all(p.reasons == [splitter.SPLIT_PROPORTIONAL] for p in plans)
-    assert [sum(_alloc(p).values()) for p in plans] == [D("9.00"), D("9.00")]
+    assert [sum(_alloc(p).values()) for p in plans] == [D("5.00"), D("13.00")]
 
 
 # ── mapping ──────────────────────────────────────────────────────────────────
@@ -169,4 +175,17 @@ def test_search_is_bounded_with_many_debits() -> None:
     t0 = time.monotonic()
     plans = plan_debits(lines, debits)
     assert time.monotonic() - t0 < 5
+    assert all(p.reasons == [splitter.SPLIT_PROPORTIONAL] for p in plans)
+
+
+def test_two_debits_with_discount_use_closest_partition() -> None:
+    # washer 159.99 + gel 10.89, charged 157.99 and 9.79 → no exact split, but a clear one
+    plans = plan_debits([Line(1, D("159.99")), Line(2, D("10.89"))], [D("9.79"), D("157.99")])
+    assert [_alloc(p) for p in plans] == [{2: D("9.79")}, {1: D("157.99")}]
+    assert all(p.reasons == [splitter.SPLIT_APPROX] for p in plans)
+
+
+def test_approx_partition_needs_every_debit_within_band() -> None:
+    # 0.34 cannot be any item at ±15 % → still proportional
+    plans = plan_debits([Line(1, D("3.00")), Line(2, D("11.00")), Line(3, D("1.00"))], [D("0.34"), D("14.50")])
     assert all(p.reasons == [splitter.SPLIT_PROPORTIONAL] for p in plans)

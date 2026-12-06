@@ -21,7 +21,9 @@ LARGE_DEVIATION = "large_deviation"  # anything else
 PARTIAL_SHIPMENT = "partial_shipment"
 SPLIT_EXACT = "split_shipment_exact"
 SPLIT_PARTIAL = "split_shipment_partial"
+SPLIT_APPROX = "split_shipment_approx"          # each debit ≈ its items (discount/surcharge per parcel)
 SPLIT_PROPORTIONAL = "split_shipment_proportional"
+_APPROX_LOW, _APPROX_HIGH = Decimal("0.85"), Decimal("1.15")
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,62 @@ def _assign(lines: list[Line], debits: list[Decimal], allow_unassigned: bool) ->
         return None
 
 
+def _assign_approx(lines: list[Line], debits: list[Decimal]) -> list[int] | None:
+    """Best assignment of every line to one debit when no exact one exists.
+
+    Minimises the total deviation; accepted only if every debit gets at least
+    one line and lies within 0.85–1.15 × its lines (a discount or surcharge per
+    parcel). Bounded by the same step budget as the exact search.
+    """
+    if len(lines) > _MAX_SEARCH_LINES or not debits or len(lines) < len(debits):
+        return None
+    targets = [to_cents(d) for d in debits]
+    cents = [to_cents(ln.total) for ln in lines]
+    order = sorted(range(len(lines)), key=lambda i: cents[i], reverse=True)
+    sums = [0] * len(debits)
+    counts = [0] * len(debits)
+    assign = [-1] * len(lines)
+    best: list[int] | None = None
+    best_cost = None
+    steps = 0
+    limit = [int(t / _APPROX_LOW) + 1 for t in targets]  # subset sum may not exceed this
+
+    def ok() -> bool:
+        for s, t, n in zip(sums, targets, counts, strict=True):
+            if n == 0 or s <= 0:
+                return False
+            ratio = Decimal(t) / Decimal(s)
+            if not _APPROX_LOW <= ratio <= _APPROX_HIGH:
+                return False
+        return True
+
+    def dfs(pos: int) -> None:
+        nonlocal best, best_cost, steps
+        steps += 1
+        if steps > _MAX_SEARCH_STEPS:
+            return
+        if pos == len(order):
+            if ok():
+                cost = sum(abs(s - t) for s, t in zip(sums, targets, strict=True))
+                if best_cost is None or cost < best_cost:
+                    best, best_cost = assign.copy(), cost
+            return
+        i = order[pos]
+        for d in range(len(debits)):
+            if sums[d] + cents[i] > limit[d]:
+                continue
+            sums[d] += cents[i]
+            counts[d] += 1
+            assign[i] = d
+            dfs(pos + 1)
+            sums[d] -= cents[i]
+            counts[d] -= 1
+        assign[i] = -1
+
+    dfs(0)
+    return best
+
+
 def _exact_plan(amount: Decimal, lines: list[Line]) -> DebitPlan:
     amounts = allocate(amount, [ln.total for ln in lines])
     return DebitPlan(amount, [(ln.ref, a) for ln, a in zip(lines, amounts, strict=True)])
@@ -141,8 +199,9 @@ def plan_debits(lines: list[Line], debits: list[Decimal]) -> list[DebitPlan]:
       the remaining items are presumably charged by a debit not booked yet)
     * one debit otherwise → proportional over all lines with a deviation code
     * several debits → exact partition (``split_shipment_exact``), exact
-      partition leaving some lines unpaid (``split_shipment_partial``), or each
-      debit proportionally over all lines (``split_shipment_proportional``)
+      partition leaving some lines unpaid (``split_shipment_partial``), closest
+      partition within ±15 % per debit (``split_shipment_approx``), or as a last
+      resort each debit proportionally over all lines (``split_shipment_proportional``)
     """
     if not debits:
         return []
@@ -176,6 +235,16 @@ def plan_debits(lines: list[Line], debits: list[Decimal]) -> list[DebitPlan]:
                 plan.reasons.append(code)
                 plans.append(plan)
             return plans
+
+    assign = _assign_approx(paid, debits)
+    if assign is not None:
+        plans = []
+        for d, amount in enumerate(debits):
+            subset = [ln for ln, a in zip(paid, assign, strict=True) if a == d]
+            plan = _exact_plan(amount, subset)
+            plan.reasons.append(SPLIT_APPROX)
+            plans.append(plan)
+        return plans
 
     plans = []
     for amount in debits:

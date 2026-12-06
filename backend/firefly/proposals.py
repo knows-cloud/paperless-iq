@@ -38,7 +38,7 @@ REFUND = "refund"
 _LOW = {splitter.LARGE_DEVIATION, UNMAPPED}
 _MEDIUM = {
     LLM_CATEGORY, splitter.SURCHARGE, splitter.PARTIAL_SHIPMENT, splitter.SPLIT_EXACT,
-    splitter.SPLIT_PARTIAL, splitter.SPLIT_PROPORTIONAL, MULTI_ORDER,
+    splitter.SPLIT_PARTIAL, splitter.SPLIT_APPROX, splitter.SPLIT_PROPORTIONAL, MULTI_ORDER,
 }
 CONFIDENCES = ("high", "medium", "low")
 _FETCH_BEFORE = timedelta(days=7)   # bank booking a few days before the export date (time zones, pre-orders)

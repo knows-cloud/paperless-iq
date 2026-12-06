@@ -781,5 +781,6 @@
   "firefly.revert.confirmAll": "¿Restaurar los {n} movimientos aplicados en Firefly?",
   "firefly.revert.all": "Deshacer todas ({n})",
   "firefly.revert.confirm": "¿Restaurar {n} movimientos en Firefly?",
-  "firefly.revert.selected": "Deshacer selección"
+  "firefly.revert.selected": "Deshacer selección",
+  "firefly.reasons.split_shipment_approx": "Varios envíos (mejor coincidencia)"
 }
