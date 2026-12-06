@@ -782,5 +782,6 @@
   "firefly.revert.all": "Annulla tutte ({n})",
   "firefly.revert.confirm": "Ripristinare {n} registrazioni in Firefly?",
   "firefly.revert.selected": "Annulla selezione",
-  "firefly.reasons.split_shipment_approx": "Più spedizioni (corrispondenza migliore)"
+  "firefly.reasons.split_shipment_approx": "Più spedizioni (corrispondenza migliore)",
+  "firefly.job.progress": "{done} di {total} completate – puoi lasciare la pagina, l'attività continua."
 }

@@ -72,7 +72,11 @@ class JobRunner:
         self._task: asyncio.Task[None] | None = None
         self.state: dict[str, Any] = {
             "job": None, "running": False, "started_at": None, "finished_at": None, "stats": None, "error": None,
+            "progress": None,
         }
+
+    def progress(self, done: int, total: int) -> None:
+        self.state["progress"] = {"done": done, "total": total}
 
     @property
     def running(self) -> bool:
@@ -81,7 +85,7 @@ class JobRunner:
     def start(self, job: str, config: PaperlessIQConfig, fn: JobFn) -> None:
         self.state = {
             "job": job, "running": True, "started_at": datetime.now(UTC).isoformat(),
-            "finished_at": None, "stats": None, "error": None,
+            "finished_at": None, "stats": None, "error": None, "progress": None,
         }
         self._task = asyncio.create_task(self._run(config, fn))
 
@@ -333,7 +337,7 @@ def make_router(
         if runner.running:
             raise _busy()
         config, actor = get_config(), _actor(request)
-        runner.start("apply", config, lambda s, c: review.apply_proposals(s, c, config, body.ids, actor))
+        runner.start("apply", config, lambda s, c: review.apply_proposals(s, c, config, body.ids, actor, runner.progress))
         return runner.state
 
     @router.post("/revert", dependencies=module_deps)
@@ -342,7 +346,7 @@ def make_router(
         if runner.running:
             raise _busy()
         config, actor = get_config(), _actor(request)
-        runner.start("revert", config, lambda s, c: review.revert_proposals(s, c, config, body.ids, actor))
+        runner.start("revert", config, lambda s, c: review.revert_proposals(s, c, config, body.ids, actor, runner.progress))
         return runner.state
 
     @router.get("/job", dependencies=module_deps)

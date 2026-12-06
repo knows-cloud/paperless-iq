@@ -782,5 +782,6 @@
   "firefly.revert.all": "Deshacer todas ({n})",
   "firefly.revert.confirm": "¿Restaurar {n} movimientos en Firefly?",
   "firefly.revert.selected": "Deshacer selección",
-  "firefly.reasons.split_shipment_approx": "Varios envíos (mejor coincidencia)"
+  "firefly.reasons.split_shipment_approx": "Varios envíos (mejor coincidencia)",
+  "firefly.job.progress": "{done} de {total} hechas: puedes salir de la página, la tarea sigue en marcha."
 }

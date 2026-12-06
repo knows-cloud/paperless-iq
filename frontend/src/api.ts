@@ -162,7 +162,8 @@ export interface FireflyMatchStats {
 }
 export interface FireflyMatchState {
   job: "match" | "apply" | "revert" | null;
-  running: boolean; started_at: string | null; finished_at: string | null;
+  running: boolean;
+  progress?: { done: number; total: number } | null; started_at: string | null; finished_at: string | null;
   stats: (FireflyMatchStats & { applied?: number; reverted?: number; failed?: number; errors?: Array<{ id: number; error: string }> }) | null;
   error: string | null;
 }

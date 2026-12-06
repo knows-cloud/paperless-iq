@@ -782,5 +782,6 @@
   "firefly.revert.all": "Revert all {n}",
   "firefly.revert.confirm": "Restore {n} bookings in Firefly?",
   "firefly.revert.selected": "Revert selection",
-  "firefly.reasons.split_shipment_approx": "Several shipments (closest match)"
+  "firefly.reasons.split_shipment_approx": "Several shipments (closest match)",
+  "firefly.job.progress": "{done} of {total} done – you can leave this page, the job keeps running."
 }

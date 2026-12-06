@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Stack, Paper, Text, Group, Button, Badge, Alert, Loader, Table, Accordion, SegmentedControl, Pagination,
-  Checkbox, Select, Modal, List,
+  Checkbox, Select, Modal, List, Progress,
 } from "@mantine/core";
 import { IconPlayerPlay, IconCheck, IconX, IconRefresh, IconUpload, IconArrowBackUp, IconDice } from "@tabler/icons-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -231,7 +231,9 @@ export function ProposalsTab() {
         : kind === "revertSel" ? api.revertFireflyProposals([...selected])
         : api.revertFireflyProposals(),
     onSuccess: data => { setSelected(new Set()); qc.setQueryData(["ff-match"], data); },
-    onError: (e: Error) => setError(e.message),
+    // The job may have started even if the response got lost (e.g. "Load failed"):
+    // re-read the job state so a running job is shown and polled.
+    onError: (e: Error) => { setError(e.message); qc.invalidateQueries({ queryKey: ["ff-match"] }); },
   });
   const status = useMutation({
     mutationFn: (action: "approve" | "reject" | "reset") => api.changeFireflyStatus([...selected], action),
@@ -284,7 +286,17 @@ export function ProposalsTab() {
           </Button>
         </Group>
         {job.data?.error && <Alert color="red" variant="light" mt="sm">{job.data.error}</Alert>}
-        {running && <Group gap="xs" mt="sm"><Loader size="xs" /><Text size="sm">{t(`firefly.job.running.${jobKind ?? "match"}`)}</Text></Group>}
+        {running && (
+          <Stack gap={4} mt="sm">
+            <Group gap="xs"><Loader size="xs" /><Text size="sm">{t(`firefly.job.running.${jobKind ?? "match"}`)}</Text></Group>
+            {job.data?.progress && job.data.progress.total > 0 && (
+              <>
+                <Progress value={(100 * job.data.progress.done) / job.data.progress.total} size="sm" />
+                <Text size="xs" c="dimmed">{t("firefly.job.progress", { done: job.data.progress.done, total: job.data.progress.total })}</Text>
+              </>
+            )}
+          </Stack>
+        )}
         {!running && st && jobKind === "match" && (
           <Stack gap={4} mt="sm">
             <Text size="sm">{t("firefly.proposals.statsOrders", { matched: st.orders_matched, total: st.orders_total, tx: st.transactions_matched })}</Text>

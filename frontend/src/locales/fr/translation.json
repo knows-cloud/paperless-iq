@@ -782,5 +782,6 @@
   "firefly.revert.all": "Tout annuler ({n})",
   "firefly.revert.confirm": "Restaurer {n} opérations dans Firefly ?",
   "firefly.revert.selected": "Annuler la sélection",
-  "firefly.reasons.split_shipment_approx": "Plusieurs livraisons (meilleure correspondance)"
+  "firefly.reasons.split_shipment_approx": "Plusieurs livraisons (meilleure correspondance)",
+  "firefly.job.progress": "{done} sur {total} terminées – vous pouvez quitter la page, la tâche continue."
 }

@@ -782,5 +782,6 @@
   "firefly.revert.all": "Alle {n} rückgängig machen",
   "firefly.revert.confirm": "{n} Buchungen in Firefly wiederherstellen?",
   "firefly.revert.selected": "Auswahl rückgängig machen",
-  "firefly.reasons.split_shipment_approx": "Mehrere Lieferungen (beste Zuordnung)"
+  "firefly.reasons.split_shipment_approx": "Mehrere Lieferungen (beste Zuordnung)",
+  "firefly.job.progress": "{done} von {total} erledigt – du kannst die Seite verlassen, der Job läuft weiter."
 }

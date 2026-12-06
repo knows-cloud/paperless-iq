@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import secrets
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -295,6 +296,7 @@ def _check_unchanged(p: FireflyProposalORM, group: dict[str, Any], prefix: str) 
 async def apply_proposals(
     session: AsyncSession, client: FireflyClient, config: PaperlessIQConfig,
     ids: list[int] | None = None, actor: str = "",
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Write approved proposals to Firefly, one group at a time; commits per proposal."""
     q = select(FireflyProposalORM).where(FireflyProposalORM.status == "approved")
@@ -304,7 +306,9 @@ async def apply_proposals(
     stats = {"applied": 0, "failed": 0, "errors": []}
     prefix = config.firefly_tag_prefix
     known = {str((c.get("attributes") or {}).get("name") or "") for c in await client.list_categories()} if rows else set()
-    for p in rows:
+    for done, p in enumerate(rows):
+        if progress:
+            progress(done, len(rows))
         try:
             if bad := unknown_categories(_splits(p), known):
                 raise ReviewError(f"Category does not exist in Firefly: {', '.join(bad)}. Create it in Firefly or pick another one.")
@@ -335,6 +339,7 @@ async def apply_proposals(
 async def revert_proposals(
     session: AsyncSession, client: FireflyClient, config: PaperlessIQConfig,
     ids: list[int] | None = None, actor: str = "",
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Restore applied proposals from their snapshot."""
     # "failed" with a snapshot: the write may have reached Firefly before the error.
@@ -345,7 +350,9 @@ async def revert_proposals(
         q = q.where(FireflyProposalORM.id.in_(ids))
     rows = (await session.execute(q)).scalars().all()
     stats = {"reverted": 0, "failed": 0, "errors": []}
-    for p in rows:
+    for done, p in enumerate(rows):
+        if progress:
+            progress(done, len(rows))
         try:
             if not p.original_json:
                 raise ReviewError("No snapshot stored for this booking.")
