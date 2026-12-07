@@ -76,6 +76,7 @@ from backend.orm_models import (
     UserMemoryORM,
     UserPermissionsORM,
 )
+from backend.paperless_paging import next_page_url
 from backend.pdf_utils import get_page_count
 from backend.protocols import VectorStore
 from backend.provider_registry import (
@@ -140,7 +141,7 @@ async def _fetch_all_inbox_doc_ids(
             resp.raise_for_status()
             data = resp.json()
             all_ids.extend(d["id"] for d in data.get("results", []))
-            url = data.get("next")
+            url = next_page_url(url, data)
     return all_ids
 
 
@@ -406,7 +407,7 @@ async def _background_index(
                     d = r.json()
                     for item in d.get("results", []):
                         lookup[item["id"]] = item.get("name", "")
-                    eurl = d.get("next")
+                    eurl = next_page_url(eurl, d)
 
         # Get total count first for progress tracking
         async with httpx.AsyncClient(headers=headers, timeout=30) as count_client:
@@ -554,7 +555,7 @@ async def _background_index(
                     await asyncio.gather(*pending)
                 if fatal_mismatch:
                     return  # dimension mismatch — abort the whole run
-                url = data.get("next")
+                url = next_page_url(url, data)
                 # Yield to event loop between pages
                 await asyncio.sleep(0.1)
 
@@ -852,7 +853,7 @@ async def _flush_dirty_reembeds(vs: Any, pc: Any) -> None:
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                eurl = d.get("next")
+                eurl = next_page_url(eurl, d)
 
     logger.info("Re-embed flush: processing %d dirty document(s).", len(dirty_rows))
     flushed = 0
@@ -969,7 +970,7 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                eurl = d.get("next")
+                eurl = next_page_url(eurl, d)
 
     checked = reembedded = 0
     url: str | None = (
@@ -1020,7 +1021,7 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
                     reembedded += 1
                 except Exception:
                     logger.warning("Content-drift re-embed failed for doc %d", doc_id, exc_info=True)
-            url = data.get("next")
+            url = next_page_url(url, data)
     logger.info(
         "Content-drift reindex: checked %d doc(s) modified since %s, re-embedded %d.",
         checked, cutoff, reembedded,
@@ -1077,7 +1078,7 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                eurl = d.get("next")
+                eurl = next_page_url(eurl, d)
 
     checked = reembedded = 0
     url: str | None = f"{base}/api/documents/?page_size=100"
@@ -1123,7 +1124,7 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
                     reembedded += 1
                 except Exception:
                     logger.warning("Tag-drift re-embed failed for doc %d", doc_id, exc_info=True)
-            url = data.get("next")
+            url = next_page_url(url, data)
     logger.info(
         "Tag-drift reindex: checked %d doc(s), re-embedded %d with changed tags.",
         checked, reembedded,
@@ -3004,7 +3005,7 @@ async def _paperless_list(
                 for field in (extra_fields or []):
                     entry[field] = item.get(field, "")
                 items.append(entry)
-            url = data.get("next")
+            url = next_page_url(url, data)
     return items
 
 
@@ -3646,7 +3647,7 @@ async def trigger_reindex_since(
                 )
             data = r.json()
             doc_ids.extend(d["id"] for d in data.get("results", []))
-            url = data.get("next")
+            url = next_page_url(url, data)
 
     if not doc_ids:
         return {"detail": f"No documents modified on or after {modified_after}.", "count": 0}
@@ -3712,7 +3713,7 @@ async def _reindex_document(doc_id: int, vs: VectorStore, pc: PaperlessNGXClient
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                url = d.get("next")
+                url = next_page_url(url, d)
 
         # Fetch document metadata
         r = await client.get(f"{base}/api/documents/{doc_id}/")
@@ -4130,7 +4131,7 @@ async def list_piq_users(
                                 "updated_at": None,
                                 "has_piq_record": False,
                             }
-                    url = data.get("next")
+                    url = next_page_url(url, data)
         except Exception:
             logger.debug("Could not fetch Paperless NGX user list for merging.", exc_info=True)
 
