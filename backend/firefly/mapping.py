@@ -17,19 +17,19 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 KINDS = ("asin", "shop_category_prefix", "keyword")
-_PATH_SPLIT = re.compile(r"\s*[›>/]\s*")
+_PATH_SEP = re.compile(r"[›>/]")  # split, then strip: no backtracking on long runs of spaces
 LLM_BATCH = 25
 _MAX_TITLE = 160
 
 
 def path_segments(path: str) -> tuple[str, ...]:
     """``"Home › Kitchen›Knives"`` → ``("home", "kitchen", "knives")``."""
-    return tuple(s.casefold() for s in _PATH_SPLIT.split(path or "") if s.strip())
+    return tuple(s.strip().casefold() for s in _PATH_SEP.split(path or "") if s.strip())
 
 
 def normalise_path(path: str) -> str:
     """Canonical spelling for storing a category path as a rule pattern."""
-    return " › ".join(s.strip() for s in _PATH_SPLIT.split(path or "") if s.strip())
+    return " › ".join(s.strip() for s in _PATH_SEP.split(path or "") if s.strip())
 
 
 @dataclass(frozen=True)

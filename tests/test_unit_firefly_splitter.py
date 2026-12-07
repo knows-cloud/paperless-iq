@@ -189,3 +189,11 @@ def test_approx_partition_needs_every_debit_within_band() -> None:
     # 0.34 cannot be any item at ±15 % → still proportional
     plans = plan_debits([Line(1, D("3.00")), Line(2, D("11.00")), Line(3, D("1.00"))], [D("0.34"), D("14.50")])
     assert all(p.reasons == [splitter.SPLIT_PROPORTIONAL] for p in plans)
+
+
+def test_path_split_is_linear_on_long_whitespace() -> None:
+    import time
+    t0 = time.monotonic()
+    assert mapping.path_segments("a" + " " * 50_000 + "b") == ("a" + " " * 50_000 + "b",)
+    assert mapping.path_segments(" Home ›  Kitchen /Knives ") == ("home", "kitchen", "knives")
+    assert time.monotonic() - t0 < 1
