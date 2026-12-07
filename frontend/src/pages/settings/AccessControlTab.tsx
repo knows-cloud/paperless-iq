@@ -52,6 +52,7 @@ export function AccessControlTab({
     { key: "can_discover",   label: t("nav.discovery") },
     { key: "can_settings",   label: t("nav.settings") },
     { key: "can_groom",      label: t("acl.perm.groom") },
+    { key: "can_firefly",    label: t("acl.perm.firefly") },
   ];
 
   const SECTIONS = [
@@ -85,6 +86,7 @@ export function AccessControlTab({
         can_discover:   updated.can_discover,
         can_settings:   updated.can_settings,
         can_groom:      updated.can_groom,
+        can_firefly:    updated.can_firefly,
       });
       setUsers(prev => prev.map(u => u.username === user.username
         ? { ...u, [key]: value, has_piq_record: true }
@@ -103,7 +105,7 @@ export function AccessControlTab({
     try {
       await api.deletePiqUser(username);
       setUsers(prev => prev.map(u => u.username === username
-        ? { ...u, has_piq_record: false, can_access: false, can_view_queue: false, can_approve: false, can_analyze: false, can_discover: false, can_settings: false, can_groom: false }
+        ? { ...u, has_piq_record: false, can_access: false, can_view_queue: false, can_approve: false, can_analyze: false, can_discover: false, can_settings: false, can_groom: false, can_firefly: false }
         : u
       ));
       setDeleteConfirm(null);
