@@ -61,6 +61,7 @@ from backend.auth import (
     validate_paperless_credentials,
 )
 from backend.database import AsyncSessionLocal, get_session
+from backend.firefly.router import make_router as _make_firefly_router
 from backend.grooming import GroomingService
 from backend.inbox_monitor import InboxMonitor, Scheduler
 from backend.keystore import get_machine_key
@@ -75,6 +76,7 @@ from backend.orm_models import (
     UserMemoryORM,
     UserPermissionsORM,
 )
+from backend.paperless_paging import next_page_url
 from backend.pdf_utils import get_page_count
 from backend.protocols import VectorStore
 from backend.provider_registry import (
@@ -139,7 +141,7 @@ async def _fetch_all_inbox_doc_ids(
             resp.raise_for_status()
             data = resp.json()
             all_ids.extend(d["id"] for d in data.get("results", []))
-            url = data.get("next")
+            url = next_page_url(url, data)
     return all_ids
 
 
@@ -405,7 +407,7 @@ async def _background_index(
                     d = r.json()
                     for item in d.get("results", []):
                         lookup[item["id"]] = item.get("name", "")
-                    eurl = d.get("next")
+                    eurl = next_page_url(eurl, d)
 
         # Get total count first for progress tracking
         async with httpx.AsyncClient(headers=headers, timeout=30) as count_client:
@@ -553,7 +555,7 @@ async def _background_index(
                     await asyncio.gather(*pending)
                 if fatal_mismatch:
                     return  # dimension mismatch — abort the whole run
-                url = data.get("next")
+                url = next_page_url(url, data)
                 # Yield to event loop between pages
                 await asyncio.sleep(0.1)
 
@@ -851,7 +853,7 @@ async def _flush_dirty_reembeds(vs: Any, pc: Any) -> None:
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                eurl = d.get("next")
+                eurl = next_page_url(eurl, d)
 
     logger.info("Re-embed flush: processing %d dirty document(s).", len(dirty_rows))
     flushed = 0
@@ -968,7 +970,7 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                eurl = d.get("next")
+                eurl = next_page_url(eurl, d)
 
     checked = reembedded = 0
     url: str | None = (
@@ -1019,7 +1021,7 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
                     reembedded += 1
                 except Exception:
                     logger.warning("Content-drift re-embed failed for doc %d", doc_id, exc_info=True)
-            url = data.get("next")
+            url = next_page_url(url, data)
     logger.info(
         "Content-drift reindex: checked %d doc(s) modified since %s, re-embedded %d.",
         checked, cutoff, reembedded,
@@ -1076,7 +1078,7 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                eurl = d.get("next")
+                eurl = next_page_url(eurl, d)
 
     checked = reembedded = 0
     url: str | None = f"{base}/api/documents/?page_size=100"
@@ -1122,7 +1124,7 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
                     reembedded += 1
                 except Exception:
                     logger.warning("Tag-drift re-embed failed for doc %d", doc_id, exc_info=True)
-            url = data.get("next")
+            url = next_page_url(url, data)
     logger.info(
         "Tag-drift reindex: checked %d doc(s), re-embedded %d with changed tags.",
         checked, reembedded,
@@ -1411,6 +1413,22 @@ async def _check_can_access(username: str) -> bool:
         return bool(perms.can_access)
 
 
+# Permissions that belong to an optional module are only effective while the
+# module is enabled: perm → (config flag, message when disabled).
+_MODULE_PERMS: dict[str, tuple[str, str]] = {
+    "can_groom": ("grooming_enabled", "Grooming is not enabled. Enable it in Settings → AI Provider."),
+    "can_firefly": ("firefly_enabled", "The Firefly III module is not enabled. Enable it in Settings → Firefly III."),
+}
+
+
+def _module_disabled_detail(perm: str, config: Any) -> str:
+    """Return the 403 message if *perm* belongs to a disabled module, else ''."""
+    gate = _MODULE_PERMS.get(perm)
+    if gate and not getattr(config, gate[0], False):
+        return gate[1]
+    return ""
+
+
 def require_perm(*perms: str):
     """Return a FastAPI dependency that checks one or more permission flags.
 
@@ -1432,19 +1450,17 @@ def require_perm(*perms: str):
         perms_row = result.scalar_one_or_none()
         config = _settings_svc.config
         if perms_row and perms_row.ng_admin and config.sync_ng_admins:
-            # ng_admin bypass, but still gate can_groom on grooming_enabled
-            if perms == ("can_groom",) and not getattr(config, "grooming_enabled", False):
+            # ng_admin bypass, but module permissions stay gated on their module switch
+            if len(perms) == 1 and _module_disabled_detail(perms[0], config):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Grooming is not enabled. Enable it in Settings → AI Provider.",
+                    detail=_module_disabled_detail(perms[0], config),
                 )
             return
         if perms_row and any(getattr(perms_row, p, False) for p in perms):
-            if "can_groom" in perms and not getattr(config, "grooming_enabled", False):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Grooming is not enabled. Enable it in Settings → AI Provider.",
-                )
+            for p in perms:
+                if detail := _module_disabled_detail(p, config):
+                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
             return
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1536,6 +1552,14 @@ async def rate_limit_middleware(request: Request, call_next):
                     headers={"Retry-After": str(retry_after)},
                 )
     return await call_next(request)
+
+
+# Optional feature modules (D-28): each ships an APIRouter package; main.py only includes it.
+app.include_router(_make_firefly_router(
+    lambda: _settings_svc.config,
+    require_perm,
+    get_llm=lambda: _llm_provider(getattr(app.state, "providers", None), _settings_svc.config),
+))
 
 
 @app.get("/health", tags=["system"])
@@ -2981,7 +3005,7 @@ async def _paperless_list(
                 for field in (extra_fields or []):
                     entry[field] = item.get(field, "")
                 items.append(entry)
-            url = data.get("next")
+            url = next_page_url(url, data)
     return items
 
 
@@ -3623,7 +3647,7 @@ async def trigger_reindex_since(
                 )
             data = r.json()
             doc_ids.extend(d["id"] for d in data.get("results", []))
-            url = data.get("next")
+            url = next_page_url(url, data)
 
     if not doc_ids:
         return {"detail": f"No documents modified on or after {modified_after}.", "count": 0}
@@ -3689,7 +3713,7 @@ async def _reindex_document(doc_id: int, vs: VectorStore, pc: PaperlessNGXClient
                 d = r.json()
                 for item in d.get("results", []):
                     lookup[item["id"]] = item.get("name", "")
-                url = d.get("next")
+                url = next_page_url(url, d)
 
         # Fetch document metadata
         r = await client.get(f"{base}/api/documents/{doc_id}/")
@@ -3993,6 +4017,7 @@ async def get_my_permissions(request: Request) -> dict:
     response so unauthenticated dev mode works without front-end guards.
     """
     grooming_enabled = getattr(_settings_svc.config, "grooming_enabled", False)
+    firefly_enabled = getattr(_settings_svc.config, "firefly_enabled", False)
     if not _is_auth_required():
         return {
             "username": "anonymous",
@@ -4004,6 +4029,7 @@ async def get_my_permissions(request: Request) -> dict:
             "can_discover": True,
             "can_settings": True,
             "can_groom": grooming_enabled,
+            "can_firefly": firefly_enabled,
         }
 
     username = getattr(request.state, "user", None)
@@ -4023,10 +4049,12 @@ async def get_my_permissions(request: Request) -> dict:
                 "can_discover": False,
                 "can_settings": False,
                 "can_groom": False,
+                "can_firefly": False,
             }
         config = _settings_svc.config
         effective_all = row.ng_admin and config.sync_ng_admins
         grooming_enabled = getattr(config, "grooming_enabled", False)
+        firefly_enabled = getattr(config, "firefly_enabled", False)
         return {
             "username": row.username,
             "ng_admin": row.ng_admin,
@@ -4037,6 +4065,7 @@ async def get_my_permissions(request: Request) -> dict:
             "can_discover": effective_all or row.can_discover,
             "can_settings": effective_all or row.can_settings,
             "can_groom": ((effective_all or row.can_groom) and grooming_enabled),
+            "can_firefly": ((effective_all or row.can_firefly) and firefly_enabled),
         }
 
 
@@ -4068,6 +4097,7 @@ async def list_piq_users(
             "can_discover": effective_all or row.can_discover,
             "can_settings": effective_all or row.can_settings,
             "can_groom": effective_all or row.can_groom,
+            "can_firefly": effective_all or row.can_firefly,
             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
             "has_piq_record": True,
         }
@@ -4096,10 +4126,12 @@ async def list_piq_users(
                                 "can_analyze": False,
                                 "can_discover": False,
                                 "can_settings": False,
+                                "can_groom": False,
+                                "can_firefly": False,
                                 "updated_at": None,
                                 "has_piq_record": False,
                             }
-                    url = data.get("next")
+                    url = next_page_url(url, data)
         except Exception:
             logger.debug("Could not fetch Paperless NGX user list for merging.", exc_info=True)
 
@@ -4114,6 +4146,7 @@ class PiqUserUpdate(BaseModel):
     can_discover: bool = False
     can_settings: bool = False
     can_groom: bool = False
+    can_firefly: bool = False
 
 
 @app.put("/api/piq-users/{username}", tags=["users"],
@@ -4135,6 +4168,7 @@ async def update_piq_user(
     row.can_discover = body.can_discover
     row.can_settings = body.can_settings
     row.can_groom = body.can_groom
+    row.can_firefly = body.can_firefly
     row.updated_at = datetime.now(UTC)
     await session.commit()
     return {"detail": f"Permissions updated for '{username}'."}

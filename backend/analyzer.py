@@ -12,6 +12,7 @@ from uuid import uuid4
 import httpx
 
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
+from backend.paperless_paging import next_page_url
 from backend.pdf_utils import get_page_count, render_pages
 from backend.protocols import LLMProvider
 
@@ -200,7 +201,7 @@ class PaperlessNGXClient:
                     if name:
                         names.append(name)
                         id_to_name[item["id"]] = name
-                url = data.get("next")  # follow pagination
+                url = next_page_url(url, data)  # follow pagination
         return names, id_to_name
 
     async def list_custom_field_definitions(self) -> list[dict[str, Any]]:
@@ -226,7 +227,7 @@ class PaperlessNGXClient:
                         "data_type": item.get("data_type", ""),
                         "extra_data": item.get("extra_data") or {},
                     })
-                url = data.get("next")
+                url = next_page_url(url, data)
         return fields
 
 def resolve_prompt_template(

@@ -108,6 +108,74 @@ export interface ConnectionTestResult {
   version?: string;
 }
 
+export interface FireflyTestResult {
+  status: "ok" | "error";
+  detail?: string;
+  version?: string;
+  api_version?: string;
+}
+
+export interface FireflyInfo {
+  connected: boolean;
+  version?: string;
+  url?: string;
+  detail?: string;
+}
+
+export interface FireflyProfile { id: number; name: string; shop: string; parser: string; items: number; orders: number; }
+export interface FireflyParser { key: string; shop: string; label: string; }
+export interface FireflyUpload {
+  id: number; profile_id: number; filename: string;
+  rows_parsed: number; items_new: number; items_duplicate: number; rows_skipped: number;
+  date_from: string | null; date_to: string | null; created_at: string | null; created_by: string;
+  already_uploaded?: boolean; orders?: number; skipped?: Array<{ line: number; reason: string }>;
+}
+export interface FireflySplit {
+  item_id: number; title: string; amount: string; category: string | null;
+  category_source: string; rule_id: number | null; order_id: string; asin: string;
+  shop_category: string; quantity: number; shop?: string;
+  suggested?: string | null; suggested_source?: string | null;
+}
+export interface FireflyProposal {
+  id: number; tx_group_id: number; tx_type: string; tx_date: string; amount: string; currency: string;
+  description: string; counterparty: string; status: string; confidence: "high" | "medium" | "low";
+  reasons: string[]; order_ids: string[]; splits: FireflySplit[]; error: string | null; updated_at: string | null;
+  applied_at: string | null; revertible: boolean;
+}
+export interface FireflyStatusResult { changed: number; learned_rules: number; skipped: Array<{ id: number; reason: string }>; }
+export interface FireflySample { token: string; population: number; sample: FireflyProposal[]; }
+export interface FireflySampleCorrection {
+  rule_id: number | null; suggested: string | null; suggested_source: string | null; shop_category: string;
+  proposals: number[]; corrected_to: string[];
+  rule: { id: number; kind: string; pattern: string; category: string; source: string } | null;
+}
+export interface FireflySampleCommit extends Partial<FireflyStatusResult> {
+  approved: boolean; corrected: number; corrections: FireflySampleCorrection[];
+}
+export interface FireflyProposalList { total: number; items: FireflyProposal[]; counts: Record<string, number>; }
+export interface FireflyMatchStats {
+  orders_total: number; orders_matched: number; transactions_matched: number;
+  proposals_created: number; proposals_updated: number; proposals_kept: number; proposals_removed: number;
+  skipped_already_split: number; refunds_unmatched: number; llm_queries: number; llm_rules_created: number;
+  by_confidence: Record<string, number>;
+  unmatched_orders: Array<{ order_id: string; order_date: string; total: string; items: number; profile_id: number }>;
+}
+export interface FireflyMatchState {
+  job: "match" | "apply" | "revert" | null;
+  running: boolean;
+  progress?: { done: number; total: number } | null; started_at: string | null; finished_at: string | null;
+  stats: (FireflyMatchStats & { applied?: number; reverted?: number; failed?: number; errors?: Array<{ id: number; error: string }> }) | null;
+  error: string | null;
+}
+export interface FireflyRule {
+  id: number; kind: "asin" | "shop_category_prefix" | "keyword"; pattern: string; category: string;
+  source: "manual" | "learned" | "llm"; items: number; created_at: string | null;
+}
+export interface FireflyOrderSummary {
+  items: number; orders: number; items_with_shop_category: number;
+  months: Array<{ month: string; profile_id: number; orders: number; items: number; total: string }>;
+}
+
 export interface VersionInfo {
   version: string;
   update_available: boolean;
@@ -130,6 +198,7 @@ export interface UserPermissions {
   can_discover: boolean;
   can_settings: boolean;
   can_groom: boolean;
+  can_firefly: boolean;
   updated_at?: string | null;
   has_piq_record?: boolean;
 }
@@ -330,6 +399,47 @@ export const api = {
     request<{ translated: string }>("/translate-prompt", { method: "POST", body: JSON.stringify({ text, target_language: targetLanguage }) }),
 
   testPaperlessConnection: () => request<ConnectionTestResult>("/paperless/test"),
+  getFireflyInfo: () => request<FireflyInfo>("/firefly/info"),
+  getFireflyParsers: () => request<FireflyParser[]>("/firefly/parsers"),
+  getFireflyProfiles: () => request<FireflyProfile[]>("/firefly/profiles"),
+  createFireflyProfile: (name: string, parser: string) =>
+    request<FireflyProfile>("/firefly/profiles", { method: "POST", body: JSON.stringify({ name, parser }) }),
+  deleteFireflyProfile: (id: number) => request<{ detail: string }>(`/firefly/profiles/${id}`, { method: "DELETE" }),
+  uploadFireflyOrders: (profileId: number, filename: string, content: string) =>
+    request<FireflyUpload>("/firefly/uploads", { method: "POST", body: JSON.stringify({ profile_id: profileId, filename, content }) }),
+  getFireflyUploads: () => request<FireflyUpload[]>("/firefly/uploads"),
+  deleteFireflyUpload: (id: number) => request<{ detail: string }>(`/firefly/uploads/${id}`, { method: "DELETE" }),
+  getFireflyOrderSummary: () => request<FireflyOrderSummary>("/firefly/orders/summary"),
+  getFireflyCategories: () => request<string[]>("/firefly/categories"),
+  getFireflyRules: () => request<FireflyRule[]>("/firefly/rules"),
+  createFireflyRule: (kind: string, pattern: string, category: string) =>
+    request<FireflyRule>("/firefly/rules", { method: "POST", body: JSON.stringify({ kind, pattern, category }) }),
+  updateFireflyRule: (id: number, category: string) =>
+    request<FireflyRule>(`/firefly/rules/${id}`, { method: "PUT", body: JSON.stringify({ category }) }),
+  confirmFireflyRules: (ids: number[]) =>
+    request<{ confirmed: number }>("/firefly/rules/confirm", { method: "POST", body: JSON.stringify({ ids }) }),
+  deleteFireflyRule: (id: number) => request<{ detail: string }>(`/firefly/rules/${id}`, { method: "DELETE" }),
+  startFireflyMatch: () => request<FireflyMatchState>("/firefly/match", { method: "POST" }),
+  getFireflyMatch: () => request<FireflyMatchState>("/firefly/job"),
+  applyFireflyProposals: (ids?: number[]) =>
+    request<FireflyMatchState>("/firefly/apply", { method: "POST", body: JSON.stringify({ ids: ids ?? null }) }),
+  revertFireflyProposals: (ids?: number[]) =>
+    request<FireflyMatchState>("/firefly/revert", { method: "POST", body: JSON.stringify({ ids: ids ?? null }) }),
+  editFireflySplit: (proposalId: number, index: number, category: string) =>
+    request<FireflyProposal>(`/firefly/proposals/${proposalId}/splits/${index}`, { method: "PUT", body: JSON.stringify({ category }) }),
+  changeFireflyStatus: (ids: number[], action: "approve" | "reject" | "reset") =>
+    request<FireflyStatusResult>("/firefly/proposals/status", { method: "POST", body: JSON.stringify({ ids, action }) }),
+  drawFireflySample: (confidence = "high") =>
+    request<FireflySample>("/firefly/proposals/sample", { method: "POST", body: JSON.stringify({ confidence }) }),
+  commitFireflySample: (token: string) =>
+    request<FireflySampleCommit>(`/firefly/proposals/sample/${token}/commit`, { method: "POST" }),
+  getFireflyProposals: (params: { status?: string; confidence?: string; limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return request<FireflyProposalList>(`/firefly/proposals?${q.toString()}`);
+  },
+  testFireflyConnection: (url: string, token: string) =>
+    request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>
     request<MetadataSuggestionResponse>("/queue", { method: "POST", body: JSON.stringify(suggestion) }),
 

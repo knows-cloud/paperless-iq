@@ -1,0 +1,8 @@
+﻿order id,order url,order date,quantity,description,item url,price,subscribe & save,ASIN,category
+111-0000001-0000001,https://example.invalid/o1,2026-03-02,1,"Test cable, 2 m",https://example.invalid/i1,€9.99,0,B000000001,Electronics›Cables
+111-0000001-0000001,https://example.invalid/o1,2026-03-02,2,Test batteries AA,https://example.invalid/i2,€2.45,0,B000000002,Household›Batteries
+111-0000001-0000001,https://example.invalid/o1,2026-03-02,2,Test batteries AA,https://example.invalid/i2,€2.45,0,B000000002,Household›Batteries
+222.0000002.0000002,https://example.invalid/o2,2026-04-10,1,Free sample,https://example.invalid/i3,0,0,B000000003,
+D01-0000003-0000003,https://example.invalid/o3,2026-04-11,1,Test e-book,https://example.invalid/i4,"€1,234.50",0,B000000004,Kindle Store›eBooks
+333-0000004-0000004,https://example.invalid/o4,not-a-date,1,Broken row,https://example.invalid/i5,€1.00,0,B000000005,
+"=SUBTOTAL(103, A2:A7) & "" items""",,,,,,,=SUBTOTAL(109,H2:H7),,
