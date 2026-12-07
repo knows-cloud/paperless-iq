@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Stack, Paper, Text, Group, Button, Badge, Alert, Loader, Table, Accordion, SegmentedControl, Pagination,
-  Checkbox, Select, Modal, List, Progress,
+  Checkbox, Select, Modal, List, Progress, SimpleGrid, Anchor,
 } from "@mantine/core";
 import { IconPlayerPlay, IconCheck, IconX, IconRefresh, IconUpload, IconArrowBackUp, IconDice } from "@tabler/icons-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -10,8 +10,9 @@ import { api, type FireflyProposal, type FireflySample, type FireflySampleCommit
 
 const PAGE_SIZE = 50;
 const CONF_COLOR: Record<string, string> = { high: "teal", medium: "yellow", low: "red" };
-const STATUSES = ["pending", "approved", "applied", "failed", "rejected", "reverted"] as const;
-type Status = typeof STATUSES[number];
+const MAIN_STATUSES = ["pending", "approved", "applied"] as const;
+const MORE_STATUSES = ["failed", "rejected", "reverted"] as const;
+type Status = typeof MAIN_STATUSES[number] | typeof MORE_STATUSES[number];
 
 function fmtMoney(v: string, lang: string, currency = "EUR"): string {
   const n = Number(v);
@@ -131,8 +132,8 @@ function ProposalRow({ p, categories, editable, selected, onToggle, onChanged, o
   );
 }
 
-function SampleModal({ sample, categories, onClose, onDone }: {
-  sample: FireflySample; categories: string[]; onClose: () => void; onDone: () => void;
+function SampleModal({ sample, categories, onClose, onDone, onApply }: {
+  sample: FireflySample; categories: string[]; onClose: () => void; onDone: () => void; onApply: () => void;
 }) {
   const { t } = useTranslation();
   const [items, setItems] = useState(sample.sample);
@@ -188,13 +189,18 @@ function SampleModal({ sample, categories, onClose, onDone }: {
             </Group>
           </>
         )}
-        {result?.approved && <Group justify="flex-end"><Button onClick={onClose}>{t("firefly.sample.close")}</Button></Group>}
+        {result?.approved && (
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>{t("firefly.sample.close")}</Button>
+            <Button leftSection={<IconUpload size={16} />} onClick={onApply}>{t("firefly.sample.applyNow")}</Button>
+          </Group>
+        )}
       </Stack>
     </Modal>
   );
 }
 
-export function ProposalsTab() {
+export function ProposalsTab({ onOpenRules }: { onOpenRules?: () => void }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [statusF, setStatusF] = useState<Status>("pending");
@@ -222,6 +228,24 @@ export function ProposalsTab() {
     enabled: !running,
   });
   const refresh = () => { setSelected(new Set()); qc.invalidateQueries({ queryKey: ["ff-proposals"] }); };
+  const rules = useQuery({ queryKey: ["ff-rules"], queryFn: api.getFireflyRules, staleTime: 60_000 });
+  const llmRules = (rules.data ?? []).filter(r => r.source === "llm").length;
+  const approveAndApply = useMutation({
+    mutationFn: async () => {
+      const ids = [...selected];
+      const r = await api.changeFireflyStatus(ids, "approve");
+      const state = r.changed > 0 ? await api.applyFireflyProposals(ids) : null;
+      return { r, state };
+    },
+    onSuccess: ({ r, state }) => {
+      const reasons = [...new Set(r.skipped.map(x => x.reason))].slice(0, 3).join(" · ");
+      if (r.skipped.length) setInfo(t("firefly.proposals.statusResult", { changed: r.changed, skipped: r.skipped.length, rules: r.learned_rules }) + (reasons ? ` (${reasons})` : ""));
+      if (state) qc.setQueryData(["ff-match"], state);
+      refresh();
+    },
+    onError: (e: Error) => { setError(e.message); qc.invalidateQueries({ queryKey: ["ff-match"] }); refresh(); },
+  });
+  const showStatus = (st: Status) => { setStatusF(st); setPage(1); setSelected(new Set()); };
 
   const startJob = useMutation({
     mutationFn: (kind: "match" | "apply" | "revert" | "revertSel" | "applySel") =>
@@ -276,15 +300,45 @@ export function ProposalsTab() {
       {info && <Alert color="blue" variant="light" withCloseButton onClose={() => setInfo(null)}>{info}</Alert>}
 
       <Paper withBorder p="md" radius="md">
-        <Group justify="space-between" align="flex-start" mb="xs">
-          <div>
-            <Text fw={600}>{t("firefly.proposals.runTitle")}</Text>
-            <Text size="sm" c="dimmed">{t("firefly.proposals.runHint")}</Text>
-          </div>
-          <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => startJob.mutate("match")} loading={running && jobKind === "match"} disabled={running}>
-            {t("firefly.proposals.runBtn")}
-          </Button>
-        </Group>
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+          <Paper withBorder p="sm" radius="md">
+            <Text size="xs" c="dimmed" fw={600}>{t("firefly.steps.one")}</Text>
+            <Text fw={600} mb={4}>{t("firefly.steps.matchTitle")}</Text>
+            <Text size="xs" c="dimmed" mb="xs">{t("firefly.steps.matchHint")}</Text>
+            <Button size="xs" leftSection={<IconPlayerPlay size={14} />} onClick={() => startJob.mutate("match")}
+              loading={running && jobKind === "match"} disabled={running}>
+              {t("firefly.proposals.runBtn")}
+            </Button>
+          </Paper>
+          <Paper withBorder p="sm" radius="md">
+            <Text size="xs" c="dimmed" fw={600}>{t("firefly.steps.two")}</Text>
+            <Text fw={600} mb={4}>{t("firefly.steps.reviewTitle", { n: byStatus.pending ?? 0 })}</Text>
+            {llmRules > 0 ? (
+              <Text size="xs" c="orange" mb="xs">
+                {t("firefly.steps.llmHint", { n: llmRules })}{" "}
+                {onOpenRules && <Anchor size="xs" component="button" onClick={onOpenRules}>{t("firefly.steps.llmLink")}</Anchor>}
+              </Text>
+            ) : <Text size="xs" c="dimmed" mb="xs">{t("firefly.steps.reviewHint")}</Text>}
+            <Group gap="xs">
+              <Button size="xs" variant="light" onClick={() => showStatus("pending")} disabled={!byStatus.pending}>
+                {t("firefly.steps.show")}
+              </Button>
+              <Button size="xs" variant="light" color="teal" leftSection={<IconDice size={14} />}
+                onClick={() => draw.mutate()} loading={draw.isPending} disabled={pending("high") === 0 || running}>
+                {t("firefly.steps.sample", { n: pending("high") })}
+              </Button>
+            </Group>
+          </Paper>
+          <Paper withBorder p="sm" radius="md">
+            <Text size="xs" c="dimmed" fw={600}>{t("firefly.steps.three")}</Text>
+            <Text fw={600} mb={4}>{t("firefly.steps.applyTitle", { n: byStatus.approved ?? 0 })}</Text>
+            <Text size="xs" c="dimmed" mb="xs">{t("firefly.steps.applyHint", { n: byStatus.applied ?? 0 })}</Text>
+            <Button size="xs" leftSection={<IconUpload size={14} />} disabled={running || !byStatus.approved}
+              onClick={() => { if (window.confirm(t("firefly.apply.confirm", { n: byStatus.approved ?? 0 }))) startJob.mutate("apply"); }}>
+              {t("firefly.apply.all", { n: byStatus.approved ?? 0 })}
+            </Button>
+          </Paper>
+        </SimpleGrid>
         {job.data?.error && <Alert color="red" variant="light" mt="sm">{job.data.error}</Alert>}
         {running && (
           <Stack gap={4} mt="sm">
@@ -353,11 +407,20 @@ export function ProposalsTab() {
       <Paper withBorder p="md" radius="md">
         <Group justify="space-between" mb="sm" wrap="wrap" gap="sm">
           <Text fw={600}>{t("firefly.proposals.listTitle")}</Text>
-          <SegmentedControl
-            size="xs" value={statusF}
-            onChange={v => { setStatusF(v as Status); setPage(1); setSelected(new Set()); }}
-            data={STATUSES.map(s => ({ value: s, label: `${t(`firefly.pstatus.${s}`)} (${byStatus[s] ?? 0})` }))}
-          />
+          <Group gap="sm" wrap="wrap">
+            <SegmentedControl
+              size="xs" value={(MAIN_STATUSES as readonly string[]).includes(statusF) ? statusF : ""}
+              onChange={v => showStatus(v as Status)}
+              data={MAIN_STATUSES.map(s => ({ value: s, label: `${t(`firefly.pstatus.${s}`)} (${byStatus[s] ?? 0})` }))}
+            />
+            <Select
+              size="xs" w={210} placeholder={t("firefly.steps.more")} clearable
+              value={(MORE_STATUSES as readonly string[]).includes(statusF) ? statusF : null}
+              onChange={v => showStatus((v as Status) ?? "pending")}
+              data={MORE_STATUSES.map(s => ({ value: s, label: `${t(`firefly.pstatus.${s}`)} (${byStatus[s] ?? 0})` }))}
+              error={(byStatus.failed ?? 0) > 0 && statusF !== "failed" ? t("firefly.steps.failedHint", { n: byStatus.failed }) : undefined}
+            />
+          </Group>
         </Group>
 
         {statusF === "pending" && (
@@ -372,22 +435,7 @@ export function ProposalsTab() {
                 { value: "low", label: `${t("firefly.proposals.conf.low")} (${pending("low")})` },
               ]}
             />
-            <Button size="xs" variant="light" color="teal" leftSection={<IconDice size={14} />}
-              onClick={() => draw.mutate()} loading={draw.isPending} disabled={pending("high") === 0 || running}>
-              {t("firefly.sample.start", { n: pending("high") })}
-            </Button>
           </Group>
-        )}
-        {statusF === "approved" && (byStatus.approved ?? 0) > 0 && (
-          <Alert color="blue" variant="light" mb="sm">
-            <Group justify="space-between" wrap="wrap" gap="sm">
-              <Text size="sm">{t("firefly.apply.hint", { n: byStatus.approved ?? 0 })}</Text>
-              <Button size="xs" leftSection={<IconUpload size={14} />} disabled={running}
-                onClick={() => { if (window.confirm(t("firefly.apply.confirm", { n: byStatus.approved ?? 0 }))) startJob.mutate("apply"); }}>
-                {t("firefly.apply.all", { n: byStatus.approved ?? 0 })}
-              </Button>
-            </Group>
-          </Alert>
         )}
         {statusF === "applied" && (byStatus.applied ?? 0) > 0 && (
           <Group justify="flex-end" mb="sm">
@@ -408,9 +456,15 @@ export function ProposalsTab() {
             <>
               <Text size="sm" c="dimmed">{t("firefly.proposals.selectedCount", { n: selected.size })}</Text>
               {statusF === "pending" && (
-                <Button size="xs" leftSection={<IconCheck size={14} />} onClick={() => status.mutate("approve")} loading={status.isPending}>
-                  {t("firefly.proposals.approve")}
-                </Button>
+                <>
+                  <Button size="xs" leftSection={<IconUpload size={14} />} loading={approveAndApply.isPending} disabled={running}
+                    onClick={() => { if (window.confirm(t("firefly.apply.confirm", { n: selected.size }))) approveAndApply.mutate(); }}>
+                    {t("firefly.proposals.approveApply")}
+                  </Button>
+                  <Button size="xs" variant="light" leftSection={<IconCheck size={14} />} onClick={() => status.mutate("approve")} loading={status.isPending}>
+                    {t("firefly.proposals.approveOnly")}
+                  </Button>
+                </>
               )}
               {(statusF === "pending" || statusF === "approved") && (
                 <Button size="xs" variant="light" color="red" leftSection={<IconX size={14} />} onClick={() => status.mutate("reject")} loading={status.isPending}>
@@ -463,6 +517,7 @@ export function ProposalsTab() {
           sample={sample} categories={categories}
           onClose={() => { setSample(null); refresh(); }}
           onDone={() => qc.invalidateQueries({ queryKey: ["ff-proposals"] })}
+          onApply={() => { setSample(null); startJob.mutate("apply"); showStatus("approved"); }}
         />
       )}
     </Stack>

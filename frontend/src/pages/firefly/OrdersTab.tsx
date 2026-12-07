@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Stack, Paper, Text, Group, Select, Button, TextInput, FileInput, Table, Badge, Alert,
-  ActionIcon, Tooltip, Loader, SimpleGrid,
+  ActionIcon, Tooltip, Loader, SimpleGrid, Anchor,
 } from "@mantine/core";
 import { IconTrash, IconUpload } from "@tabler/icons-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +15,7 @@ function fmtMoney(v: string, lang: string): string {
   return Number.isFinite(n) ? n.toLocaleString(lang, { style: "currency", currency: "EUR" }) : v;
 }
 
-export function OrdersTab() {
+export function OrdersTab({ onOpenProposals }: { onOpenProposals?: () => void }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const profiles = useQuery({ queryKey: ["ff-profiles"], queryFn: api.getFireflyProfiles });
@@ -30,6 +30,7 @@ export function OrdersTab() {
   const [results, setResults] = useState<Array<{ file: string; ok: boolean; data?: FireflyUpload; error?: string }>>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [matchStarted, setMatchStarted] = useState(false);
 
   const refresh = () => {
     for (const k of ["ff-profiles", "ff-uploads", "ff-summary"]) qc.invalidateQueries({ queryKey: [k] });
@@ -69,6 +70,16 @@ export function OrdersTab() {
     setFiles([]);
     setUploading(false);
     refresh();
+    // New items → match right away so the proposals are ready to review.
+    setMatchStarted(false);
+    if (out.some(r => r.ok && (r.data?.items_new ?? 0) > 0)) {
+      try {
+        qc.setQueryData(["ff-match"], await api.startFireflyMatch());
+        setMatchStarted(true);
+      } catch {
+        // another job is running — the user can start matching later
+      }
+    }
   }
 
   const profileList = profiles.data ?? [];
@@ -111,6 +122,14 @@ export function OrdersTab() {
                 {t("firefly.orders.uploadBtn")}
               </Button>
             </Group>
+            {matchStarted && (
+              <Alert color="blue" variant="light" p="xs">
+                <Text size="sm">
+                  {t("firefly.orders.matchStarted")}{" "}
+                  {onOpenProposals && <Anchor size="sm" component="button" onClick={onOpenProposals}>{t("firefly.orders.toProposals")}</Anchor>}
+                </Text>
+              </Alert>
+            )}
             {results.map(r => (
               <Alert key={r.file} color={r.ok ? (r.data?.already_uploaded ? "gray" : "teal") : "red"} variant="light" p="xs">
                 <Text size="sm" fw={500}>{r.file}</Text>

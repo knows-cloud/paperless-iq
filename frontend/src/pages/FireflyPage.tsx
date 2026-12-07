@@ -57,10 +57,10 @@ export default function FireflyPage() {
           <Tabs.Tab value="status">{t("firefly.tabs.status")}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="orders" keepMounted={false}>
-          <OrdersTab />
+          <OrdersTab onOpenProposals={() => setTab("proposals")} />
         </Tabs.Panel>
         <Tabs.Panel value="proposals" keepMounted={false}>
-          <ProposalsTab />
+          <ProposalsTab onOpenRules={() => setTab("rules")} />
         </Tabs.Panel>
         <Tabs.Panel value="rules" keepMounted={false}>
           <RulesTab />
