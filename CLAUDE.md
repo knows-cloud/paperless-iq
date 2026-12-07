@@ -11,7 +11,7 @@ that keep the codebase consistent.
 | File | What it covers |
 |------|---------------|
 | `docs/ARCHITECTURE.md` | System diagram, all backend modules, frontend tree, three key data flows, async patterns, security |
-| `docs/DECISIONS.md` | 19 design decisions (D-01–D-19) — each has Decision, Rationale, and an explicit Rule |
+| `docs/DECISIONS.md` | Design decisions (D-01–D-28) — each has Decision, Rationale, and an explicit Rule |
 | `docs/SETTINGS.md` | User-facing reference for every setting + its caveats (score semantics, re-index triggers, reranker cost). Mirrored to the GitHub Wiki by `.github/workflows/wiki-sync.yml`. |
 
 
@@ -65,6 +65,7 @@ backend/
   rerankers.py       — LLMReranker + LocalCrossEncoderReranker + BedrockReranker (off by default)
   memory_store.py    — ChromaMemoryStore + QdrantMemoryStore + make_memory_store() factory
   alembic/           — schema migrations (env.py + versions/); run at startup (D-02 sibling)
+  firefly/           — optional Firefly III module (D-28): client.py, router.py (make_router)
 
 frontend/src/
   pages/SettingsPage.tsx          — ~510-line orchestrator (all state + handleSubmit)

@@ -128,3 +128,12 @@ async def test_keep_sentinel_preserves_stored_credential(app_client) -> None:
     assert masked1 == masked2, (
         "PUT with __KEEP__ must not overwrite the stored credential"
     )
+
+
+@pytest.mark.asyncio
+async def test_put_settings_null_public_url_is_treated_as_empty(app_client) -> None:
+    """Older UI builds send null for an empty public URL; that must not 422."""
+    async with _no_persist():
+        resp = await app_client.put("/api/settings", json={"paperless_public_url": None})
+    assert resp.status_code == 200
+    assert (await app_client.get("/api/settings")).json()["paperless_public_url"] == ""

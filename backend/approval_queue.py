@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import AuditLogORM, SuggestionORM
+from backend.paperless_paging import next_page_url
 
 logger = logging.getLogger(__name__)
 
@@ -686,7 +687,7 @@ class ApprovalQueueService:
                 data = resp.json()
                 for item in data.get("results", []):
                     name_to_id[item.get("name", "").lower()] = item["id"]
-                url = data.get("next")
+                url = next_page_url(url, data)
             _entity_cache[cache_key] = (now, name_to_id)
 
         ids: list[int] = []
@@ -743,7 +744,7 @@ class ApprovalQueueService:
                         "data_type": item.get("data_type", "string"),
                         "extra_data": item.get("extra_data") or {},
                     }
-                url = data.get("next")
+                url = next_page_url(url, data)
             _entity_cache[cache_key] = (now, name_to_info)
 
         result: list[dict[str, Any]] = []

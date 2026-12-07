@@ -30,6 +30,7 @@ from backend.orm_models import (
     EntityDescriptionORM,
     GroomingDismissalORM,
 )
+from backend.paperless_paging import next_page_url
 
 logger = logging.getLogger(__name__)
 
@@ -349,7 +350,7 @@ class GroomingService:
                 data = r.json()
                 for item in data.get("results", []):
                     entities.append({"id": item["id"], "name": item["name"], "document_count": item.get("document_count", 0)})
-                url = data.get("next")
+                url = next_page_url(url, data)
         return entities
 
     async def sync_and_list_entities(self, entity_type: str) -> list[dict]:
@@ -545,7 +546,7 @@ class GroomingService:
                     docs.append({"id": item["id"], "title": item.get("title", "")})
                     if len(docs) >= limit:
                         break
-                url = data.get("next") if len(docs) < limit else None
+                url = next_page_url(url, data) if len(docs) < limit else None
         return docs[:limit]
 
     # ── Bulk generation ────────────────────────────────────────────────────
