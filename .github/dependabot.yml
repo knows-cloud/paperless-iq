@@ -7,6 +7,14 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
+    ignore:
+      # TypeScript 7 (native compiler) is not supported by typescript-eslint
+      # yet: its peer range is "typescript >=4.8.4 <6.1.0", so `npm ci` fails
+      # with ERESOLVE and the required lint check cannot run (PR #94). Minor
+      # and patch updates of 6.x still come through. Remove this once
+      # typescript-eslint accepts a stable TypeScript 7 release.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       # @mantine/core pins an exact peer on @mantine/hooks, so split PRs
       # produce an ERESOLVE conflict. Always bump the pair together.
