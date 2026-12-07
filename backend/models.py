@@ -287,6 +287,22 @@ class PaperlessIQConfig(BaseModel):
     grooming_scan_cron: str | None = None
     grooming_resuggest_after_days: int = 0
 
+    # ── Firefly III module (optional, off by default) ─────────────────────────
+    # Talks only to the Firefly III REST API. firefly_token is a Personal Access
+    # Token (Fernet-encrypted at rest; never returned to the UI). Firefly tokens
+    # are always read-write, so every write goes through approval + audit log.
+    firefly_enabled: bool = False
+    firefly_url: str = ""  # base URL, e.g. http://firefly:8080 (no /api/v1)
+    firefly_token: EncryptedBlob = b""
+    firefly_timezone: str = "Europe/Berlin"  # local date for matching bank bookings
+    # Shop order numbers in bank text; separators vary ("-" or ".") between banks/importers.
+    firefly_order_regex: str = r"\b(\d{3}|D01)[-.](\d{7})[-.](\d{7})\b"
+    firefly_tag_prefix: str = "piq"  # tags written by PIQ: <prefix>:split, <prefix>:<shop>
+    # Ask the configured LLM for a category when no rule matches. Off by default:
+    # with a cloud provider, item titles and shop categories leave the server.
+    firefly_llm_fallback: bool = False
+    firefly_rematch_cron: str | None = None  # re-match orders whose bank booking arrived later
+
     @field_validator("audit_retention_days")
     @classmethod
     def validate_retention(cls, v: int) -> int:
@@ -308,7 +324,13 @@ class PaperlessIQConfig(BaseModel):
             raise ValueError("batch_size must be at least 1")
         return v
 
-    @field_validator("schedule_cron", "grooming_scan_cron")
+    @field_validator("paperless_public_url", mode="before")
+    @classmethod
+    def coerce_public_url(cls, v: object) -> object:
+        """Older UI builds send null for an empty field; treat it as unset."""
+        return "" if v is None else v
+
+    @field_validator("schedule_cron", "grooming_scan_cron", "firefly_rematch_cron")
     @classmethod
     def validate_cron(cls, v: str | None) -> str | None:
         """Reject malformed cron expressions at save time. Empty/None disables
@@ -321,6 +343,45 @@ class PaperlessIQConfig(BaseModel):
         from croniter import croniter
         if not croniter.is_valid(v):
             raise ValueError(f"Invalid cron expression: {v!r}")
+        return v
+
+    @field_validator("firefly_url")
+    @classmethod
+    def validate_firefly_url(cls, v: str) -> str:
+        v = (v or "").strip().rstrip("/")
+        v = v.removesuffix("/api/v1")
+        if v and not v.startswith(("http://", "https://")):
+            raise ValueError("firefly_url must start with http:// or https://")
+        return v
+
+    @field_validator("firefly_timezone")
+    @classmethod
+    def validate_firefly_timezone(cls, v: str) -> str:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        v = (v or "").strip() or "UTC"
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"Unknown time zone: {v!r}") from exc
+        return v
+
+    @field_validator("firefly_order_regex")
+    @classmethod
+    def validate_firefly_order_regex(cls, v: str) -> str:
+        import re
+        try:
+            re.compile(v)
+        except re.error as exc:
+            raise ValueError(f"Invalid regular expression: {exc}") from exc
+        return v
+
+    @field_validator("firefly_tag_prefix")
+    @classmethod
+    def validate_firefly_tag_prefix(cls, v: str) -> str:
+        import re
+        v = (v or "").strip()
+        if not re.fullmatch(r"[a-z0-9_-]{1,20}", v):
+            raise ValueError("firefly_tag_prefix: 1–20 chars of a-z, 0-9, _ or -")
         return v
 
     @model_validator(mode="after")
