@@ -3,10 +3,20 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.database import Base
@@ -191,6 +201,7 @@ class UserPermissionsORM(Base):
     can_discover: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     can_settings: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     can_groom: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    can_firefly: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -238,3 +249,119 @@ class GroomingDismissalORM(Base):
     dismissed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
+
+
+# ── Firefly III module (D-28) ────────────────────────────────────────────────
+
+
+class FireflyShopProfileORM(Base):
+    """One shop account whose exports are uploaded (e.g. "Amazon – Account 1").
+
+    Several shop accounts can pay from the same bank account, so every upload
+    is attributed to a profile.
+    """
+
+    __tablename__ = "firefly_shop_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    shop: Mapped[str] = mapped_column(String(30), nullable=False, default="amazon")
+    parser: Mapped[str] = mapped_column(String(40), nullable=False, default="azad_items_csv")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class FireflyUploadORM(Base):
+    """One uploaded export file. Re-uploading identical bytes (same sha256) is a no-op."""
+
+    __tablename__ = "firefly_uploads"
+    __table_args__ = (UniqueConstraint("profile_id", "sha256", name="uq_firefly_upload_sha"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("firefly_shop_profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    rows_parsed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    items_new: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    items_duplicate: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_skipped: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    date_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    date_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    created_by: Mapped[str] = mapped_column(String(150), nullable=False, default="")
+
+
+class FireflyOrderItemORM(Base):
+    """One line item of a shop order. Amounts are Decimal strings (never float)."""
+
+    __tablename__ = "firefly_order_items"
+    __table_args__ = (
+        UniqueConstraint("profile_id", "order_id", "item_key", name="uq_firefly_order_item"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("firefly_shop_profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    upload_id: Mapped[int] = mapped_column(ForeignKey("firefly_uploads.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    order_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    # Dedup key within an order: asin|title|unit_price|occurrence (an order can
+    # legitimately list the same product twice as separate lines).
+    item_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    asin: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    shop_category: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    unit_price: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class FireflyProposalORM(Base):
+    """A proposed category/split change for one Firefly transaction group.
+
+    One proposal per Firefly group. ``splits_json`` holds the proposed splits
+    (Decimal strings); ``original_json`` is filled with the Firefly snapshot
+    right before the change is applied (Step 6), so it can be reverted.
+    """
+
+    __tablename__ = "firefly_proposals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tx_group_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    journal_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    tx_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    tx_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    amount: Mapped[str] = mapped_column(String(20), nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    counterparty: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    # pending | approved | rejected | applied | reverted | failed
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", index=True)
+    confidence: Mapped[str] = mapped_column(String(10), nullable=False, default="low", index=True)
+    reasons: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    order_ids: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    splits_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    original_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
+
+
+class FireflyCategoryRuleORM(Base):
+    """Maps a shop item to a Firefly category.
+
+    ``kind``: ``asin`` (exact product), ``shop_category_prefix`` (longest prefix
+    of the shop's category path wins) or ``keyword`` (case-insensitive substring
+    of the item title). ``source``: ``manual``, ``learned`` or ``llm`` — LLM rules
+    are suggestions and keep a proposal at medium confidence until confirmed.
+    """
+
+    __tablename__ = "firefly_category_rules"
+    __table_args__ = (UniqueConstraint("kind", "pattern", name="uq_firefly_category_rule"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    pattern: Mapped[str] = mapped_column(Text, nullable=False)
+    firefly_category: Mapped[str] = mapped_column(String(255), nullable=False)
+    tags: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)

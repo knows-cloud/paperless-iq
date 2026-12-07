@@ -18,13 +18,14 @@ import DiscoveryPage from "./pages/DiscoveryPage";
 import ProcessingPage from "./pages/ProcessingPage";
 import LoginPage from "./pages/LoginPage";
 import LibraryPage from "./pages/LibraryPage";
+import FireflyPage from "./pages/FireflyPage";
 import { api, clearStoredToken } from "./api";
 import type { UserPermissions } from "./api";
 import VersionBadge from "./components/VersionBadge";
 
-type Page = "manual" | "queue" | "discovery" | "processing" | "audit" | "settings" | "library";
+type Page = "manual" | "queue" | "discovery" | "processing" | "audit" | "settings" | "library" | "firefly";
 
-const VALID_PAGES: Set<string> = new Set(["manual", "queue", "discovery", "processing", "audit", "settings", "library"]);
+const VALID_PAGES: Set<string> = new Set(["manual", "queue", "discovery", "processing", "audit", "settings", "library", "firefly"]);
 
 const NAV_ITEMS: Array<{ id: Page; labelKey: string; defaultIconName: string }> = [
   { id: "manual",     labelKey: "nav.analysis",   defaultIconName: "FileSearch"   },
@@ -34,6 +35,7 @@ const NAV_ITEMS: Array<{ id: Page; labelKey: string; defaultIconName: string }> 
   { id: "audit",      labelKey: "nav.audit",       defaultIconName: "ClipboardList"},
   { id: "settings",   labelKey: "nav.settings",    defaultIconName: "Settings"     },
   { id: "library",    labelKey: "nav.library",     defaultIconName: "Book"         },
+  { id: "firefly",    labelKey: "nav.firefly",     defaultIconName: "ChartPie"     },
 ];
 
 function getPageFromHash(): Page {
@@ -140,6 +142,7 @@ export default function App() {
     can_discover: true,
     can_settings: true,
     can_groom: false,
+    can_firefly: false,
   };
 
   function canViewPage(id: Page): boolean {
@@ -152,6 +155,7 @@ export default function App() {
       case "audit":      return perms.can_access;
       case "settings":   return perms.can_settings;
       case "library":    return perms.can_groom;
+      case "firefly":    return perms.can_firefly;
       default:           return false;
     }
   }
@@ -242,6 +246,7 @@ export default function App() {
           {page === "audit"      && canViewPage("audit")      && <AuditPage />}
           {page === "settings"   && canViewPage("settings")   && <SettingsPage />}
           {page === "library"    && canViewPage("library")    && <LibraryPage />}
+          {page === "firefly"    && canViewPage("firefly")    && <FireflyPage />}
         </Box>
       </AppShell.Main>
     </AppShell>
