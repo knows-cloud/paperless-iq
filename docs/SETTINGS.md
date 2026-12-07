@@ -75,6 +75,34 @@ not the settings database (see [Environment variables](#environment-variables-no
 
 ---
 
+## Firefly III
+
+Optional module (off by default) that talks to a Firefly III instance through its REST API.
+It never touches the Firefly database or host, and the bank import keeps running in
+Firefly's own Data Importer.
+
+| Setting | Key | Default | Notes & caveats |
+|---------|-----|---------|-----------------|
+| Enable module | `firefly_enabled` | `false` | Off = all Firefly pages and routes disabled. The connection test works either way. |
+| Firefly III URL | `firefly_url` | `""` | Base URL as reachable **from the Paperless IQ server**; a trailing `/api/v1` is stripped. |
+| Personal Access Token | `firefly_token` | `""` | Stored **encrypted**. Firefly III tokens are always read-write — Paperless IQ only writes after you approve a proposal. Leaving the field blank keeps the stored token. The connection test uses the stored token only against the stored URL. **Changing the URL clears the stored token** unless a new one is entered in the same save. |
+| Time zone | `firefly_timezone` | `Europe/Berlin` | IANA zone for comparing booking dates (bank imports often sit at 22:00/23:00 UTC of the previous day). |
+| Order number pattern | `firefly_order_regex` | Amazon, `-` or `.` separators | Regular expression that finds shop order numbers in the bank text. Validated on save. |
+| Tag prefix | `firefly_tag_prefix` | `piq` | Prefix for tags Paperless IQ writes (`piq:split`, …). `a-z 0-9 _ -`, max 20. |
+| Re-match schedule | `firefly_rematch_cron` | empty | Cron for retrying orders whose bank booking had not arrived yet. Empty = manual only. |
+| LLM for unknown categories | `firefly_llm_fallback` | `false` | When no category rule matches an item, ask the configured chat LLM to pick one of the existing Firefly categories. **Only item titles and shop category paths are sent** — never bank text, amounts or account names — but with a cloud provider they do leave the server. Answers are stored as `llm` rules (one per shop category path, or per ASIN when the item has no path) and keep proposals at medium confidence until confirmed. |
+
+Environment overrides (first start only, like all `PIQ_*`): `PIQ_FIREFLY_ENABLED`, `PIQ_FIREFLY_URL`, `PIQ_FIREFLY_TOKEN`, `PIQ_FIREFLY_TIMEZONE`.
+
+**Firefly III behind single sign-on.** If Firefly III identifies users by a proxy header
+(`AUTHENTICATION_GUARD=remote_user_guard`, e.g. behind Authentik or Authelia), do **not**
+give Paperless IQ direct access to the Firefly container: anyone who can reach it directly
+can send that header and act as any user. Instead let the reverse proxy pass only
+`/api/v1/*` without the SSO step and **always strip the identity header** there. The API
+then authenticates by the Personal Access Token alone, and Paperless IQ uses the proxy URL.
+
+---
+
 ## AI Provider
 
 ### LLM

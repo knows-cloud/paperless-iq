@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { Title, Stack, Group, Button, Text, Tabs, Center, Loader, Alert } from "@mantine/core";
-import { api, type PaperlessEntity, type PaperlessCustomField, type ConnectionTestResult } from "../api";
+import { api, type PaperlessEntity, type PaperlessCustomField, type ConnectionTestResult, type FireflyTestResult } from "../api";
 import { useTranslation } from "react-i18next";
 import { ConnectionTab } from "./settings/ConnectionTab";
 import { AIProviderTab } from "./settings/AIProviderTab";
@@ -12,9 +12,10 @@ import { AppearanceTab } from "./settings/AppearanceTab";
 import { MemoriesTab, type MemoryItem } from "./settings/MemoriesTab";
 import { AccessControlTab } from "./settings/AccessControlTab";
 import { GroomingTab } from "./settings/GroomingTab";
+import { FireflyTab, type FireflyFormState } from "./settings/FireflyTab";
 import { METADATA_FIELDS, LLM_MODEL_DEFAULTS, EMBED_MODEL_DEFAULTS } from "./settings/constants";
 
-type SettingsTab = "connection" | "aiProvider" | "promptsFields" | "metadataRules" | "automation" | "appearance" | "memories" | "accessControl" | "grooming";
+type SettingsTab = "connection" | "aiProvider" | "promptsFields" | "metadataRules" | "automation" | "appearance" | "memories" | "accessControl" | "grooming" | "firefly";
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -28,6 +29,7 @@ export default function SettingsPage() {
     { id: "memories",      label: t("settings.tabs.memories") },
     { id: "accessControl", label: t("settings.tabs.accessControl") },
     { id: "grooming",      label: t("settings.tabs.grooming") },
+    { id: "firefly",       label: t("settings.tabs.firefly") },
   ];
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({ queryKey: ["settings"], queryFn: api.getSettings });
@@ -121,6 +123,14 @@ export default function SettingsPage() {
   const [groomingScanCron, setGroomingScanCron] = useState("");
   const [groomingResuggestAfterDays, setGroomingResuggestAfterDays] = useState(0);
 
+  // Firefly III tab
+  const [firefly, setFireflyState] = useState<FireflyFormState>({
+    enabled: false, url: "", token: "", timezone: "Europe/Berlin",
+    tagPrefix: "piq", orderRegex: "", rematchCron: "", llmFallback: false,
+  });
+  const setFirefly = (patch: Partial<FireflyFormState>) => setFireflyState(prev => ({ ...prev, ...patch }));
+  const [fireflyTestResult, setFireflyTestResult] = useState<FireflyTestResult | null>(null);
+
   const s = data as Record<string, unknown> | undefined;
 
   // ── Initialise state from server data ──────────────────────────────────────
@@ -191,6 +201,17 @@ export default function SettingsPage() {
     setGroomingMaxSuggestionsPerScan(Number(s.grooming_max_suggestions_per_scan ?? 50));
     setGroomingScanCron(String(s.grooming_scan_cron ?? ""));
     setGroomingResuggestAfterDays(Number(s.grooming_resuggest_after_days ?? 0));
+
+    setFireflyState({
+      enabled:     Boolean(s.firefly_enabled),
+      url:         String(s.firefly_url ?? ""),
+      token:       "",
+      timezone:    String(s.firefly_timezone ?? "Europe/Berlin"),
+      tagPrefix:   String(s.firefly_tag_prefix ?? "piq"),
+      orderRegex:  String(s.firefly_order_regex ?? ""),
+      rematchCron: String(s.firefly_rematch_cron ?? ""),
+      llmFallback: Boolean(s.firefly_llm_fallback),
+    });
   }, [s]);
 
   // ── Load memories when Memories tab opens ──────────────────────────────────
@@ -227,6 +248,13 @@ export default function SettingsPage() {
     onMutate:  () => { setTestingConnection(true); setConnectionTestResult(null); },
     onSuccess: (data) => { setConnectionTestResult(data); setTestingConnection(false); },
     onError:   (e: Error) => { setConnectionTestResult({ status: "error", detail: e.message }); setTestingConnection(false); },
+  });
+
+  const fireflyTestMutation = useMutation({
+    mutationFn: () => api.testFireflyConnection(firefly.url.trim(), firefly.token.trim()),
+    onMutate:  () => setFireflyTestResult(null),
+    onSuccess: (data) => setFireflyTestResult(data),
+    onError:   (e: Error) => setFireflyTestResult({ status: "error", detail: e.message }),
   });
 
   const registerWebhookMutation = useMutation({
@@ -418,7 +446,7 @@ export default function SettingsPage() {
 
     values.global_prompt_template     = promptText;
     values.discovery_system_prompt    = discoveryPrompt || null;
-    values.paperless_public_url       = paperlessPublicUrl.trim() || null;
+    values.paperless_public_url       = paperlessPublicUrl.trim();
     values.paperless_iq_internal_url  = paperlessIqInternalUrl.trim();
     values.inbox_tag_id               = inboxTagId ? Number(inboxTagId) : null;
 
@@ -444,6 +472,18 @@ export default function SettingsPage() {
     values.grooming_max_suggestions_per_scan = groomingMaxSuggestionsPerScan;
     values.grooming_scan_cron              = groomingScanCron.trim() || null;
     values.grooming_resuggest_after_days   = groomingResuggestAfterDays;
+
+    // Firefly III — always from React state. An empty token field sends the
+    // redacted placeholder so the stored token survives (same rule as API keys).
+    values.firefly_enabled      = firefly.enabled;
+    values.firefly_url          = firefly.url.trim();
+    values.firefly_token        = firefly.token.trim() || "__REDACTED__";
+    values.firefly_timezone     = firefly.timezone.trim();
+    values.firefly_tag_prefix   = firefly.tagPrefix.trim();
+    values.firefly_order_regex  = firefly.orderRegex;
+    values.firefly_rematch_cron = firefly.rematchCron.trim() || null;
+    values.firefly_llm_fallback = firefly.llmFallback;
+    delete values.firefly_token_stored;
 
     setMsg("");
     mutation.mutate(values);
@@ -695,6 +735,17 @@ export default function SettingsPage() {
               setGroomingScanCron={setGroomingScanCron}
               groomingResuggestAfterDays={groomingResuggestAfterDays}
               setGroomingResuggestAfterDays={setGroomingResuggestAfterDays}
+            />
+          </Tabs.Panel>
+
+          <Tabs.Panel value="firefly" keepMounted={false}>
+            <FireflyTab
+              value={firefly}
+              onChange={setFirefly}
+              tokenStored={Boolean(s.firefly_token_stored)}
+              testResult={fireflyTestResult}
+              testing={fireflyTestMutation.isPending}
+              onTest={() => fireflyTestMutation.mutate()}
             />
           </Tabs.Panel>
         </Tabs>
