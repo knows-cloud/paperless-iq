@@ -12,9 +12,9 @@ import json
 import logging
 import secrets
 import time
-from decimal import Decimal
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
@@ -192,7 +192,7 @@ class AutomationTry(BaseModel):
     kind: str = Field(pattern="^(description|split)$")
     config: dict[str, Any] = Field(default_factory=dict)
     text: str = Field(max_length=4000)
-    amount: Decimal = Field(default=Decimal("0"), ge=0, le=Decimal("1e12"))
+    amount: Decimal = Field(default=Decimal(0), ge=0, le=Decimal("1e12"))
 
 
 class AutomationRun(BaseModel):
