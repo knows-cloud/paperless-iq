@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import secrets
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -28,6 +29,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.firefly import mapping
 from backend.firefly.client import FireflyClient, FireflyError
 from backend.models import PaperlessIQConfig
 from backend.orm_models import AuditLogORM, FireflyCategoryRuleORM, FireflyProposalORM
@@ -107,6 +109,44 @@ async def _learn(session: AsyncSession, splits: list[dict[str, Any]]) -> int:
     return n
 
 
+PREFIX_LEARN_MIN = 2  # consistent corrections of one shop category path before it becomes a rule
+
+
+async def _learn_prefixes(session: AsyncSession) -> int:
+    """Shop category paths corrected ≥ ``PREFIX_LEARN_MIN`` times, always to the
+    same category, become ``learned`` prefix rules. Manual rules are never changed."""
+    rows = (await session.execute(select(FireflyProposalORM.splits_json).where(
+        FireflyProposalORM.status.in_(("approved", "applied")),
+    ))).scalars().all()
+    seen: dict[str, Counter[str]] = defaultdict(Counter)
+    for raw in rows:
+        try:
+            splits = json.loads(raw or "[]")
+        except ValueError:
+            continue
+        for sp in splits:
+            path = mapping.normalise_path(str(sp.get("shop_category") or ""))
+            if sp.get("category_source") == "edited" and path and sp.get("category"):
+                seen[path][sp["category"]] += 1
+    n = 0
+    for path, cats in seen.items():
+        if len(cats) != 1:
+            continue  # contradicting corrections: leave it to the ASIN rules
+        cat, count = next(iter(cats.items()))
+        if count < PREFIX_LEARN_MIN:
+            continue
+        rule = (await session.execute(select(FireflyCategoryRuleORM).where(
+            FireflyCategoryRuleORM.kind == "shop_category_prefix", FireflyCategoryRuleORM.pattern == path,
+        ))).scalar_one_or_none()
+        if rule is None:
+            session.add(FireflyCategoryRuleORM(kind="shop_category_prefix", pattern=path, firefly_category=cat, source="learned"))
+            n += 1
+        elif rule.source != "manual" and (rule.firefly_category != cat or rule.source == "llm"):
+            rule.firefly_category, rule.source = cat, "learned"
+            n += 1
+    return n
+
+
 _TRANSITIONS = {
     "approve": ({"pending"}, "approved"),
     "reject": ({"pending", "approved"}, "rejected"),
@@ -153,6 +193,9 @@ async def change_status(
         _audit(session, actor, f"firefly_{action}", p, f"{action}: {p.description[:200]} {p.amount}")
         changed += 1
     await session.flush()
+    if action == "approve" and changed:
+        learned += await _learn_prefixes(session)
+        await session.flush()
     return {"changed": changed, "learned_rules": learned, "skipped": skipped}
 
 

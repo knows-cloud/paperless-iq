@@ -23,7 +23,23 @@ from backend.orm_models import (
 
 
 class OrderImportError(ValueError):
-    """User-facing import problem (wrong file, unknown profile, too large…)."""
+    """User-facing import problem (wrong file, unknown profile, too large…).
+
+    ``code``/``params`` let the UI translate the message; ``columns``/``missing``
+    are set when the file needs a column mapping.
+    """
+
+    def __init__(self, message: str, code: str = "generic", params: dict | None = None,
+                 columns: list[str] | None = None, missing: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.code, self.params = code, params or {}
+        self.columns, self.missing = columns or [], missing or []
+
+    def detail(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"code": self.code, "message": str(self), "params": self.params}
+        if self.columns:
+            d["columns"], d["missing"] = self.columns, self.missing
+        return d
 
 
 def _item_keys(items: list[OrderItem]) -> list[str]:
@@ -56,12 +72,12 @@ async def list_profiles(session: AsyncSession) -> list[dict[str, Any]]:
 async def create_profile(session: AsyncSession, name: str, parser: str) -> FireflyShopProfileORM:
     name = (name or "").strip()
     if not name or len(name) > 100:
-        raise OrderImportError("Profile name must be 1–100 characters.")
+        raise OrderImportError("Profile name must be 1–100 characters.", "profile_name")
     if parser not in PARSERS:
-        raise OrderImportError(f"Unknown export format: {parser}")
+        raise OrderImportError(f"Unknown export format: {parser}", "unknown_format", {"format": parser})
     exists = (await session.execute(select(FireflyShopProfileORM).where(FireflyShopProfileORM.name == name))).scalar_one_or_none()
     if exists:
-        raise OrderImportError("A profile with this name already exists.")
+        raise OrderImportError("A profile with this name already exists.", "profile_exists")
     p = FireflyShopProfileORM(name=name, shop=PARSERS[parser][0], parser=parser)
     session.add(p)
     await session.flush()
@@ -77,14 +93,16 @@ async def delete_profile(session: AsyncSession, profile_id: int) -> None:
 
 async def import_file(
     session: AsyncSession, profile_id: int, filename: str, content: str, username: str = "",
+    column_map: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Parse one export file and store its new items. Returns the upload summary."""
     profile = await session.get(FireflyShopProfileORM, profile_id)
     if profile is None:
-        raise OrderImportError("Unknown profile.")
+        raise OrderImportError("Unknown profile.", "unknown_profile")
     raw = content.encode("utf-8")
     if len(raw) > MAX_FILE_BYTES:
-        raise OrderImportError(f"File is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.")
+        raise OrderImportError(f"File is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.", "too_large",
+                               {"mb": MAX_FILE_BYTES // (1024 * 1024)})
     sha = hashlib.sha256(raw).hexdigest()
     dup = (await session.execute(select(FireflyUploadORM).where(
         FireflyUploadORM.profile_id == profile_id, FireflyUploadORM.sha256 == sha,
@@ -93,11 +111,11 @@ async def import_file(
         return {**upload_dict(dup), "already_uploaded": True, "skipped": []}
 
     try:
-        parsed = PARSERS[profile.parser][2](content)
+        parsed = PARSERS[profile.parser][2](content, column_map)
     except ParseError as exc:
-        raise OrderImportError(str(exc)) from exc
+        raise OrderImportError(str(exc), exc.code, exc.params, exc.columns, exc.missing) from exc
     if not parsed.items:
-        raise OrderImportError("The file contains no order items.")
+        raise OrderImportError("The file contains no order items.", "no_items")
 
     keys = _item_keys(parsed.items)
     order_ids = {it.order_id for it in parsed.items}

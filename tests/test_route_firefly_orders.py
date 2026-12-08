@@ -68,7 +68,9 @@ async def test_same_order_in_two_profiles_is_kept_apart(app_client, enabled) -> 
 async def test_upload_errors(app_client, enabled) -> None:
     pid = await _profile(app_client)
     bad = await app_client.post("/api/firefly/uploads", json={"profile_id": pid, "content": "x,y\n1,2\n"})
-    assert bad.status_code == 400 and "missing columns" in bad.json()["detail"]
+    assert bad.status_code == 400
+    detail = bad.json()["detail"]
+    assert detail["code"] == "columns_missing" and "order_id" in detail["missing"] and detail["columns"]
     unknown = await app_client.post("/api/firefly/uploads", json={"profile_id": 999, "content": FIXTURE})
     assert unknown.status_code == 400
     dup = await app_client.post("/api/firefly/profiles", json={"name": "Amazon A"})

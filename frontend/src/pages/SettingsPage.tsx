@@ -126,7 +126,8 @@ export default function SettingsPage() {
   // Firefly III tab
   const [firefly, setFireflyState] = useState<FireflyFormState>({
     enabled: false, url: "", token: "", timezone: "Europe/Berlin",
-    tagPrefix: "piq", orderRegex: "", rematchCron: "", llmFallback: false,
+    tagPrefix: "piq", orderRegex: "", rematchCron: "", automationCron: "", automationDays: 14, rerunMode: "auto", rerunGroups: [], autoMerge: false, llmFallback: false,
+    counterpartyGroup: "PIQ – counterparty categories", statusUrl: "", statusSource: "json", statusPrefix: "firefly_import_",
   });
   const setFirefly = (patch: Partial<FireflyFormState>) => setFireflyState(prev => ({ ...prev, ...patch }));
   const [fireflyTestResult, setFireflyTestResult] = useState<FireflyTestResult | null>(null);
@@ -210,7 +211,16 @@ export default function SettingsPage() {
       tagPrefix:   String(s.firefly_tag_prefix ?? "piq"),
       orderRegex:  String(s.firefly_order_regex ?? ""),
       rematchCron: String(s.firefly_rematch_cron ?? ""),
+      automationCron: String(s.firefly_automation_cron ?? ""),
+      automationDays: Number(s.firefly_automation_days ?? 14),
+      rerunMode: String(s.firefly_rerun_mode ?? "auto"),
+      rerunGroups: Array.isArray(s.firefly_rerun_groups) ? (s.firefly_rerun_groups as string[]) : [],
+      autoMerge: Boolean(s.firefly_auto_merge),
       llmFallback: Boolean(s.firefly_llm_fallback),
+      counterpartyGroup: String(s.firefly_counterparty_group ?? "PIQ – counterparty categories"),
+      statusUrl: String(s.firefly_status_url ?? ""),
+      statusSource: String(s.firefly_status_source ?? "json"),
+      statusPrefix: String(s.firefly_status_metric_prefix ?? "firefly_import_"),
     });
   }, [s]);
 
@@ -482,7 +492,16 @@ export default function SettingsPage() {
     values.firefly_tag_prefix   = firefly.tagPrefix.trim();
     values.firefly_order_regex  = firefly.orderRegex;
     values.firefly_rematch_cron = firefly.rematchCron.trim() || null;
+    values.firefly_automation_cron = firefly.automationCron.trim() || null;
+    values.firefly_automation_days = firefly.automationDays;
+    values.firefly_rerun_mode = firefly.rerunMode;
+    values.firefly_rerun_groups = firefly.rerunGroups;
+    values.firefly_auto_merge = firefly.autoMerge;
     values.firefly_llm_fallback = firefly.llmFallback;
+    values.firefly_counterparty_group = firefly.counterpartyGroup.trim() || "PIQ – counterparty categories";
+    values.firefly_status_url = firefly.statusUrl.trim();
+    values.firefly_status_source = firefly.statusSource;
+    values.firefly_status_metric_prefix = firefly.statusPrefix.trim() || "firefly_import_";
     delete values.firefly_token_stored;
 
     setMsg("");

@@ -152,3 +152,69 @@ class FireflyClient:
         if len(splits) > 1 and not body.get("group_title"):
             raise FireflyError("group_title is required when a transaction has more than one split.")
         return (await self._request("PUT", f"/transactions/{group_id}", json=body)).get("data") or {}
+
+    async def get_account(self, account_id: int | str) -> dict[str, Any]:
+        return (await self._request("GET", f"/accounts/{account_id}")).get("data") or {}
+
+    async def list_rule_groups(self) -> list[dict[str, Any]]:
+        return [g async for g in self._paged("/rule-groups")]
+
+    async def create_rule_group(self, title: str, description: str) -> dict[str, Any]:
+        body = {"title": title, "description": description, "active": True}
+        return (await self._request("POST", "/rule-groups", json=body)).get("data") or {}
+
+    async def list_group_rules(self, group_id: int | str) -> list[dict[str, Any]]:
+        return [r async for r in self._paged(f"/rule-groups/{group_id}/rules")]
+
+    async def create_rule(self, body: dict[str, Any]) -> dict[str, Any]:
+        return (await self._request("POST", "/rules", json=body)).get("data") or {}
+
+    async def update_rule(self, rule_id: int | str, body: dict[str, Any]) -> dict[str, Any]:
+        return (await self._request("PUT", f"/rules/{rule_id}", json=body)).get("data") or {}
+
+    async def delete_rule(self, rule_id: int | str) -> None:
+        await self._request("DELETE", f"/rules/{rule_id}")
+
+    async def test_rule_group(self, group_id: int | str, start: str, end: str) -> list[dict[str, Any]]:
+        """Dry run: transactions the group's rules would change in [start, end]."""
+        return [t async for t in self._paged(f"/rule-groups/{group_id}/test", {"start": start, "end": end})]
+
+    async def trigger_rule_group(self, group_id: int | str, start: str, end: str) -> None:
+        """Apply the group's rules to existing transactions in [start, end]."""
+        await self._request("POST", f"/rule-groups/{group_id}/trigger", params={"start": start, "end": end})
+
+    async def create_account(self, name: str, account_type: str, notes: str = "") -> dict[str, Any]:
+        body: dict[str, Any] = {"name": name, "type": account_type}
+        if notes:
+            body["notes"] = notes
+        return (await self._request("POST", "/accounts", json=body)).get("data") or {}
+
+    async def update_account(self, account_id: int | str, body: dict[str, Any]) -> dict[str, Any]:
+        """Partial update — Firefly only changes the fields that are sent."""
+        return (await self._request("PUT", f"/accounts/{account_id}", json=body)).get("data") or {}
+
+    async def delete_account(self, account_id: int | str) -> None:
+        """Deletes the account AND its transactions — callers must check it is empty first."""
+        await self._request("DELETE", f"/accounts/{account_id}")
+
+    async def list_account_transactions(self, account_id: int | str) -> list[dict[str, Any]]:
+        return [g async for g in self._paged(f"/accounts/{account_id}/transactions")]
+
+    async def count_account_transactions(self, account_id: int | str) -> int:
+        body = await self._request("GET", f"/accounts/{account_id}/transactions", params={"limit": 1, "page": 1})
+        pag = (body.get("meta") or {}).get("pagination") or {}
+        return int(pag.get("total") or len(body.get("data") or []))
+
+    async def get_preference(self, name: str) -> Any:
+        """A user preference's data, or ``None`` if it was never set."""
+        try:
+            body = await self._request("GET", f"/preferences/{name}")
+        except FireflyError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return ((body.get("data") or {}).get("attributes") or {}).get("data")
+
+    async def set_preference(self, name: str, data: Any) -> None:
+        """Create or replace a user preference (Firefly's store is an upsert)."""
+        await self._request("POST", "/preferences", json={"name": name, "data": data})

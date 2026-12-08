@@ -62,3 +62,27 @@ def test_surplus_fields_are_ignored() -> None:
     text += "555-0000006-0000006,u,2026-06-01,1,Extra,u,€1.00,0,B1,Cat,surplus,fields\n"
     res = parse_azad_items_csv(text)
     assert res.items[-1].order_id == "555-0000006-0000006"
+
+
+def test_detects_unit_and_total_price_columns() -> None:
+    text = ("order id;order date;quantity;title;unit price;total price;ASIN;category\n"
+            "111-0000001-0000001;2025-03-02;2;Cable;4,50 €;9,00 €;B01;Electronics\n")
+    [it] = parse_azad_items_csv(text).items
+    assert it.unit_price == Decimal("4.50") and it.quantity == 2 and it.title == "Cable"
+
+
+def test_total_price_only_gives_unit_price() -> None:
+    text = "order id,order date,quantity,description,total price\n111-0000001-0000001,2025-03-02,3,Pens,€9.00\n"
+    [it] = parse_azad_items_csv(text).items
+    assert it.unit_price == Decimal("3.00")
+
+
+def test_missing_columns_report_header_and_accept_a_mapping() -> None:
+    text = "Nr,Wann,Stk,Was,Betrag\n111-0000001-0000001,2025-03-02,1,Lamp,12.00\n"
+    with pytest.raises(ParseError) as err:
+        parse_azad_items_csv(text)
+    assert err.value.code == "columns_missing" and err.value.columns == ["Nr", "Wann", "Stk", "Was", "Betrag"]
+    assert set(err.value.missing) == {"order_id", "order_date", "quantity", "description", "unit_price"}
+    mapping = {"order_id": "Nr", "order_date": "Wann", "quantity": "Stk", "description": "Was", "unit_price": "Betrag"}
+    [it] = parse_azad_items_csv(text, mapping).items
+    assert it.unit_price == Decimal("12.00") and it.title == "Lamp"

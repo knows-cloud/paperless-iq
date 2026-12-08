@@ -84,6 +84,8 @@ def ff(db_engine):
     _settings_svc._config = saved.model_copy(update={"firefly_enabled": True, "firefly_timezone": "Europe/Berlin"})
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     FakeFirefly.reset()
+    from backend.main import _firefly_router
+    _firefly_router.reset_caches()
     with patch("backend.firefly.router.client_from_config", lambda _c: FakeFirefly()), \
          patch("backend.database.AsyncSessionLocal", factory):
         yield factory
