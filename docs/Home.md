@@ -9,6 +9,7 @@ It connects to your existing Paperless-NGX instance and layers on:
 - **Conversational search** — ask natural-language questions about your archive and get grounded, cited answers
 - **Long-term memory** — key facts from past conversations are extracted and injected into future ones
 - **Library grooming** — detect and merge duplicate tags/correspondents/types; scan for mis-tagged documents
+- **Firefly III (optional)** — split shop orders into categorised items, keep counterparties clean, tidy bank texts after each import
 
 No cloud dependency required. Runs fully air-gapped with [Ollama](https://ollama.com/) and the local ChromaDB vector store.
 
@@ -23,6 +24,7 @@ No cloud dependency required. Runs fully air-gapped with [Ollama](https://ollama
 | [[Discovery]] | Conversational search, RAG pipeline, long-term memory |
 | [[Automation]] | Inbox poller, scheduled batch runs, cron expressions |
 | [[Grooming]] | Entity descriptions, duplicate detection, mismatch scanning |
+| [[Firefly]] | Optional Firefly III module: shop orders, counterparties, review, post-import automation, import status |
 | [[LLM-Providers]] | Setup guide for Ollama, Anthropic, OpenAI, and Amazon Bedrock |
 | [[Vector-Stores]] | ChromaDB vs. Qdrant vs. Bedrock KB; migration between backends |
 | [[Settings]] | Every configurable setting with caveats |
