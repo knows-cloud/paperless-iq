@@ -210,6 +210,53 @@ export interface FireflyCounterpartyImport {
   rows: number; mapped: number; without_rule: number; rules: number; errors: string[]; error_count: number;
   applied: boolean; stats?: FireflyRuleStats;
 }
+export type PlanFrequency = "weekly" | "monthly" | "quarterly" | "half-year" | "yearly";
+export interface PlanSubscriptionSuggestion {
+  key: string; account_id: number; counterparty: string; name: string; frequency: PlanFrequency;
+  occurrences: number; amount_min: string; amount_max: string; amount_avg: string; amount_last: string;
+  monthly: string; stable: boolean; first: string; last: string; next_expected: string; category: string;
+  dates: string[]; subscription_id: number | null; subscription_name: string; name_taken: boolean;
+}
+export interface PlanSubscription {
+  id: number; name: string; active: boolean; frequency: PlanFrequency; skip: number;
+  amount_min: string; amount_max: string; payments: number; last: string | null; amount_last: string | null;
+  monthly: string; status: "ok" | "overdue" | "amount_changed" | "never_linked" | "new" | "inactive";
+}
+export type PlanLevel = "aggressive" | "realistic" | "keep";
+export interface PlanLevels {
+  months: number; months_with_spend?: number; median?: string; p25?: string; p75?: string; mean?: string;
+  max?: string; total?: string; series?: string[]; per_year?: string;
+  levels?: Record<PlanLevel, { amount: string; within?: number }>;
+}
+export interface PlanCategory extends PlanLevels {
+  category: string; kind: "regular" | "irregular" | "fixed"; covered_by: string; fixed_share: number;
+  variable_total: string;
+}
+export interface PlanBudget extends PlanLevels {
+  id: number; name: string; amount: string | null; amount_source: "auto" | "limits" | "none";
+  auto_type: string; auto_period: string; over?: number;
+  status: "ok" | "too_low" | "too_high" | "unused" | "no_amount" | "too_new"; suggestion: string | null;
+}
+export interface FireflyPlanning {
+  today: string; currency: string; months: number; lookback_start: string;
+  subscriptions: {
+    suggestions: PlanSubscriptionSuggestion[]; covered: PlanSubscriptionSuggestion[];
+    ended: PlanSubscriptionSuggestion[]; existing: PlanSubscription[];
+  };
+  budgets: {
+    months: number; keys: string[]; suggestions: PlanCategory[]; more: PlanCategory[]; irregular: PlanCategory[];
+    fixed: PlanCategory[]; covered: PlanCategory[]; existing: PlanBudget[]; names: string[];
+    variable_total: string; uncategorised_total: string; uncategorised_share: number;
+  };
+}
+export interface PlanBudgetCreate {
+  name: string; categories: string[]; amount: number; period: "monthly" | "yearly";
+  auto_type: "reset" | "rollover"; apply_current: boolean;
+}
+export interface PlanSubscriptionCreate {
+  name: string; account_id: number; amount_min: number; amount_max: number; frequency: PlanFrequency;
+  anchor: string; link_from: string | null;
+}
 export interface FireflyUncategorisedRow {
   group_id: number; journal_id: number; type: "withdrawal" | "deposit"; date: string; amount: string; currency: string;
   description: string; account_id: number | null; counterparty: string; splits: number;
@@ -540,6 +587,19 @@ export const api = {
     request<{ matches: number; days: number }>(`/firefly/counterparties/preview?days=${days}`),
   applyFireflyCounterpartyRules: (days: number) =>
     request<{ triggered: boolean; days: number }>("/firefly/counterparties/apply", { method: "POST", body: JSON.stringify({ days }) }),
+  getFireflyPlanning: (months: number, refresh = false) =>
+    request<FireflyPlanning>(`/firefly/planning?months=${months}${refresh ? "&refresh=true" : ""}`),
+  previewFireflyBudget: (categories: string[], months: number, period: "monthly" | "yearly") =>
+    request<PlanLevels & { categories: string[] }>("/firefly/planning/budgets/preview", { method: "POST", body: JSON.stringify({ categories, months, period }) }),
+  createFireflyBudget: (body: PlanBudgetCreate) =>
+    request<{ id: number; name: string; rules: number; applied: boolean }>("/firefly/planning/budgets", { method: "POST", body: JSON.stringify(body) }),
+  updateFireflyBudgetAmount: (id: number, amount: number) =>
+    request<{ id: number; amount: string }>(`/firefly/planning/budgets/${id}`, { method: "PUT", body: JSON.stringify({ amount }) }),
+  applyFireflyBudgetRules: () => request<{ applied: boolean }>("/firefly/planning/budgets/apply", { method: "POST" }),
+  createFireflySubscription: (body: PlanSubscriptionCreate) =>
+    request<{ id: number; name: string; linked: boolean }>("/firefly/planning/subscriptions", { method: "POST", body: JSON.stringify(body) }),
+  updateFireflySubscription: (id: number, body: { active?: boolean; amount_min?: number; amount_max?: number }) =>
+    request<{ id: number }>(`/firefly/planning/subscriptions/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   getFireflyUncategorised: (days: number, llm = false) =>
     request<FireflyUncategorised>(`/firefly/review/uncategorised?days=${days}${llm ? "&llm=true" : ""}`),
   categoriseFirefly: (items: Array<{ group_id: number; journal_id: number; category: string; account_id: number | null }>, remember: boolean) =>

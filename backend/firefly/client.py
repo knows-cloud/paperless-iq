@@ -218,3 +218,40 @@ class FireflyClient:
     async def set_preference(self, name: str, data: Any) -> None:
         """Create or replace a user preference (Firefly's store is an upsert)."""
         await self._request("POST", "/preferences", json={"name": name, "data": data})
+
+    async def trigger_rule(self, rule_id: int | str, start: str, end: str) -> None:
+        """Apply one rule to existing transactions in [start, end]."""
+        await self._request("POST", f"/rules/{rule_id}/trigger", params={"start": start, "end": end})
+
+    # Subscriptions (called "bills" before Firefly 6.3; same objects)
+
+    async def list_subscriptions(self) -> list[dict[str, Any]]:
+        return [b async for b in self._paged("/subscriptions")]
+
+    async def create_subscription(self, body: dict[str, Any]) -> dict[str, Any]:
+        return (await self._request("POST", "/subscriptions", json=body)).get("data") or {}
+
+    async def update_subscription(self, sub_id: int | str, body: dict[str, Any]) -> dict[str, Any]:
+        """Firefly requires ``name`` in every update; other fields are partial."""
+        return (await self._request("PUT", f"/subscriptions/{sub_id}", json=body)).get("data") or {}
+
+    async def delete_subscription(self, sub_id: int | str) -> None:
+        await self._request("DELETE", f"/subscriptions/{sub_id}")
+
+    # Budgets
+
+    async def list_budgets(self) -> list[dict[str, Any]]:
+        return [b async for b in self._paged("/budgets")]
+
+    async def create_budget(self, body: dict[str, Any]) -> dict[str, Any]:
+        return (await self._request("POST", "/budgets", json=body)).get("data") or {}
+
+    async def update_budget(self, budget_id: int | str, body: dict[str, Any]) -> dict[str, Any]:
+        """Firefly requires ``name`` in every update; other fields are partial."""
+        return (await self._request("PUT", f"/budgets/{budget_id}", json=body)).get("data") or {}
+
+    async def delete_budget(self, budget_id: int | str) -> None:
+        await self._request("DELETE", f"/budgets/{budget_id}")
+
+    async def list_budget_limits(self, start: str, end: str) -> list[dict[str, Any]]:
+        return [x async for x in self._paged("/budget-limits", {"start": start, "end": end})]
