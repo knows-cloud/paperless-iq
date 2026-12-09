@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 _KEEP = {"", REDACTED_PLACEHOLDER, "__KEEP__"}
 _CATEGORY_TTL = 60.0
-_PLANNING_TTL = 300.0
+_PLANNING_TTL = 1800.0  # bookings change once a day; own writes update the cache in place
 
 
 def stored_token(config: PaperlessIQConfig) -> str:
@@ -1379,7 +1379,7 @@ def make_router(
             return datetime.now(UTC).date()
 
     async def _planning_data(client: FireflyClient, refresh: bool = False) -> dict[str, Any]:
-        """Withdrawals of the last 25 months plus subscriptions, budgets and rules (cached 5 minutes)."""
+        """Withdrawals of the last 25 months plus subscriptions, budgets and rules (cached 30 minutes)."""
         today = _today()
         cached = planning_cache["data"]
         if (not refresh and cached is not None and cached["today"] == today

@@ -270,7 +270,10 @@ function SubscriptionsSection({ data }: { data: FireflyPlanning }) {
 
 // ── Budgets ───────────────────────────────────────────────────────────────────
 
-interface BudgetDraft { categories: string[]; period: "monthly" | "yearly"; level: PlanLevel; name: string }
+interface BudgetDraft {
+  categories: string[]; period: "monthly" | "yearly"; level: PlanLevel; name: string;
+  stats?: PlanLevels;  // the card's own numbers: no request needed for this one category
+}
 
 function LevelPicker({ stats, level, onChange, money, period }: {
   stats: PlanLevels; level: PlanLevel; onChange: (l: PlanLevel) => void; money: (v: string) => string;
@@ -319,12 +322,17 @@ function BudgetDialog({ draft, onClose, data, allCategories }: {
     setName(draft.name); setCats(draft.categories); setPeriod(draft.period); setLevel(draft.level);
     setAmount(""); setAutoType("reset"); setApply(true);
   }, [draft]);
+  const sortedCats = useMemo(() => [...cats].sort(), [cats]);
+  const fromCard = !!draft?.stats && period === draft.period
+    && sortedCats.join("\u0000") === [...draft.categories].sort().join("\u0000");
   const preview = useQuery({
-    queryKey: ["ff-planning-preview", cats, data.months, period],
-    queryFn: () => api.previewFireflyBudget(cats, data.months, period),
-    enabled: !!draft && cats.length > 0,
+    queryKey: ["ff-planning-preview", sortedCats, data.months, period],
+    queryFn: () => api.previewFireflyBudget(sortedCats, data.months, period),
+    enabled: !!draft && cats.length > 0 && !fromCard,
+    staleTime: 30 * 60_000,
   });
-  const levelAmount = preview.data?.levels?.[level]?.amount;
+  const stats = fromCard ? draft!.stats! : preview.data;
+  const levelAmount = stats?.levels?.[level]?.amount;
   useEffect(() => { if (levelAmount) setAmount(Number(levelAmount)); }, [levelAmount]);
   const taken = new Set(data.budgets.covered.map(c => c.category));
   const nameTaken = data.budgets.names.some(n => n.toLowerCase() === name.trim().toLowerCase());
@@ -346,18 +354,18 @@ function BudgetDialog({ draft, onClose, data, allCategories }: {
           <SegmentedControl value={period} onChange={v => setPeriod(v as "monthly" | "yearly")}
             data={[{ value: "monthly", label: t("firefly.planning.budgets.monthly") },
                    { value: "yearly", label: t("firefly.planning.budgets.yearly") }]} />
-          {preview.isLoading && <Loader size="sm" />}
-          {preview.data && (
+          {!fromCard && preview.isLoading && <Loader size="sm" />}
+          {stats && (
             <>
-              {preview.data.series && period === "monthly" && (
+              {stats.series && period === "monthly" && (
                 <Group gap="sm">
-                  <Bars series={preview.data.series} level={Number(amount) || undefined} />
+                  <Bars series={stats.series} level={Number(amount) || undefined} />
                   <Text size="xs" c="dimmed">
-                    {t("firefly.planning.budgets.median", { amount: money(preview.data.median ?? "0") })}
+                    {t("firefly.planning.budgets.median", { amount: money(stats.median ?? "0") })}
                   </Text>
                 </Group>
               )}
-              <LevelPicker stats={preview.data} level={level} onChange={setLevel} money={money} period={period} />
+              <LevelPicker stats={stats} level={level} onChange={setLevel} money={money} period={period} />
             </>
           )}
           <NumberInput label={t("firefly.planning.budgets.amount", { period: t(`firefly.planning.budgets.${period}`) })}
@@ -439,7 +447,7 @@ function BudgetsSection({ data }: { data: FireflyPlanning }) {
     return n;
   });
   const create = (c: PlanCategory, level: PlanLevel) =>
-    setDraft({ categories: [c.category], period: c.kind === "irregular" ? "yearly" : "monthly", level, name: c.category });
+    setDraft({ categories: [c.category], period: c.kind === "irregular" ? "yearly" : "monthly", level, name: c.category, stats: c });
   const combine = () => setDraft({ categories: [...selected], period: "monthly", level: "realistic", name: "" });
   return (
     <Stack gap="md">
@@ -561,7 +569,9 @@ export function PlanningTab() {
   const qc = useQueryClient();
   const [months, setMonths] = useState("12");
   const [section, setSection] = useState<"subscriptions" | "budgets">("subscriptions");
-  const q = useQuery({ queryKey: ["ff-planning", months], queryFn: () => api.getFireflyPlanning(Number(months)) });
+  const q = useQuery({
+    queryKey: ["ff-planning", months], queryFn: () => api.getFireflyPlanning(Number(months)), staleTime: 5 * 60_000,
+  });
   const refresh = useMutation({
     mutationFn: () => api.getFireflyPlanning(Number(months), true),
     onSuccess: d => qc.setQueryData(["ff-planning", months], d),
