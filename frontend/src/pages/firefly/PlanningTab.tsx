@@ -117,6 +117,7 @@ function SubscriptionsSection({ data }: { data: FireflyPlanning }) {
       api.updateFireflySubscription(id, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ff-planning"] }),
   });
+  const busy = (id: number) => update.isPending && update.variables?.id === id;
   const fixedMonthly = [...d.suggestions, ...d.covered].reduce((a, s) => a + Number(s.monthly), 0);
   const fixFor = (s: PlanSubscription) => {
     const last = Number(s.amount_last);
@@ -132,16 +133,16 @@ function SubscriptionsSection({ data }: { data: FireflyPlanning }) {
         {d.suggestions.length === 0 ? (
           <Text size="sm" c="dimmed">{t("firefly.planning.subs.none")}</Text>
         ) : (
-          <Table.ScrollContainer minWidth={760}>
+          <Table.ScrollContainer minWidth={300}>
             <Table striped>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("firefly.planning.subs.counterparty")}</Table.Th>
-                  <Table.Th>{t("firefly.planning.subs.frequency")}</Table.Th>
-                  <Table.Th ta="right">{t("firefly.planning.subs.amount")}</Table.Th>
+                  <Table.Th visibleFrom="md">{t("firefly.planning.subs.frequency")}</Table.Th>
+                  <Table.Th ta="right" visibleFrom="sm">{t("firefly.planning.subs.amount")}</Table.Th>
                   <Table.Th ta="right">{t("firefly.planning.perMonth")}</Table.Th>
-                  <Table.Th>{t("firefly.planning.subs.payments")}</Table.Th>
-                  <Table.Th>{t("firefly.planning.subs.next")}</Table.Th>
+                  <Table.Th visibleFrom="md">{t("firefly.planning.subs.payments")}</Table.Th>
+                  <Table.Th visibleFrom="lg">{t("firefly.planning.subs.next")}</Table.Th>
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>
@@ -150,21 +151,24 @@ function SubscriptionsSection({ data }: { data: FireflyPlanning }) {
                   <Table.Tr key={s.key}>
                     <Table.Td>
                       <Text size="sm">{s.counterparty}</Text>
-                      {s.category && <Text size="xs" c="dimmed">{s.category}</Text>}
+                      <Text size="xs" c="dimmed">
+                        {[t(`firefly.planning.freq.${s.frequency}`), s.category].filter(Boolean).join(" · ")}
+                      </Text>
                     </Table.Td>
-                    <Table.Td>{t(`firefly.planning.freq.${s.frequency}`)}</Table.Td>
-                    <Table.Td ta="right">
+                    <Table.Td visibleFrom="md">{t(`firefly.planning.freq.${s.frequency}`)}</Table.Td>
+                    <Table.Td ta="right" visibleFrom="sm">
                       {s.stable ? money(s.amount_avg) : `${money(s.amount_min)} – ${money(s.amount_max)}`}
                     </Table.Td>
                     <Table.Td ta="right">{money(s.monthly)}</Table.Td>
-                    <Table.Td>
+                    <Table.Td visibleFrom="md">
                       <Tooltip label={s.dates.map(x => date(x)).join(", ")} multiline w={260}>
                         <Text size="sm">{t("firefly.planning.subs.paymentsValue", { count: s.occurrences, last: date(s.last) })}</Text>
                       </Tooltip>
                     </Table.Td>
-                    <Table.Td>{date(s.next_expected)}</Table.Td>
+                    <Table.Td visibleFrom="lg">{date(s.next_expected)}</Table.Td>
                     <Table.Td>
-                      <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setDialog(s)}>
+                      <Button size="xs" variant="light" px="xs" onClick={() => setDialog(s)}
+                        leftSection={<IconPlus size={14} />}>
                         {t("firefly.planning.create")}
                       </Button>
                     </Table.Td>
@@ -181,41 +185,46 @@ function SubscriptionsSection({ data }: { data: FireflyPlanning }) {
         {d.existing.length === 0 ? (
           <Text size="sm" c="dimmed">{t("firefly.planning.subs.noExisting")}</Text>
         ) : (
-          <Table.ScrollContainer minWidth={700}>
+          <Table.ScrollContainer minWidth={300}>
             <Table striped>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("firefly.planning.name")}</Table.Th>
-                  <Table.Th>{t("firefly.planning.subs.frequency")}</Table.Th>
-                  <Table.Th ta="right">{t("firefly.planning.subs.amount")}</Table.Th>
-                  <Table.Th>{t("firefly.planning.subs.lastPayment")}</Table.Th>
                   <Table.Th>{t("firefly.planning.status")}</Table.Th>
+                  <Table.Th ta="right" visibleFrom="sm">{t("firefly.planning.subs.amount")}</Table.Th>
+                  <Table.Th visibleFrom="md">{t("firefly.planning.subs.frequency")}</Table.Th>
+                  <Table.Th visibleFrom="md">{t("firefly.planning.subs.lastPayment")}</Table.Th>
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {d.existing.map(s => (
                   <Table.Tr key={s.id}>
-                    <Table.Td>{s.name}</Table.Td>
-                    <Table.Td>{t(`firefly.planning.freq.${s.frequency}`)}</Table.Td>
-                    <Table.Td ta="right">
-                      {s.amount_min === s.amount_max ? money(s.amount_min) : `${money(s.amount_min)} – ${money(s.amount_max)}`}
-                    </Table.Td>
-                    <Table.Td>{s.last ? `${date(s.last)} · ${money(s.amount_last)}` : "–"}</Table.Td>
                     <Table.Td>
-                      <Tooltip label={t(`firefly.planning.subStatusTip.${s.status}`)} multiline w={280}>
+                      <Text size="sm">{s.name}</Text>
+                      <Text size="xs" c="dimmed" hiddenFrom="md">
+                        {[t(`firefly.planning.freq.${s.frequency}`), s.last ? date(s.last) : ""].filter(Boolean).join(" · ")}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Tooltip label={t(`firefly.planning.subStatusTip.${s.status}`)} multiline w={280} events={{ hover: true, focus: true, touch: true }}>
                         <Badge color={SUB_COLORS[s.status]} variant="light">{t(`firefly.planning.subStatus.${s.status}`)}</Badge>
                       </Tooltip>
                     </Table.Td>
+                    <Table.Td ta="right" visibleFrom="sm">
+                      {s.amount_min === s.amount_max ? money(s.amount_min) : `${money(s.amount_min)} – ${money(s.amount_max)}`}
+                    </Table.Td>
+                    <Table.Td visibleFrom="md">{t(`firefly.planning.freq.${s.frequency}`)}</Table.Td>
+                    <Table.Td visibleFrom="md">{s.last ? `${date(s.last)} · ${money(s.amount_last)}` : "–"}</Table.Td>
                     <Table.Td>
                       {s.status === "overdue" && (
-                        <Button size="xs" variant="subtle" loading={update.isPending}
+                        <Button size="xs" variant="subtle" px="xs" loading={busy(s.id)} disabled={update.isPending && !busy(s.id)}
                           onClick={() => update.mutate({ id: s.id, body: { active: false } })}>
                           {t("firefly.planning.subs.deactivate")}
                         </Button>
                       )}
                       {s.status === "amount_changed" && s.amount_last && (
-                        <Button size="xs" variant="subtle" loading={update.isPending}
+                        <Button size="xs" variant="subtle" px="xs" loading={busy(s.id)} disabled={update.isPending && !busy(s.id)}
                           onClick={() => update.mutate({ id: s.id, body: fixFor(s) })}>
                           {t("firefly.planning.subs.acceptAmount", { amount: money(s.amount_last) })}
                         </Button>
@@ -493,14 +502,14 @@ function BudgetsSection({ data }: { data: FireflyPlanning }) {
         {b.existing.length === 0 ? (
           <Text size="sm" c="dimmed">{t("firefly.planning.budgets.noExisting")}</Text>
         ) : (
-          <Table.ScrollContainer minWidth={700}>
+          <Table.ScrollContainer minWidth={300}>
             <Table striped>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("firefly.planning.name")}</Table.Th>
-                  <Table.Th ta="right">{t("firefly.planning.perMonth")}</Table.Th>
-                  <Table.Th>{t("firefly.planning.budgets.spent")}</Table.Th>
                   <Table.Th>{t("firefly.planning.status")}</Table.Th>
+                  <Table.Th ta="right">{t("firefly.planning.perMonth")}</Table.Th>
+                  <Table.Th visibleFrom="sm">{t("firefly.planning.budgets.spent")}</Table.Th>
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>
@@ -508,8 +517,13 @@ function BudgetsSection({ data }: { data: FireflyPlanning }) {
                 {b.existing.map(x => (
                   <Table.Tr key={x.id}>
                     <Table.Td>{x.name}</Table.Td>
-                    <Table.Td ta="right">{money(x.amount)}</Table.Td>
                     <Table.Td>
+                      <Tooltip label={t(`firefly.planning.budgetStatusTip.${x.status}`, { over: x.over ?? 0, months: x.months })} multiline w={280} events={{ hover: true, focus: true, touch: true }}>
+                        <Badge color={BUDGET_COLORS[x.status]} variant="light">{t(`firefly.planning.budgetStatus.${x.status}`)}</Badge>
+                      </Tooltip>
+                    </Table.Td>
+                    <Table.Td ta="right">{money(x.amount)}</Table.Td>
+                    <Table.Td visibleFrom="sm">
                       {x.series && x.series.length > 0 ? (
                         <Group gap="xs" wrap="nowrap">
                           <Bars series={x.series} level={x.amount ? Number(x.amount) : undefined} />
@@ -518,13 +532,9 @@ function BudgetsSection({ data }: { data: FireflyPlanning }) {
                       ) : "–"}
                     </Table.Td>
                     <Table.Td>
-                      <Tooltip label={t(`firefly.planning.budgetStatusTip.${x.status}`, { over: x.over ?? 0, months: x.months })} multiline w={280}>
-                        <Badge color={BUDGET_COLORS[x.status]} variant="light">{t(`firefly.planning.budgetStatus.${x.status}`)}</Badge>
-                      </Tooltip>
-                    </Table.Td>
-                    <Table.Td>
                       {x.suggestion && x.amount_source === "auto" && (
-                        <Button size="xs" variant="subtle" loading={setAmount.isPending}
+                        <Button size="xs" variant="subtle" px="xs" loading={setAmount.isPending && setAmount.variables?.id === x.id}
+                          disabled={setAmount.isPending && setAmount.variables?.id !== x.id}
                           onClick={() => setAmount.mutate({ id: x.id, amount: Number(x.suggestion) })}>
                           {t("firefly.planning.budgets.setTo", { amount: money(x.suggestion) })}
                         </Button>

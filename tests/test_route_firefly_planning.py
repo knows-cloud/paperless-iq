@@ -55,6 +55,7 @@ class FakeFirefly:
             add(m.replace(day=(i * 5) % 25 + 2), f"{20 + (i * 9) % 30}.00", 14, "Bistro Example", "Eating out")
 
     async def list_transactions(self, start, end, kind="all"):
+        FakeFirefly.calls.append(("list_transactions",))
         return [copy.deepcopy(g) for g in self.tx.values() if start <= g["attributes"]["transactions"][0]["date"][:10] <= end]
 
     async def list_subscriptions(self):
@@ -172,9 +173,9 @@ async def test_create_subscription_with_link_rule(app_client, ff) -> None:
             "frequency": "monthly", "anchor": "2026-01-03", "link_from": "2025-01-01"}
     r = await app_client.post("/api/firefly/planning/subscriptions", json=body)
     assert r.status_code == 200, r.text
-    kinds = [c[0] for c in FakeFirefly.calls]
+    kinds = [c[0] for c in FakeFirefly.calls if c[0] != "list_transactions"]
     assert kinds == ["create_subscription", "create_group", "create_rule", "trigger_rule"]
-    created = FakeFirefly.calls[0][1]
+    created = next(c[1] for c in FakeFirefly.calls if c[0] == "create_subscription")
     assert created["repeat_freq"] == "monthly" and created["currency_code"] == "EUR"
     rule = next(iter(FakeFirefly.rules.values()))["attributes"]
     assert {t["type"]: t["value"] for t in rule["triggers"]}["account_id"] == "11"
@@ -208,7 +209,7 @@ async def test_create_budget_for_several_categories(app_client, ff) -> None:
     r = await app_client.post("/api/firefly/planning/budgets", json=body)
     assert r.status_code == 200, r.text
     assert r.json() == {"id": 501, "name": "Food", "rules": 2, "applied": True}
-    created = FakeFirefly.calls[0][1]
+    created = next(c[1] for c in FakeFirefly.calls if c[0] == "create_budget")
     assert created == {"name": "Food", "active": True, "auto_budget_type": "rollover", "auto_budget_amount": "320.00",
                        "auto_budget_period": "monthly", "auto_budget_currency_code": "EUR"}
     titles = sorted(r["attributes"]["title"] for r in FakeFirefly.rules.values())
@@ -258,3 +259,17 @@ def test_dates_in_fake_are_complete_months() -> None:
     FakeFirefly.reset()
     days = sorted(date.fromisoformat(g["attributes"]["transactions"][0]["date"][:10]) for g in FakeFirefly.tx.values())
     assert days[-1] < TODAY.replace(day=1) and days[0] >= TODAY.replace(day=1) - timedelta(days=370)
+
+
+@pytest.mark.asyncio
+async def test_writes_reuse_cached_bookings_and_update_them(app_client, ff) -> None:
+    assert (await app_client.get("/api/firefly/planning")).status_code == 200
+    body = {"name": "Streamflix", "account_id": 11, "amount_min": "12.99", "amount_max": "12.99",
+            "frequency": "monthly", "anchor": "2026-01-03", "link_from": "2020-01-01"}
+    assert (await app_client.post("/api/firefly/planning/subscriptions", json=body)).status_code == 200
+    d = (await app_client.get("/api/firefly/planning")).json()
+    assert [c for c in FakeFirefly.calls if c[0] == "list_transactions"] == [("list_transactions",)]  # loaded once
+    assert [s["counterparty"] for s in d["subscriptions"]["covered"]] == ["Streamflix"]
+    assert [s["counterparty"] for s in d["subscriptions"]["suggestions"]] == ["Landlord Example"]
+    existing = d["subscriptions"]["existing"]
+    assert existing[0]["name"] == "Streamflix" and existing[0]["payments"] == 12

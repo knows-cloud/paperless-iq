@@ -43,7 +43,7 @@ export function CounterpartyRow({ a, categories, onError }: { a: FireflyCounterp
             aria-label={t("firefly.spellings.toggle")} aria-expanded={open}>
             {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
           </ActionIcon>
-          <Text size="sm">{a.name}</Text>
+          <Text size="sm" style={{ wordBreak: "break-word" }}>{a.name}</Text>
           {spellings > 0 && (
             <Tooltip label={[...a.aliases, ...a.patterns].slice(0, 8).join(" · ")}>
               <Badge size="xs" variant="outline" color="gray">{t("firefly.spellings.count", { n: spellings })}</Badge>
@@ -51,21 +51,21 @@ export function CounterpartyRow({ a, categories, onError }: { a: FireflyCounterp
           )}
         </Group>
       </Table.Td>
-      <Table.Td>
+      <Table.Td visibleFrom="md">
         <Badge size="xs" variant="light" color={a.own ? "blue" : a.type === "expense" ? "orange" : "teal"}>
           {t(a.own ? "firefly.counterparties.type.own" : `firefly.counterparties.type.${a.type}`)}
         </Badge>
       </Table.Td>
-      <Table.Td>
+      <Table.Td visibleFrom="md">
         <Text size="xs" c="dimmed">{a.last_activity ? new Date(a.last_activity).toLocaleDateString(i18n.language) : "–"}</Text>
       </Table.Td>
-      <Table.Td miw={220}>
+      <Table.Td miw={160}>
         {a.own
           ? <Text size="xs" c="dimmed">{t("firefly.counterparties.ownNoRule")}</Text>
           : <Select size="xs" searchable clearable data={data} value={category || null}
               placeholder={t("firefly.counterparties.noRule")} onChange={v => setCategory(v ?? "")} />}
       </Table.Td>
-      <Table.Td miw={180}>
+      <Table.Td miw={140}>
         {a.own ? null : category
           ? <TagsInput size="xs" value={tags} onChange={setTags} placeholder={t("firefly.counterparties.tagsPlaceholder")} />
           : <Checkbox size="xs" checked={ignored} onChange={e => setIgnored(e.currentTarget.checked)}
@@ -275,13 +275,13 @@ export function CounterpartiesTab() {
         {shown.length === 0
           ? <Text size="sm" c="dimmed">{t("firefly.counterparties.empty")}</Text>
           : (
-            <Table.ScrollContainer minWidth={760}>
+            <Table.ScrollContainer minWidth={380}>
               <Table striped highlightOnHover verticalSpacing={4}>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>{t("firefly.counterparties.col.name")}</Table.Th>
-                    <Table.Th>{t("firefly.counterparties.col.type")}</Table.Th>
-                    <Table.Th>{t("firefly.counterparties.col.last")}</Table.Th>
+                    <Table.Th visibleFrom="md">{t("firefly.counterparties.col.type")}</Table.Th>
+                    <Table.Th visibleFrom="md">{t("firefly.counterparties.col.last")}</Table.Th>
                     <Table.Th>{t("firefly.counterparties.col.category")}</Table.Th>
                     <Table.Th>{t("firefly.counterparties.col.tags")}</Table.Th>
                     <Table.Th />

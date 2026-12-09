@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 from itertools import pairwise
@@ -86,10 +86,12 @@ def _dec(v: Any) -> Decimal:
 def bookings_from_groups(groups: list[dict[str, Any]]) -> list[Booking]:
     """Withdrawal splits of Firefly transaction groups as :class:`Booking` rows."""
     out = []
+    seen: set[int] = set()  # a split group can appear on two pages
     for g in groups:
         for tx in (g.get("attributes") or {}).get("transactions") or []:
-            if tx.get("type") != "withdrawal":
+            if tx.get("type") != "withdrawal" or int(tx["transaction_journal_id"]) in seen:
                 continue
+            seen.add(int(tx["transaction_journal_id"]))
             try:
                 day = date.fromisoformat(str(tx.get("date") or "")[:10])
             except ValueError:
@@ -596,10 +598,16 @@ def _step(kind: str, value: str) -> dict[str, Any]:
     return {"type": kind, "value": value, "active": True, "stop_processing": False}
 
 
-def subscription_rule(group_id: int, name: str, account_id: int, amount_min: Decimal, amount_max: Decimal) -> dict[str, Any]:
-    """Link withdrawals to ``account_id`` within the amount range (±10 %, at least ±1) to the subscription."""
+def rule_range(amount_min: Decimal, amount_max: Decimal) -> tuple[Decimal, Decimal]:
+    """The amount range a subscription rule matches: ±10 %, at least ±1."""
     lo = max(Decimal(0), amount_min - max(Decimal(1), amount_min * Decimal("0.1")))
     hi = amount_max + max(Decimal(1), amount_max * Decimal("0.1"))
+    return lo, hi
+
+
+def subscription_rule(group_id: int, name: str, account_id: int, amount_min: Decimal, amount_max: Decimal) -> dict[str, Any]:
+    """Link withdrawals to ``account_id`` within the amount range (±10 %, at least ±1) to the subscription."""
+    lo, hi = rule_range(amount_min, amount_max)
     return {
         "title": f"Subscription: {name}"[:255], "rule_group_id": group_id, "trigger": "store-journal",
         "strict": True, "active": True, "stop_processing": False,
@@ -620,3 +628,22 @@ def budget_rule(group_id: int, budget: str, category: str) -> dict[str, Any]:
         "actions": [_step("set_budget", budget)],
     }
 
+
+
+# ── Local updates after a write ──────────────────────────────────────────────
+# Reloading two years of bookings takes seconds; after PIQ's own writes the
+# cached rows are updated the way the Firefly rule just did it.
+
+def link_subscription(
+    bookings: list[Booking], sub_id: int, account_id: int, amount_min: Decimal, amount_max: Decimal, start: date,
+) -> list[Booking]:
+    lo, hi = rule_range(amount_min, amount_max)
+    return [replace(b, subscription_id=sub_id)
+            if (b.account_id == account_id and b.day >= start and not b.subscription_id and lo < b.amount < hi) else b
+            for b in bookings]
+
+
+def assign_budget(bookings: list[Booking], budget_id: int, categories: set[str], start: date) -> list[Booking]:
+    return [replace(b, budget_id=budget_id)
+            if (b.category in categories and b.day >= start and not b.budget_id) else b
+            for b in bookings]

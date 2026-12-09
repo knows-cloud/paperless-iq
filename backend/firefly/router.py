@@ -1388,21 +1388,30 @@ def make_router(
         start = pl.window_start(today, pl.LOOKBACK_MONTHS)
         groups = await client.list_transactions(start.isoformat(), today.isoformat(), "withdrawal")
         bookings = pl.bookings_from_groups(groups)
+        data = {"today": today, "start": start, "bookings": bookings, "currency": pl.main_currency(bookings)}
+        await _refresh_lists(client, data)
+        planning_cache.update(at=time.monotonic(), data=data)
+        return data
+
+    async def _refresh_lists(client: FireflyClient, data: dict[str, Any]) -> None:
+        """Reload subscriptions, budgets and rules (fast) and recompute the streams."""
         rules: list[dict[str, Any]] = []
         for g in await client.list_rule_groups():
             if (g.get("attributes") or {}).get("active", True):
                 rules += await client.list_group_rules(g["id"])
-        budget_start = pl.window_start(today, pl.MAX_MONTHS)
-        data = {
-            "today": today, "start": start, "bookings": bookings,
-            "streams": pl.detect_streams(bookings),
-            "subscriptions": await client.list_subscriptions(),
-            "budgets": await client.list_budgets(),
-            "limits": await client.list_budget_limits(budget_start.isoformat(), today.isoformat()),
-            "rule_categories": pl.budget_rule_categories(rules),
-            "currency": pl.main_currency(bookings),
-        }
-        planning_cache.update(at=time.monotonic(), data=data)
+        budget_start = pl.window_start(data["today"], pl.MAX_MONTHS)
+        data.update(
+            subscriptions=await client.list_subscriptions(),
+            budgets=await client.list_budgets(),
+            limits=await client.list_budget_limits(budget_start.isoformat(), data["today"].isoformat()),
+            rule_categories=pl.budget_rule_categories(rules),
+            streams=pl.detect_streams(data["bookings"]),
+        )
+
+    async def _fresh_lists(client: FireflyClient) -> dict[str, Any]:
+        """Cached bookings with freshly loaded lists — for checks right before a write."""
+        data = await _planning_data(client)
+        await _refresh_lists(client, data)
         return data
 
     def _fixed_journals(data: dict[str, Any]) -> set[int]:
@@ -1472,7 +1481,7 @@ def make_router(
             await require_category(c)
         client = client_from_config(get_config())
         try:
-            data = await _planning_data(client, refresh=True)
+            data = await _fresh_lists(client)
             if name.casefold() in {str((b.get("attributes") or {}).get("name") or "").casefold() for b in data["budgets"]}:
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"A budget named {name} already exists.")
             taken = {c: data["rule_categories"][c] for c in cats if c in data["rule_categories"]}
@@ -1500,12 +1509,14 @@ def make_router(
                 today = data["today"]
                 start = today.replace(day=1) if body.period == "monthly" else today.replace(month=1, day=1)
                 await client.trigger_rule_group(gid, start.isoformat(), today.isoformat())
+                data["bookings"] = pl.assign_budget(data["bookings"], bid, set(cats), start)
                 applied = True
+            await _refresh_lists(client, data)
         except FireflyError as exc:
+            planning_cache.update(at=0.0, data=None)
             raise _bad_gateway(exc) from exc
         finally:
             await client.aclose()
-        planning_cache.update(at=0.0, data=None)
         _planning_audit(session, _actor(request), f"Firefly budget {name}",
                         f"Budget {name!r} created ({body.period} {body.amount}, {body.auto_type}) for: {', '.join(cats)}")
         await session.commit()
@@ -1517,7 +1528,7 @@ def make_router(
     ) -> dict[str, Any]:
         client = client_from_config(get_config())
         try:
-            data = await _planning_data(client, refresh=True)
+            data = await _fresh_lists(client)
             bud = next((b for b in data["budgets"] if int(b["id"]) == budget_id), None)
             if bud is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown budget.")
@@ -1531,11 +1542,11 @@ def make_router(
                 "auto_budget_period": a.get("auto_budget_period"),
                 "auto_budget_amount": str(body.amount.quantize(pl.CENT)),
             })
+            await _refresh_lists(client, data)
         except FireflyError as exc:
             raise _bad_gateway(exc) from exc
         finally:
             await client.aclose()
-        planning_cache.update(at=0.0, data=None)
         _planning_audit(session, _actor(request), f"Firefly budget {a.get('name')}",
                         f"Budget amount changed from {old} to {body.amount.quantize(pl.CENT)}")
         await session.commit()
@@ -1549,13 +1560,20 @@ def make_router(
             gid = await cp.find_group(client, pl.BUDGET_GROUP)
             if gid is None:
                 return {"applied": False}
-            today = _today()
+            data = await _fresh_lists(client)
+            today = data["today"]
             await client.trigger_rule_group(gid, today.replace(day=1).isoformat(), today.isoformat())
+            ids = {str((b.get("attributes") or {}).get("name") or ""): int(b["id"]) for b in data["budgets"]}
+            per_budget: dict[int, set[str]] = {}
+            for cat, budget in data["rule_categories"].items():
+                if budget in ids:
+                    per_budget.setdefault(ids[budget], set()).add(cat)
+            for bid, cats in per_budget.items():
+                data["bookings"] = pl.assign_budget(data["bookings"], bid, cats, today.replace(day=1))
         except FireflyError as exc:
             raise _bad_gateway(exc) from exc
         finally:
             await client.aclose()
-        planning_cache.update(at=0.0, data=None)
         return {"applied": True}
 
     @router.post("/planning/subscriptions", dependencies=module_deps)
@@ -1572,7 +1590,7 @@ def make_router(
             allowed = {a["id"] for a in await _accounts(client, force=True) if not a["own"] and a["type"] == "expense"}
             if body.account_id not in allowed:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown expense account.")
-            data = await _planning_data(client, refresh=True)
+            data = await _fresh_lists(client)
             if name.casefold() in {str((s.get("attributes") or {}).get("name") or "").casefold() for s in data["subscriptions"]}:
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"A subscription named {name} already exists.")
             payload: dict[str, Any] = {
@@ -1593,12 +1611,17 @@ def make_router(
             linked = False
             if body.link_from:
                 await client.trigger_rule(rule["id"], body.link_from, data["today"].isoformat())
+                data["bookings"] = pl.link_subscription(
+                    data["bookings"], sid, body.account_id, body.amount_min, body.amount_max,
+                    date.fromisoformat(body.link_from),
+                )
                 linked = True
+            await _refresh_lists(client, data)
         except FireflyError as exc:
+            planning_cache.update(at=0.0, data=None)
             raise _bad_gateway(exc) from exc
         finally:
             await client.aclose()
-        planning_cache.update(at=0.0, data=None)
         _planning_audit(session, _actor(request), f"Firefly subscription {name}",
                         f"Subscription {name!r} created ({body.frequency}, {body.amount_min}–{body.amount_max}) "
                         f"for account #{body.account_id}")
@@ -1611,7 +1634,7 @@ def make_router(
     ) -> dict[str, Any]:
         client = client_from_config(get_config())
         try:
-            data = await _planning_data(client, refresh=True)
+            data = await _fresh_lists(client)
             sub = next((s for s in data["subscriptions"] if int(s["id"]) == sub_id), None)
             if sub is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown subscription.")
@@ -1626,11 +1649,11 @@ def make_router(
                     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Minimum is above maximum.")
                 change.update(amount_min=str(lo.quantize(pl.CENT)), amount_max=str(hi.quantize(pl.CENT)))
             await client.update_subscription(sub_id, change)
+            await _refresh_lists(client, data)
         except FireflyError as exc:
             raise _bad_gateway(exc) from exc
         finally:
             await client.aclose()
-        planning_cache.update(at=0.0, data=None)
         _planning_audit(session, _actor(request), f"Firefly subscription {a.get('name')}",
                         "Subscription changed: " + ", ".join(f"{k}={v}" for k, v in change.items() if k != "name"))
         await session.commit()
