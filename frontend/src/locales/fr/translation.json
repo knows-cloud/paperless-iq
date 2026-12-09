@@ -1133,7 +1133,7 @@
   "firefly.planning.budgets.rollover": "Reporter le reste (ou le dépassement)",
   "firefly.planning.budgets.applyMonth": "Attribuer maintenant les opérations de ce mois",
   "firefly.planning.budgets.applyYear": "Attribuer maintenant les opérations de cette année",
-  "firefly.planning.budgets.ruleHint": "Une règle par catégorie est créée dans le groupe « PIQ – budgets ». Firefly l’applique aux nouvelles opérations après les règles de catégorie.",
+  "firefly.planning.budgets.ruleHint": "Une règle par catégorie est créée dans le groupe « PIQ – budgets ». Firefly l’applique aux nouvelles opérations après les règles de catégorie. Paperless IQ l’applique aussi après la catégorisation et lors de l’automatisation quotidienne.",
   "firefly.planning.budgetStatus.ok": "OK",
   "firefly.planning.budgetStatus.too_low": "Trop bas",
   "firefly.planning.budgetStatus.too_high": "Trop haut",
@@ -1145,5 +1145,11 @@
   "firefly.planning.budgetStatusTip.too_high": "Vous dépensez généralement bien moins que ce budget.",
   "firefly.planning.budgetStatusTip.unused": "Aucune opération ne porte ce budget — manque-t-il une règle ?",
   "firefly.planning.budgetStatusTip.no_amount": "Ce budget n’a ni montant ni limite.",
-  "firefly.planning.budgetStatusTip.too_new": "Moins de trois mois de données."
+  "firefly.planning.budgetStatusTip.too_new": "Moins de trois mois de données.",
+  "firefly.automation.step.budgets": "Appliquer les règles de budget (« PIQ – budgets ») pour que les opérations catégorisées après coup reçoivent aussi leur budget",
+  "firefly.automation.budgetsStatus.ran": "Règles de budget appliquées à la période.",
+  "firefly.automation.budgetsStatus.would_run": "Les règles de budget seraient appliquées à la période.",
+  "firefly.automation.budgetsStatus.no_group": "Pas encore de règle de budget.",
+  "firefly.automation.budgetsStatus.inactive": "Le groupe de règles « PIQ – budgets » est inactif dans Firefly.",
+  "firefly.automation.budgetsStatus.failed": "Impossible d’appliquer les règles de budget."
 }

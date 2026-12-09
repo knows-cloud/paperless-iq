@@ -122,12 +122,14 @@ async def apply_categories(
             raise CategoriseError(f"Category does not exist in Firefly: {cat}")
         by_group.setdefault(int(it["group_id"]), {})[int(it["journal_id"])] = cat
     done, skipped, failed = 0, [], []
+    dates: list[str] = []
     for gid, wanted in by_group.items():
         try:
             group = await client.get_group(gid)
             attrs = group.get("attributes") or {}
             splits = attrs.get("transactions") or []
             body_splits, changes = [], []
+            group_dates: list[str] = []
             for tx in splits:
                 jid = int(tx["transaction_journal_id"])
                 entry: dict[str, Any] = {"transaction_journal_id": jid}
@@ -137,6 +139,8 @@ async def apply_categories(
                     else:
                         entry["category_name"] = wanted[jid]
                         changes.append((jid, wanted[jid], str(tx.get("description") or "")))
+                        if tx.get("date"):
+                            group_dates.append(str(tx["date"])[:10])
                 body_splits.append(entry)
             missing = set(wanted) - {int(t["transaction_journal_id"]) for t in splits}
             skipped += [{"group_id": gid, "journal_id": j, "reason": "not_found"} for j in sorted(missing)]
@@ -146,6 +150,7 @@ async def apply_categories(
             if len(splits) > 1:
                 body["group_title"] = attrs.get("group_title") or str(splits[0].get("description") or "")
             await client.put_group(gid, body)
+            dates += group_dates
             for jid, cat, desc in changes:
                 _audit(session, actor, gid, f"Category set to {cat!r} on journal {jid} ({desc[:80]})")
             await session.commit()
@@ -154,7 +159,7 @@ async def apply_categories(
             if exc.remote:
                 logger.warning("Firefly categorise #%d failed: %s (%s)", gid, exc.generic, exc.remote)
             failed.append({"group_id": gid, "error": exc.generic})
-    return {"categorised": done, "skipped": skipped, "failed": failed}
+    return {"categorised": done, "skipped": skipped, "failed": failed, "dates": dates}
 
 
 def new_counterparties(

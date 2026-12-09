@@ -1133,7 +1133,7 @@
   "firefly.planning.budgets.rollover": "Riporta il residuo (o lo sforamento)",
   "firefly.planning.budgets.applyMonth": "Assegna ora i movimenti di questo mese",
   "firefly.planning.budgets.applyYear": "Assegna ora i movimenti di quest’anno",
-  "firefly.planning.budgets.ruleHint": "Viene creata una regola per categoria nel gruppo «PIQ – budgets». Firefly la applica ai nuovi movimenti dopo le regole di categoria.",
+  "firefly.planning.budgets.ruleHint": "Viene creata una regola per categoria nel gruppo «PIQ – budgets». Firefly la applica ai nuovi movimenti dopo le regole di categoria. Paperless IQ la applica anche dopo la categorizzazione e durante l’automazione giornaliera.",
   "firefly.planning.budgetStatus.ok": "OK",
   "firefly.planning.budgetStatus.too_low": "Troppo basso",
   "firefly.planning.budgetStatus.too_high": "Troppo alto",
@@ -1145,5 +1145,11 @@
   "firefly.planning.budgetStatusTip.too_high": "Di solito spendi molto meno di questo budget.",
   "firefly.planning.budgetStatusTip.unused": "Nessun movimento ha questo budget — manca una regola?",
   "firefly.planning.budgetStatusTip.no_amount": "Questo budget non ha importo né limite.",
-  "firefly.planning.budgetStatusTip.too_new": "Meno di tre mesi di dati."
+  "firefly.planning.budgetStatusTip.too_new": "Meno di tre mesi di dati.",
+  "firefly.automation.step.budgets": "Applica le regole di budget («PIQ – budgets»), così anche i movimenti categorizzati in seguito ricevono il loro budget",
+  "firefly.automation.budgetsStatus.ran": "Regole di budget applicate al periodo.",
+  "firefly.automation.budgetsStatus.would_run": "Le regole di budget verrebbero applicate al periodo.",
+  "firefly.automation.budgetsStatus.no_group": "Ancora nessuna regola di budget.",
+  "firefly.automation.budgetsStatus.inactive": "Il gruppo di regole «PIQ – budgets» è inattivo in Firefly.",
+  "firefly.automation.budgetsStatus.failed": "Impossibile applicare le regole di budget."
 }

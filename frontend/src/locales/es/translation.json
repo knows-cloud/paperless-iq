@@ -1133,7 +1133,7 @@
   "firefly.planning.budgets.rollover": "Trasladar el resto (o el exceso)",
   "firefly.planning.budgets.applyMonth": "Asignar ahora los movimientos de este mes",
   "firefly.planning.budgets.applyYear": "Asignar ahora los movimientos de este año",
-  "firefly.planning.budgets.ruleHint": "Se crea una regla por categoría en el grupo «PIQ – budgets». Firefly la aplica a los movimientos nuevos después de las reglas de categoría.",
+  "firefly.planning.budgets.ruleHint": "Se crea una regla por categoría en el grupo «PIQ – budgets». Firefly la aplica a los movimientos nuevos después de las reglas de categoría. Paperless IQ también la aplica después de categorizar y en la automatización diaria.",
   "firefly.planning.budgetStatus.ok": "OK",
   "firefly.planning.budgetStatus.too_low": "Demasiado bajo",
   "firefly.planning.budgetStatus.too_high": "Demasiado alto",
@@ -1145,5 +1145,11 @@
   "firefly.planning.budgetStatusTip.too_high": "Sueles gastar bastante menos que este presupuesto.",
   "firefly.planning.budgetStatusTip.unused": "Ningún movimiento lleva este presupuesto — ¿falta una regla?",
   "firefly.planning.budgetStatusTip.no_amount": "Este presupuesto no tiene importe ni límite.",
-  "firefly.planning.budgetStatusTip.too_new": "Menos de tres meses de datos."
+  "firefly.planning.budgetStatusTip.too_new": "Menos de tres meses de datos.",
+  "firefly.automation.step.budgets": "Aplicar las reglas de presupuesto («PIQ – budgets») para que los movimientos categorizados más tarde también reciban su presupuesto",
+  "firefly.automation.budgetsStatus.ran": "Reglas de presupuesto aplicadas al periodo.",
+  "firefly.automation.budgetsStatus.would_run": "Se aplicarían las reglas de presupuesto al periodo.",
+  "firefly.automation.budgetsStatus.no_group": "Aún no hay reglas de presupuesto.",
+  "firefly.automation.budgetsStatus.inactive": "El grupo de reglas «PIQ – budgets» está inactivo en Firefly.",
+  "firefly.automation.budgetsStatus.failed": "No se pudieron aplicar las reglas de presupuesto."
 }

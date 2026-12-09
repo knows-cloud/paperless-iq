@@ -1133,7 +1133,7 @@
   "firefly.planning.budgets.rollover": "Rest (oder Überziehung) übertragen",
   "firefly.planning.budgets.applyMonth": "Buchungen dieses Monats jetzt zuordnen",
   "firefly.planning.budgets.applyYear": "Buchungen dieses Jahres jetzt zuordnen",
-  "firefly.planning.budgets.ruleHint": "Pro Kategorie entsteht eine Regel in der Gruppe „PIQ – budgets“. Firefly wendet sie bei neuen Buchungen nach den Kategorieregeln an.",
+  "firefly.planning.budgets.ruleHint": "Pro Kategorie entsteht eine Regel in der Gruppe „PIQ – budgets“. Firefly wendet sie bei neuen Buchungen nach den Kategorieregeln an. Paperless IQ wendet sie zusätzlich nach dem Kategorisieren und bei der täglichen Automatik an.",
   "firefly.planning.budgetStatus.ok": "OK",
   "firefly.planning.budgetStatus.too_low": "Zu niedrig",
   "firefly.planning.budgetStatus.too_high": "Zu hoch",
@@ -1145,5 +1145,11 @@
   "firefly.planning.budgetStatusTip.too_high": "Du gibst meist deutlich weniger aus als dieses Budget.",
   "firefly.planning.budgetStatusTip.unused": "Keine Buchung trägt dieses Budget — fehlt eine Regel?",
   "firefly.planning.budgetStatusTip.no_amount": "Dieses Budget hat weder Betrag noch Limit.",
-  "firefly.planning.budgetStatusTip.too_new": "Weniger als drei Monate Daten."
+  "firefly.planning.budgetStatusTip.too_new": "Weniger als drei Monate Daten.",
+  "firefly.automation.step.budgets": "Budgetregeln („PIQ – budgets“) anwenden, damit auch nachträglich kategorisierte Buchungen ihr Budget bekommen",
+  "firefly.automation.budgetsStatus.ran": "Budgetregeln auf den Zeitraum angewendet.",
+  "firefly.automation.budgetsStatus.would_run": "Budgetregeln würden auf den Zeitraum angewendet.",
+  "firefly.automation.budgetsStatus.no_group": "Noch keine Budgetregeln.",
+  "firefly.automation.budgetsStatus.inactive": "Die Regelgruppe „PIQ – budgets“ ist in Firefly inaktiv.",
+  "firefly.automation.budgetsStatus.failed": "Budgetregeln konnten nicht angewendet werden."
 }

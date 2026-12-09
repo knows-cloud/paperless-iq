@@ -1133,7 +1133,7 @@
   "firefly.planning.budgets.rollover": "Carry over what is left (or overspent)",
   "firefly.planning.budgets.applyMonth": "Assign this month's bookings now",
   "firefly.planning.budgets.applyYear": "Assign this year's bookings now",
-  "firefly.planning.budgets.ruleHint": "One rule per category is created in the group “PIQ – budgets”. Firefly runs it for new bookings after the category rules.",
+  "firefly.planning.budgets.ruleHint": "One rule per category is created in the group “PIQ – budgets”. Firefly runs it for new bookings after the category rules. Paperless IQ applies it again after categorising and during the daily automation.",
   "firefly.planning.budgetStatus.ok": "OK",
   "firefly.planning.budgetStatus.too_low": "Too low",
   "firefly.planning.budgetStatus.too_high": "Too high",
@@ -1145,5 +1145,11 @@
   "firefly.planning.budgetStatusTip.too_high": "You usually spend much less than this budget.",
   "firefly.planning.budgetStatusTip.unused": "No bookings carry this budget — is a rule missing?",
   "firefly.planning.budgetStatusTip.no_amount": "This budget has no amount or limit.",
-  "firefly.planning.budgetStatusTip.too_new": "Less than three months of data."
+  "firefly.planning.budgetStatusTip.too_new": "Less than three months of data.",
+  "firefly.automation.step.budgets": "Apply the budget rules (“PIQ – budgets”), so bookings that got their category later also get their budget",
+  "firefly.automation.budgetsStatus.ran": "Budget rules applied to the period.",
+  "firefly.automation.budgetsStatus.would_run": "Budget rules would be applied to the period.",
+  "firefly.automation.budgetsStatus.no_group": "No budget rules yet.",
+  "firefly.automation.budgetsStatus.inactive": "The rule group “PIQ – budgets” is inactive in Firefly.",
+  "firefly.automation.budgetsStatus.failed": "Budget rules could not be applied."
 }

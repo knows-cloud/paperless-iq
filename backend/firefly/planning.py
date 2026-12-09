@@ -643,7 +643,9 @@ def link_subscription(
             for b in bookings]
 
 
-def assign_budget(bookings: list[Booking], budget_id: int, categories: set[str], start: date) -> list[Booking]:
+def assign_budget(
+    bookings: list[Booking], budget_id: int, categories: set[str], start: date, end: date | None = None,
+) -> list[Booking]:
     return [replace(b, budget_id=budget_id)
-            if (b.category in categories and b.day >= start and not b.budget_id) else b
+            if (b.category in categories and start <= b.day and (end is None or b.day <= end) and not b.budget_id) else b
             for b in bookings]

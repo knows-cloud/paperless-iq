@@ -1133,7 +1133,7 @@
   "firefly.planning.budgets.rollover": "残額 (または超過分) を繰り越す",
   "firefly.planning.budgets.applyMonth": "今月の取引を今すぐ割り当てる",
   "firefly.planning.budgets.applyYear": "今年の取引を今すぐ割り当てる",
-  "firefly.planning.budgets.ruleHint": "カテゴリごとにグループ「PIQ – budgets」にルールが作成されます。Firefly は新しい取引にカテゴリルールの後で適用します。",
+  "firefly.planning.budgets.ruleHint": "カテゴリごとにグループ「PIQ – budgets」にルールが作成されます。Firefly は新しい取引にカテゴリルールの後で適用します。 Paperless IQ はカテゴリ設定後と毎日の自動処理でも適用します。",
   "firefly.planning.budgetStatus.ok": "OK",
   "firefly.planning.budgetStatus.too_low": "低すぎ",
   "firefly.planning.budgetStatus.too_high": "高すぎ",
@@ -1145,5 +1145,11 @@
   "firefly.planning.budgetStatusTip.too_high": "普段はこの予算よりかなり少なく支出しています。",
   "firefly.planning.budgetStatusTip.unused": "この予算が付いた取引がありません — ルールが不足？",
   "firefly.planning.budgetStatusTip.no_amount": "この予算には金額も上限もありません。",
-  "firefly.planning.budgetStatusTip.too_new": "データが 3 か月未満です。"
+  "firefly.planning.budgetStatusTip.too_new": "データが 3 か月未満です。",
+  "firefly.automation.step.budgets": "予算ルール (「PIQ – budgets」) を適用し、後からカテゴリが付いた取引にも予算を設定",
+  "firefly.automation.budgetsStatus.ran": "期間に予算ルールを適用しました。",
+  "firefly.automation.budgetsStatus.would_run": "期間に予算ルールが適用されます。",
+  "firefly.automation.budgetsStatus.no_group": "予算ルールはまだありません。",
+  "firefly.automation.budgetsStatus.inactive": "ルールグループ「PIQ – budgets」は Firefly で無効です。",
+  "firefly.automation.budgetsStatus.failed": "予算ルールを適用できませんでした。"
 }

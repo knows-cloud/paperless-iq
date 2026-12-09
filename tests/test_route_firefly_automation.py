@@ -274,3 +274,19 @@ async def test_no_rerun_without_description_changes(app_client, ff) -> None:
     await app_client.post("/api/firefly/automation/run", json={"dry_run": False})
     st = await _job(app_client)
     assert st["rerun"] == [] and not any(c[0] == "trigger" for c in FakeFirefly.calls)
+
+
+@pytest.mark.asyncio
+async def test_budget_rules_run_at_the_end_of_every_automation(app_client, ff) -> None:
+    await app_client.post("/api/firefly/automation/run", json={"dry_run": False})
+    assert (await _job(app_client))["budgets"] == {"status": "no_group"}
+    FakeFirefly.groups.append({"id": "12", "attributes": {"title": "PIQ – budgets"}})
+    FakeFirefly.rules["12"] = []
+    await app_client.post("/api/firefly/automation/run", json={"dry_run": True})
+    assert (await _job(app_client))["budgets"]["status"] == "would_run"
+    assert ("trigger", "12") not in FakeFirefly.calls
+    await app_client.post("/api/firefly/automation/run", json={"dry_run": False, "days": 10})
+    st = await _job(app_client)
+    assert st["budgets"]["status"] == "ran" and ("trigger", "12") in FakeFirefly.calls  # even without text changes
+    from datetime import date, timedelta
+    assert date.fromisoformat(st["budgets"]["end"]) - date.fromisoformat(st["budgets"]["start"]) == timedelta(days=10)

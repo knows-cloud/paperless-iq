@@ -50,6 +50,9 @@ class FakeFirefly:
     async def list_categories(self):
         return [{"attributes": {"name": n}} for n in ("Books", "Tech", "Household", "Media")]
 
+    async def list_rule_groups(self):
+        return []
+
     async def get_group(self, gid):
         return copy.deepcopy(self.groups[str(gid)])
 
@@ -138,7 +141,8 @@ async def test_edit_approve_apply_revert(app_client, ff) -> None:
     assert (await app_client.put(f"/api/firefly/proposals/{exact['id']}/splits/0", json={"category": "X"})).status_code == 400
 
     st = await _job(app_client, "/api/firefly/apply")
-    assert st == {"applied": 2, "failed": 0, "errors": []}
+    assert st == {"applied": 2, "failed": 0, "errors": [], "dates": ["2026-03-04", "2026-04-12"],
+                  "budgets": {"status": "no_group"}}
     gid, body = FakeFirefly.puts[0]
     assert gid == "1" and body["group_title"] == "Amazon 111-0000001-0000001"
     assert body["apply_rules"] is False and body["fire_webhooks"] is False

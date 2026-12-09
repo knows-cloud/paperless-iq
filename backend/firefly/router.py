@@ -460,7 +460,13 @@ def make_router(
         if runner.running:
             raise _busy()
         config, actor = get_config(), _actor(request)
-        runner.start("apply", config, lambda s, c: review.apply_proposals(s, c, config, body.ids, actor, runner.progress))
+        async def job(s: AsyncSession, c: FireflyClient) -> dict[str, Any]:
+            stats = await review.apply_proposals(s, c, config, body.ids, actor, runner.progress)
+            if stats.get("dates"):
+                stats["budgets"] = await _budget_rules_after(c, stats["dates"])
+            return stats
+
+        runner.start("apply", config, job)
         return runner.state
 
     @router.post("/revert", dependencies=module_deps)
@@ -1032,20 +1038,65 @@ def make_router(
                 out.append({"group": name, "status": "ran"})
         return out
 
+    async def _budget_rules_after(client: FireflyClient, dates: list[str]) -> dict[str, Any]:
+        """Budget rules after PIQ set categories; a failure here never fails the write itself."""
+        try:
+            return await _apply_budget_rules(client, min(dates), max(dates))
+        except FireflyError as exc:
+            if exc.remote:
+                logger.warning("Firefly budget rules failed: %s (%s)", exc.generic, exc.remote)
+            return {"status": "failed", "error": exc.generic}
+
+    async def _apply_budget_rules(
+        client: FireflyClient, start: date | str, end: date | str, dry_run: bool = False,
+    ) -> dict[str, Any]:
+        """Run the "PIQ – budgets" rules over [start, end].
+
+        Firefly only runs rules when a booking is created. A category set later
+        (review, PIQ splits, by hand) therefore never got its budget. The rules
+        only touch bookings without a budget, so running them again is harmless.
+        """
+        start, end = str(start)[:10], str(end)[:10]
+        group = next((g for g in await client.list_rule_groups()
+                      if str((g.get("attributes") or {}).get("title") or "") == pl.BUDGET_GROUP), None)
+        if group is None:
+            return {"status": "no_group"}
+        if not (group.get("attributes") or {}).get("active", True):
+            return {"status": "inactive"}
+        if dry_run:
+            return {"status": "would_run", "start": start, "end": end}
+        await client.trigger_rule_group(group["id"], start, end)
+        data = planning_cache["data"]
+        if data is not None:
+            data["bookings"] = _assign_by_rules(data, date.fromisoformat(start), date.fromisoformat(end))
+        return {"status": "ran", "start": start, "end": end}
+
+    def _assign_by_rules(data: dict[str, Any], start: date, end: date) -> list[pl.Booking]:
+        """Update cached bookings the way the budget rules just did."""
+        ids = {str((b.get("attributes") or {}).get("name") or ""): int(b["id"]) for b in data["budgets"]}
+        per_budget: dict[int, set[str]] = {}
+        for cat, budget in data["rule_categories"].items():
+            if budget in ids:
+                per_budget.setdefault(ids[budget], set()).add(cat)
+        bookings = data["bookings"]
+        for bid, cats in per_budget.items():
+            bookings = pl.assign_budget(bookings, bid, cats, start, end)
+        return bookings
+
     async def _automation(
         session: AsyncSession, client: FireflyClient, dry_run: bool, days: int, actor: str,
     ) -> dict[str, Any]:
-        """Description rules → re-run rule groups → split rules → pattern merge."""
+        """Description rules → re-run rule groups → split rules → pattern merge → budget rules."""
         config = get_config()
         prefix = config.firefly_tag_prefix
         out: dict[str, Any] = {"dry_run": dry_run, "days": days}
-        runner.progress(0, 4)
+        runner.progress(0, 5)
         out["description"] = await am.run_rules(session, client, "description", days, dry_run, prefix)
-        runner.progress(1, 4)
+        runner.progress(1, 5)
         out["rerun"] = rerun = await _rerun_groups(client, config, out["description"]["changes"], dry_run)
-        runner.progress(2, 4)
+        runner.progress(2, 5)
         out["split"] = await am.run_rules(session, client, "split", days, dry_run, prefix)
-        runner.progress(3, 4)
+        runner.progress(3, 5)
         if config.firefly_auto_merge:
             accounts = await cp.list_counterparty_accounts(client)
             pairs = [(c["id"], o["id"]) for o, c in al.pattern_matches(accounts)]
@@ -1054,7 +1105,10 @@ def make_router(
                 out["merge"] = {"merged": 0, "would_merge": [{"source": names[s], "target": names[t]} for s, t in pairs]}
             else:
                 out["merge"] = await _merge_pairs(session, client, pairs, actor) if pairs else {"merged": 0}
-        runner.progress(4, 4)
+        runner.progress(4, 5)
+        today = _today()
+        out["budgets"] = await _apply_budget_rules(client, today - timedelta(days=days), today, dry_run)
+        runner.progress(5, 5)
         if not dry_run:
             n = len(out["description"]["changes"]) + len(out["split"]["changes"])
             cp.audit(session, actor, 0, "(automation)", f"Automation run: {n} changes, {len(rerun)} rule groups")
@@ -1332,6 +1386,8 @@ def make_router(
                 )
             except uncategorised.CategoriseError as exc:
                 raise _bad_request(exc) from exc
+            if result.get("dates"):
+                result["budgets"] = await _budget_rules_after(client, result["dates"])
             remembered = 0
             if body.remember:
                 # Same gate as PUT /counterparties/{id}: only existing expense/revenue
@@ -1557,24 +1613,13 @@ def make_router(
         """Run the budget rules over the current month (e.g. after categorising)."""
         client = client_from_config(get_config())
         try:
-            gid = await cp.find_group(client, pl.BUDGET_GROUP)
-            if gid is None:
-                return {"applied": False}
-            data = await _fresh_lists(client)
-            today = data["today"]
-            await client.trigger_rule_group(gid, today.replace(day=1).isoformat(), today.isoformat())
-            ids = {str((b.get("attributes") or {}).get("name") or ""): int(b["id"]) for b in data["budgets"]}
-            per_budget: dict[int, set[str]] = {}
-            for cat, budget in data["rule_categories"].items():
-                if budget in ids:
-                    per_budget.setdefault(ids[budget], set()).add(cat)
-            for bid, cats in per_budget.items():
-                data["bookings"] = pl.assign_budget(data["bookings"], bid, cats, today.replace(day=1))
+            today = _today()
+            res = await _apply_budget_rules(client, today.replace(day=1), today)
         except FireflyError as exc:
             raise _bad_gateway(exc) from exc
         finally:
             await client.aclose()
-        return {"applied": True}
+        return {"applied": res["status"] == "ran"}
 
     @router.post("/planning/subscriptions", dependencies=module_deps)
     async def planning_create_subscription(

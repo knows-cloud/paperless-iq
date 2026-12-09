@@ -298,6 +298,7 @@ export interface FireflyAutomationRun {
   dry_run: boolean; days: number; description: FireflyAutomationResult; split: FireflyAutomationResult;
   rerun: Array<{ group: string; status: "ran" | "would_run" | "missing" | "not_repeatable"; rules?: string[] }>;
   merge?: { merged: number; would_merge?: Array<{ source: string; target: string }> };
+  budgets?: { status: "ran" | "would_run" | "no_group" | "inactive" | "failed"; start?: string; end?: string; error?: string };
 }
 export interface FireflyAutomationLog {
   id: number; rule_id: number | null; rule_name: string; kind: string; group_id: number; summary: string;
