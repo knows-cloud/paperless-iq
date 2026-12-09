@@ -146,6 +146,7 @@ def _parse(text: str) -> list[dict[str, Any]]:
 
 async def llm_classify(
     llm: Any, categories: list[str], queries: list[LlmQuery], examples: list[tuple[str, str]] | None = None,
+    system: str = _SYSTEM,
 ) -> dict[str, str]:
     """Return ``{query.key: category}`` for every query the LLM could place.
 
@@ -172,7 +173,7 @@ async def llm_classify(
         )
         try:
             text = await llm.chat(
-                [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": prompt}],
+                [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
                 max_tokens=60 * len(batch) + 200,
                 output_schema=_schema(cat_list),
             )

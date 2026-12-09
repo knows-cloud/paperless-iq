@@ -6,14 +6,54 @@ import { api } from "../api";
 import { OrdersTab } from "./firefly/OrdersTab";
 import { ProposalsTab } from "./firefly/ProposalsTab";
 import { RulesTab } from "./firefly/RulesTab";
+import { CounterpartiesTab } from "./firefly/CounterpartiesTab";
+import { ReviewTab } from "./firefly/ReviewTab";
+import { AutomationTab } from "./firefly/AutomationTab";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 
-type FireflyTab = "orders" | "proposals" | "rules" | "mapping" | "review" | "status";
+type FireflyTab = "orders" | "proposals" | "rules" | "mapping" | "review" | "automation" | "status";
 
-function ComingSoon({ title, body }: { title: string; body: string }) {
+function ImporterStatus() {
+  const { t, i18n } = useTranslation();
+  const st = useQuery({ queryKey: ["firefly-importer-status"], queryFn: api.getFireflyImporterStatus, retry: false });
+  if (st.isLoading) return <Loader size="sm" />;
+  if (st.error) return <Alert color="red" variant="light">{(st.error as Error).message}</Alert>;
+  const d = st.data;
+  if (!d) return null;
+  const when = (v?: string | null) => (v ? new Date(v).toLocaleString(i18n.language) : "–");
   return (
     <Paper withBorder p="md" radius="md">
-      <Text fw={600} mb="xs">{title}</Text>
-      <Text size="sm" c="dimmed">{body}</Text>
+      <Text fw={600} mb="xs">{t("firefly.importer.title")}</Text>
+      {!d.configured ? (
+        <Text size="sm" c="dimmed">{t("firefly.importer.notConfigured")}</Text>
+      ) : d.error ? (
+        <Alert color="red" variant="light">{d.error}</Alert>
+      ) : (
+        <Stack gap={6}>
+          {(d.warnings ?? []).map(w => (
+            <Alert key={w} color={w === "stale" ? "yellow" : "red"} variant="light">
+              {t(`firefly.importer.warn.${w}`, { days: d.consent_days_left ?? 0 })}
+            </Alert>
+          ))}
+          <Group gap="sm">
+            <Text size="sm" w={200} c="dimmed">{t("firefly.importer.lastRun")}</Text>
+            <Text size="sm">{when(d.finished)}</Text>
+            {d.ok === true && <Badge size="sm" color="teal" variant="light">{t("firefly.importer.ok")}</Badge>}
+            {d.ok === false && <Badge size="sm" color="red" variant="light">{t("firefly.importer.failed")}</Badge>}
+          </Group>
+          {d.imported != null && (
+            <Group gap="sm"><Text size="sm" w={200} c="dimmed">{t("firefly.importer.imported")}</Text><Text size="sm">{d.imported}</Text></Group>
+          )}
+          <Group gap="sm"><Text size="sm" w={200} c="dimmed">{t("firefly.importer.lastSuccess")}</Text><Text size="sm">{when(d.last_success)}</Text></Group>
+          <Group gap="sm">
+            <Text size="sm" w={200} c="dimmed">{t("firefly.importer.consent")}</Text>
+            <Text size="sm">{when(d.consent_valid_until)}</Text>
+            {d.consent_days_left != null && d.consent_days_left >= 0 && (
+              <Text size="sm" c="dimmed">({t("firefly.importer.daysLeft", { n: d.consent_days_left })})</Text>
+            )}
+          </Group>
+        </Stack>
+      )}
     </Paper>
   );
 }
@@ -54,25 +94,46 @@ export default function FireflyPage() {
           <Tabs.Tab value="rules">{t("firefly.tabs.rules")}</Tabs.Tab>
           <Tabs.Tab value="mapping">{t("firefly.tabs.mapping")}</Tabs.Tab>
           <Tabs.Tab value="review">{t("firefly.tabs.review")}</Tabs.Tab>
+          <Tabs.Tab value="automation">{t("firefly.tabs.automation")}</Tabs.Tab>
           <Tabs.Tab value="status">{t("firefly.tabs.status")}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="orders" keepMounted={false}>
-          <OrdersTab onOpenProposals={() => setTab("proposals")} />
+          <ErrorBoundary>
+            <OrdersTab onOpenProposals={() => setTab("proposals")} />
+          </ErrorBoundary>
         </Tabs.Panel>
         <Tabs.Panel value="proposals" keepMounted={false}>
-          <ProposalsTab onOpenRules={() => setTab("rules")} />
+          <ErrorBoundary>
+            <ProposalsTab onOpenRules={() => setTab("rules")} />
+          </ErrorBoundary>
         </Tabs.Panel>
         <Tabs.Panel value="rules" keepMounted={false}>
-          <RulesTab />
+          <ErrorBoundary>
+            <RulesTab />
+          </ErrorBoundary>
         </Tabs.Panel>
         <Tabs.Panel value="mapping" keepMounted={false}>
-          <ComingSoon title={t("firefly.tabs.mapping")} body={t("firefly.mapping.placeholder")} />
+          <ErrorBoundary>
+            <CounterpartiesTab />
+          </ErrorBoundary>
         </Tabs.Panel>
         <Tabs.Panel value="review" keepMounted={false}>
-          <ComingSoon title={t("firefly.tabs.review")} body={t("firefly.review.placeholder")} />
+          <ErrorBoundary>
+            <ReviewTab />
+          </ErrorBoundary>
+        </Tabs.Panel>
+        <Tabs.Panel value="automation" keepMounted={false}>
+          <ErrorBoundary>
+            <AutomationTab />
+          </ErrorBoundary>
         </Tabs.Panel>
         <Tabs.Panel value="status" keepMounted={false}>
-          <StatusPanel />
+          <ErrorBoundary>
+            <Stack gap="md">
+              <StatusPanel />
+              <ImporterStatus />
+            </Stack>
+          </ErrorBoundary>
         </Tabs.Panel>
       </Tabs>
     </Stack>

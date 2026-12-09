@@ -89,8 +89,17 @@ Firefly's own Data Importer.
 | Time zone | `firefly_timezone` | `Europe/Berlin` | IANA zone for comparing booking dates (bank imports often sit at 22:00/23:00 UTC of the previous day). |
 | Order number pattern | `firefly_order_regex` | Amazon, `-` or `.` separators | Regular expression that finds shop order numbers in the bank text. Validated on save. |
 | Tag prefix | `firefly_tag_prefix` | `piq` | Prefix for tags Paperless IQ writes (`piq:split`, …). `a-z 0-9 _ -`, max 20. |
-| Re-match schedule | `firefly_rematch_cron` | empty | Cron for retrying orders whose bank booking had not arrived yet. Empty = manual only. |
+| Re-match schedule | `firefly_rematch_cron` | empty | Cron for retrying orders whose bank booking had not arrived yet. Empty = manual only. Scheduled runs use rules only and never call the LLM. Read in `firefly_timezone` (DST-aware), not UTC. |
 | LLM for unknown categories | `firefly_llm_fallback` | `false` | When no category rule matches an item, ask the configured chat LLM to pick one of the existing Firefly categories. **Only item titles and shop category paths are sent** — never bank text, amounts or account names — but with a cloud provider they do leave the server. Answers are stored as `llm` rules (one per shop category path, or per ASIN when the item has no path) and keep proposals at medium confidence until confirmed. |
+| Automation schedule | `firefly_automation_cron` | empty | Cron for the post-import steps (Firefly → Automation): description rules → re-run rule groups → split rules → optional pattern merge. Best shortly after the daily bank import. Empty = only by hand. Read in `firefly_timezone` (DST-aware), not UTC. |
+| Automation look-back | `firefly_automation_days` | `14` | Days of bookings each step looks at (1–400). |
+| Re-run Firefly rules | `firefly_rerun_mode` | `auto` | After description rules changed bookings, Firefly's rules run again over those days — Firefly applies its rules when a booking is created, before the text was cleaned. `auto`: every active rule group except groups with actions that would apply twice (append/prepend description or notes, move text between them, switch accounts, piggy banks); `selected`: only `firefly_rerun_groups`; `off`: never. Nothing runs when no description changed. |
+| Rule groups to run again | `firefly_rerun_groups` | empty | Used with `firefly_rerun_mode = selected`. |
+| Merge pattern matches | `firefly_auto_merge` | `false` | Last automation step: merge accounts whose name matches another account's pattern. |
+| Counterparty rule group | `firefly_counterparty_group` | `PIQ – counterparty categories` | Firefly rule group that holds the counterparty → category rules (one rule per category + tags, triggers *has no category* and *account is …*). Paperless IQ owns this group and rewrites its rules; rules of any other shape in it are left alone. To take over an existing group, enter its exact title. |
+| Bank import status source | `firefly_status_source` | `json` | `prometheus` or `json` — where the status below comes from. |
+| Bank import status URL | `firefly_status_url` | empty | Optional. **Prometheus:** base URL of the server (e.g. `http://prometheus:9090`); Paperless IQ runs one read-only instant query for the metrics listed below. **JSON:** a document your import tooling publishes (`finished`, `ok`, `imported`, `errors`, `last_success`, `consent_valid_until`). Either way Paperless IQ only reads (no redirects, max 64 KB, only these fields are passed on) and shows it under Firefly → Status, warning when the bank consent expires within 14 days, the last run failed, or nothing succeeded for 36 hours. |
+| Metric prefix | `firefly_status_metric_prefix` | `firefly_import_` | Prometheus only. Metrics read: `<prefix>last_run_timestamp_seconds`, `<prefix>last_success_timestamp_seconds`, `<prefix>last_run_ok` (1/0), `<prefix>last_run_imported`, `<prefix>session_valid_until_seconds` (bank consent expiry). |
 
 Environment overrides (first start only, like all `PIQ_*`): `PIQ_FIREFLY_ENABLED`, `PIQ_FIREFLY_URL`, `PIQ_FIREFLY_TOKEN`, `PIQ_FIREFLY_TIMEZONE`.
 
@@ -431,3 +440,50 @@ database. Several are deliberately kept out of the DB for security.
   used (`PIQ_EXTRAS` + the Dockerfile CPU-wheel install); a correct build is ~1.7 GB.
 - **"Search errors with a dimension mismatch."** → The embedding model changed after
   indexing. Re-index.
+
+
+### Publishing the bank import status
+
+Paperless IQ does not run the bank import; it only shows its status. The simplest way to provide one, if you already run Prometheus with node-exporter, is the textfile collector — let your import script write this file after every run (timestamps in Unix seconds):
+
+```text
+# /var/lib/node_exporter/textfile/firefly_import.prom
+firefly_import_last_run_timestamp_seconds 1796700000
+firefly_import_last_success_timestamp_seconds 1796700000
+firefly_import_last_run_ok 1
+firefly_import_last_run_imported 12
+firefly_import_session_valid_until_seconds 1802000000
+```
+
+Without Prometheus, serve a JSON file with the same information from any web server Paperless IQ can reach:
+
+```json
+{"finished": "2026-03-01T06:00:00Z", "ok": true, "imported": 12, "errors": 0,
+ "last_success": "2026-03-01T06:00:00Z", "consent_valid_until": "2026-05-30T12:00:00Z"}
+```
+
+The same metrics are a good basis for alerts in Grafana (e.g. `time() - firefly_import_last_success_timestamp_seconds > 36*3600` and `firefly_import_session_valid_until_seconds - time() < 14*86400`).
+
+### Counterparty spellings
+
+Firefly → Counterparties keeps, per expense/revenue account, the bank spellings that mean it. They are stored in the **notes of the Firefly account**, one per line, so Firefly stays the source of truth and any other text in the notes is kept:
+
+```text
+piq:alias VISA CORNER BAKERY 0815 MAIN ST
+piq:pattern *Deliverio*
+piq:exclude *Northgas Tools*
+```
+
+- `piq:alias` — an exact bank string. The Firefly Data Importer only matches exact strings, so import tooling that builds the importer's opposing-account mapping should read these lines (one SQL query over the `notes` table, `noteable_type = 'FireflyIII\Models\Account'`). Aliases are unique per account type: an expense account and a revenue account may share one, which lets tooling map outgoing and incoming payments of the same counterparty differently.
+- `piq:pattern` / `piq:exclude` — case-insensitive wildcards (`*`, `?`, at least three fixed characters). Applied after the import by *merge*: an account of the same type whose name matches is folded into the pattern's account. Accounts that carry their own spellings are never matched.
+- Renaming keeps the old name as an alias. Merging moves every booking, keeps the merged account's name and spellings as aliases, and deletes the merged account only once it is empty.
+- Firefly allows 32,768 characters per account note — several hundred spellings per account.
+
+### Post-import automation
+
+Firefly → Automation holds two kinds of rules. Neither uses regular expressions — matching is plain text plus a fixed amount format, so a rule cannot slow the server down.
+
+- **Description rules**: bookings whose text contains a marker get the text after it (optionally up to a second marker) as their description; the original can be kept in the notes. Example: `contains = purpose:`, `after = purpose:` turns `mandateref:…,purpose:Rent March` into `Rent March`.
+- **Split rules**: a single withdrawal to one counterparty whose text matches a pattern such as `Principal {principal} Interest {interest}` is split into one part per placeholder, each with its own destination account (e.g. the loan account), category and tags. Placeholders must be separated by a word; the parts must add up exactly, otherwise the booking is listed as skipped. Amounts like `1.374,95` and `1,374.95` are both read.
+
+Every change is logged with the booking as it was before and can be undone from the change list. A dry run (or the per-rule test) shows the changes without writing.

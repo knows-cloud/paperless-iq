@@ -1,12 +1,12 @@
 import { useState } from "react";
 import {
   Stack, Paper, Text, Group, Select, Button, TextInput, FileInput, Table, Badge, Alert,
-  ActionIcon, Tooltip, Loader, SimpleGrid, Anchor,
+  ActionIcon, Tooltip, Loader, SimpleGrid, Anchor, Modal,
 } from "@mantine/core";
 import { IconTrash, IconUpload } from "@tabler/icons-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, type FireflyUpload } from "../../api";
+import { api, ApiError, type FireflyUpload } from "../../api";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -14,6 +14,26 @@ function fmtMoney(v: string, lang: string): string {
   const n = Number(v);
   return Number.isFinite(n) ? n.toLocaleString(lang, { style: "currency", currency: "EUR" }) : v;
 }
+
+const MAP_KEY = (profileId: string) => `piq.firefly.columnMap.${profileId}`;
+
+function loadColumnMap(profileId: string): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(MAP_KEY(profileId)) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function saveColumnMap(profileId: string, map: Record<string, string>) {
+  try {
+    localStorage.setItem(MAP_KEY(profileId), JSON.stringify(map));
+  } catch {
+    // private mode / storage blocked — the mapping is simply asked again next time
+  }
+}
+
+interface PendingMapping { file: File; columns: string[]; missing: string[]; values: Record<string, string>; }
 
 export function OrdersTab({ onOpenProposals }: { onOpenProposals?: () => void }) {
   const { t, i18n } = useTranslation();
@@ -31,6 +51,15 @@ export function OrdersTab({ onOpenProposals }: { onOpenProposals?: () => void })
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [matchStarted, setMatchStarted] = useState(false);
+  const [pending, setPending] = useState<PendingMapping | null>(null);
+
+  const errText = (e: unknown): string => {
+    if (e instanceof ApiError && e.code) {
+      const d = e.detail as { params?: Record<string, unknown> };
+      return t(`firefly.orders.error.${e.code}`, { ...(d.params ?? {}), defaultValue: e.message });
+    }
+    return (e as Error).message;
+  };
 
   const refresh = () => {
     for (const k of ["ff-profiles", "ff-uploads", "ff-summary"]) qc.invalidateQueries({ queryKey: [k] });
@@ -39,7 +68,7 @@ export function OrdersTab({ onOpenProposals }: { onOpenProposals?: () => void })
   const createProfile = useMutation({
     mutationFn: () => api.createFireflyProfile(newName.trim(), newParser ?? "azad_items_csv"),
     onSuccess: p => { setNewName(""); setProfileId(String(p.id)); setError(null); refresh(); },
-    onError: (e: Error) => setError(e.message),
+    onError: (e: Error) => setError(errText(e)),
   });
 
   const deleteUpload = useMutation({
@@ -60,10 +89,14 @@ export function OrdersTab({ onOpenProposals }: { onOpenProposals?: () => void })
         continue;
       }
       try {
-        const data = await api.uploadFireflyOrders(Number(profileId), f.name, await f.text());
+        const data = await api.uploadFireflyOrders(Number(profileId), f.name, await f.text(), loadColumnMap(profileId));
         out.push({ file: f.name, ok: true, data });
       } catch (e: unknown) {
-        out.push({ file: f.name, ok: false, error: (e as Error).message });
+        if (e instanceof ApiError && e.code === "columns_missing") {
+          const d = e.detail as { columns: string[]; missing: string[] };
+          setPending({ file: f, columns: d.columns, missing: d.missing, values: {} });
+        }
+        out.push({ file: f.name, ok: false, error: errText(e) });
       }
     }
     setResults(out);
@@ -82,12 +115,58 @@ export function OrdersTab({ onOpenProposals }: { onOpenProposals?: () => void })
     }
   }
 
+  async function uploadWithMapping() {
+    if (!pending || !profileId) return;
+    const map = { ...loadColumnMap(profileId), ...pending.values };
+    const f = pending.file;
+    try {
+      const data = await api.uploadFireflyOrders(Number(profileId), f.name, await f.text(), map);
+      saveColumnMap(profileId, map);
+      setPending(null);
+      setResults(prev => prev.map(r => (r.file === f.name ? { file: f.name, ok: true, data } : r)));
+      refresh();
+      if ((data.items_new ?? 0) > 0) {
+        try {
+          qc.setQueryData(["ff-match"], await api.startFireflyMatch());
+          setMatchStarted(true);
+        } catch {
+          // another job is running
+        }
+      }
+    } catch (e: unknown) {
+      if (e instanceof ApiError && e.code === "columns_missing") {
+        const d = e.detail as { columns: string[]; missing: string[] };
+        setPending({ ...pending, columns: d.columns, missing: d.missing });
+      }
+      setError(errText(e));
+    }
+  }
+
   const profileList = profiles.data ?? [];
   const profileName = (id: number) => profileList.find(p => p.id === id)?.name ?? `#${id}`;
   const s = summary.data;
 
   return (
     <Stack gap="md">
+      <Modal opened={pending !== null} onClose={() => setPending(null)} title={t("firefly.orders.mapping.title")} size="lg">
+        {pending && (
+          <Stack gap="sm">
+            <Text size="sm">{t("firefly.orders.mapping.hint", { file: pending.file.name })}</Text>
+            {pending.missing.map(field => (
+              <Select key={field} label={t(`firefly.orders.mapping.field.${field}`)} data={pending.columns}
+                value={pending.values[field] ?? null} searchable
+                onChange={v => setPending({ ...pending, values: { ...pending.values, [field]: v ?? "" } })} />
+            ))}
+            <Text size="xs" c="dimmed">{t("firefly.orders.mapping.remember")}</Text>
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setPending(null)}>{t("common.cancel")}</Button>
+              <Button disabled={pending.missing.some(f => !pending.values[f])} onClick={() => { void uploadWithMapping(); }}>
+                {t("firefly.orders.mapping.upload")}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
       {error && <Alert color="red" variant="light" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">

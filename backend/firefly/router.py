@@ -8,24 +8,31 @@ in ``main.py`` knows about Firefly. Dependencies that live in ``main.py``
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import secrets
 import time
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import database
 from backend.database import get_session
-from backend.firefly import proposals, review, service
+from backend.firefly import aliases as al
+from backend.firefly import automation as am
+from backend.firefly import counterparties as cp
+from backend.firefly import importer_status, proposals, review, service, uncategorised
 from backend.firefly.client import FireflyClient, FireflyError
 from backend.firefly.orders import MAX_FILE_BYTES, PARSERS
 from backend.models import PaperlessIQConfig
+from backend.orm_models import FireflyAutomationLogORM, FireflyAutomationRuleORM
 from backend.settings_service import REDACTED_PLACEHOLDER
 
 logger = logging.getLogger(__name__)
@@ -55,6 +62,8 @@ class UploadBody(BaseModel):
     # File text read in the browser. JSON instead of multipart keeps the app
     # free of an extra form-parsing dependency; size is capped below.
     content: str = Field(max_length=MAX_FILE_BYTES)
+    # field → column header, for files whose columns are not detected automatically
+    column_map: dict[str, str] = Field(default_factory=dict, max_length=20)
 
 
 JobFn = Callable[[AsyncSession, FireflyClient], Awaitable[dict[str, Any]]]
@@ -144,6 +153,76 @@ class RuleConfirm(BaseModel):
 
 class RuleUpdate(BaseModel):
     category: str = Field(min_length=1, max_length=255)
+
+
+class CounterpartyUpdate(BaseModel):
+    category: str = Field(default="", max_length=255)  # "" = no rule
+    tags: list[str] = Field(default_factory=list, max_length=20)
+    ignored: bool = False
+
+
+class CounterpartyImport(BaseModel):
+    content: str = Field(max_length=MAX_FILE_BYTES)
+    dry_run: bool = True
+
+
+class CounterpartyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    type: str = Field(pattern="^(expense|revenue)$")
+
+
+class CounterpartyRename(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+class SpellingsUpdate(BaseModel):
+    aliases: list[str] = Field(default_factory=list, max_length=500)
+    patterns: list[str] = Field(default_factory=list, max_length=50)
+    excludes: list[str] = Field(default_factory=list, max_length=50)
+
+
+class AutomationRuleBody(BaseModel):
+    kind: str = Field(pattern="^(description|split)$")
+    name: str = Field(min_length=1, max_length=100)
+    active: bool = True
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class AutomationTry(BaseModel):
+    kind: str = Field(pattern="^(description|split)$")
+    config: dict[str, Any] = Field(default_factory=dict)
+    text: str = Field(max_length=4000)
+    amount: Decimal = Field(default=Decimal(0), ge=0, le=Decimal("1e12"))
+
+
+class AutomationRun(BaseModel):
+    dry_run: bool = True
+    days: int | None = Field(default=None, ge=1, le=400)
+
+
+class PrefixesUpdate(BaseModel):
+    prefixes: list[str] = Field(default_factory=list, max_length=10)
+
+
+class MergeRequest(BaseModel):
+    pairs: list[tuple[int, int]] = Field(min_length=1, max_length=200)  # (source, target)
+    names: dict[int, str] = Field(default_factory=dict, max_length=200)  # target → new canonical name
+
+
+class RuleApply(BaseModel):
+    days: int = Field(default=365, ge=1, le=3650)
+
+
+class CategoriseItem(BaseModel):
+    group_id: int
+    journal_id: int
+    category: str = Field(min_length=1, max_length=255)
+    account_id: int | None = None
+
+
+class CategoriseRequest(BaseModel):
+    items: list[CategoriseItem] = Field(min_length=1, max_length=1000)
+    remember: bool = False  # also add a counterparty rule for each account
 
 
 def _bad_request(exc: Exception) -> HTTPException:
@@ -272,7 +351,7 @@ def make_router(
         try:
             p = await service.create_profile(session, body.name, body.parser)
         except service.OrderImportError as exc:
-            raise _bad_request(exc) from exc
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.detail()) from exc
         await session.commit()
         return {"id": p.id, "name": p.name, "shop": p.shop, "parser": p.parser, "items": 0, "orders": 0}
 
@@ -287,10 +366,10 @@ def make_router(
         try:
             result = await service.import_file(
                 session, body.profile_id, body.filename, body.content,
-                username=str(getattr(request.state, "user", "") or ""),
+                username=str(getattr(request.state, "user", "") or ""), column_map=body.column_map,
             )
         except service.OrderImportError as exc:
-            raise _bad_request(exc) from exc
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.detail()) from exc
         await session.commit()
         return result
 
@@ -457,5 +536,824 @@ def make_router(
         await proposals.delete_rule(session, rule_id)
         await session.commit()
         return {"detail": "deleted"}
+
+    # ── Counterparty → category rules (Step 8) ───────────────────────────────
+
+    cp_lock = asyncio.Lock()  # one rule-group rewrite at a time
+    accounts_cache: dict[str, Any] = {"at": 0.0, "rows": []}
+
+    def _bad_gateway(exc: FireflyError) -> HTTPException:
+        if exc.remote:
+            logger.warning("Firefly call failed: %s (%s)", exc.generic, exc.remote)
+        return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.generic)
+
+    async def _accounts(client: FireflyClient, force: bool = False) -> list[dict[str, Any]]:
+        if not force and accounts_cache["rows"] and time.monotonic() - accounts_cache["at"] < _CATEGORY_TTL:
+            return accounts_cache["rows"]
+        rows = await cp.list_counterparty_accounts(client)
+        accounts_cache.update(at=time.monotonic(), rows=rows)
+        return rows
+
+    async def _rewrite(client: FireflyClient, change: Callable[[dict[int, cp.Assignment]], None]) -> dict[str, int]:
+        """Read the group fresh, apply ``change`` to the mapping, write the difference."""
+        group = get_config().firefly_counterparty_group
+        async with cp_lock:
+            state = await cp.safe_read_state(client, group)
+            new = dict(state.mapping)
+            change(new)
+            return await cp.write_mapping(client, group, new, state)
+
+    @router.get("/counterparties", dependencies=module_deps)
+    async def list_counterparties(
+        refresh: bool = Query(default=False), session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        group = get_config().firefly_counterparty_group
+        client = client_from_config(get_config())
+        try:
+            accounts = await _accounts(client, force=refresh)
+            state = await cp.safe_read_state(client, group)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        ignored = await cp.ignored_ids(session)
+        rows = []
+        for a in accounts:
+            asg = state.mapping.get(a["id"])
+            rows.append({**a, "category": asg.category if asg else "", "tags": list(asg.tags) if asg else [],
+                         "ignored": a["id"] in ignored})
+        known = {a["id"] for a in accounts}
+        client = client_from_config(get_config())
+        try:
+            prefixes = al.normalise_prefixes(await client.get_preference(al.PREFIX_PREFERENCE))
+        except FireflyError:
+            prefixes = []
+        finally:
+            await client.aclose()
+        return {
+            "prefixes": prefixes,
+            "group": group, "group_exists": state.group_id is not None, "foreign_rules": state.foreign,
+            "orphans": sorted(aid for aid in state.mapping if aid not in known),
+            "accounts": rows,
+        }
+
+    @router.put("/counterparties/{account_id}", dependencies=module_deps)
+    async def update_counterparty(
+        account_id: int, body: CounterpartyUpdate, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        category = body.category.strip()
+        if category:
+            await require_category(category)
+        tags = cp.norm_tags(body.tags)
+        if any(len(t) > 100 for t in tags):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tags may be at most 100 characters.")
+        client = client_from_config(get_config())
+        try:
+            account = next((a for a in await _accounts(client) if a["id"] == account_id and not a["own"]), None)
+            if account is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not an expense or revenue account.")
+
+            def change(m: dict[int, cp.Assignment]) -> None:
+                if category:
+                    m[account_id] = cp.Assignment(category, tags)
+                else:
+                    m.pop(account_id, None)
+
+            stats = await _rewrite(client, change)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        await cp.set_ignored(session, account_id, account["name"], body.ignored and not category)
+        cp.audit(session, _actor(request), account_id, account["name"],
+                 f"Counterparty rule: {category or '(none)'}{' [' + ' '.join(tags) + ']' if tags else ''}")
+        await session.commit()
+        return {"account_id": account_id, "category": category, "tags": list(tags),
+                "ignored": body.ignored and not category, "rules": stats}
+
+    @router.post("/counterparties/import", dependencies=module_deps)
+    async def import_counterparties(
+        body: CounterpartyImport, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        """One-time import of ``account_id;…;category;tags``. Replaces the whole mapping."""
+        try:
+            rows = cp.parse_csv(body.content)
+        except cp.CounterpartyError as exc:
+            raise _bad_request(exc) from exc
+        known_cats = set(await firefly_categories(force=True))
+        client = client_from_config(get_config())
+        try:
+            accounts = {a["id"]: a for a in await _accounts(client, force=True) if not a["own"]}
+            errors = cp.validate_rows(rows, accounts, known_cats)
+            new = {r["account_id"]: cp.Assignment(r["category"], r["tags"]) for r in rows if r["category"]}
+            plan = cp.plan_rules(new)
+            result: dict[str, Any] = {
+                "rows": len(rows), "mapped": len(new), "without_rule": len(rows) - len(new),
+                "rules": len(plan), "errors": errors[:50], "error_count": len(errors),
+            }
+            if body.dry_run or errors:
+                return {**result, "applied": False}
+            group = get_config().firefly_counterparty_group
+            async with cp_lock:
+                state = await cp.safe_read_state(client, group)
+                stats = await cp.write_mapping(client, group, new, state)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        for r in rows:
+            if not r["category"]:
+                await cp.set_ignored(session, r["account_id"], accounts[r["account_id"]]["name"], True)
+        cp.audit(session, _actor(request), 0, "(import)",
+                 f"Counterparty rules imported: {len(new)} accounts, {stats}")
+        await session.commit()
+        return {**result, "applied": True, "stats": stats}
+
+    def _window(days: int) -> tuple[str, str]:
+        end = datetime.now(UTC).date()
+        return (end - timedelta(days=days)).isoformat(), end.isoformat()
+
+    @router.get("/counterparties/preview", dependencies=module_deps)
+    async def preview_counterparty_rules(days: int = Query(default=365, ge=1, le=3650)) -> dict[str, Any]:
+        """Dry run: how many existing transactions the rules would categorise now."""
+        group = get_config().firefly_counterparty_group
+        client = client_from_config(get_config())
+        try:
+            gid = await cp.find_group(client, group)
+            if gid is None:
+                return {"matches": 0, "days": days}
+            start, end = _window(days)
+            hits = await client.test_rule_group(gid, start, end)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        return {"matches": len(hits), "days": days}
+
+    @router.post("/counterparties/apply", dependencies=module_deps)
+    async def apply_counterparty_rules(
+        body: RuleApply, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        """Run the rule group over existing transactions (only uncategorised ones change)."""
+        group = get_config().firefly_counterparty_group
+        client = client_from_config(get_config())
+        try:
+            gid = await cp.find_group(client, group)
+            if gid is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The rule group does not exist yet.")
+            start, end = _window(body.days)
+            await client.trigger_rule_group(gid, start, end)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        cp.audit(session, _actor(request), 0, "(rules)", f"Counterparty rules applied to the last {body.days} days")
+        await session.commit()
+        return {"triggered": True, "days": body.days}
+
+    # ── Canonical counterparties: spellings, rename, merge (Step 11) ─────────
+
+    def _invalidate_accounts() -> None:
+        accounts_cache.update(at=0.0, rows=[])
+
+    async def _account(client: FireflyClient, account_id: int) -> dict[str, Any]:
+        acc = next((a for a in await _accounts(client) if a["id"] == account_id), None)
+        if acc is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not an expense or revenue account.")
+        return acc
+
+    @router.post("/counterparties", dependencies=module_deps)
+    async def create_counterparty(
+        body: CounterpartyCreate, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        name = al.clean(body.name)
+        client = client_from_config(get_config())
+        try:
+            for a in await _accounts(client, force=True):
+                if a["type"] == body.type and name.casefold() in {a["name"].casefold(), *(x.casefold() for x in a["aliases"])}:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                        detail=f"{name!r} is already used by account {a['id']} ({a['name']}).")
+            created = await client.create_account(name, body.type)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        _invalidate_accounts()
+        cp.audit(session, _actor(request), int(created["id"]), name, f"Counterparty created ({body.type})")
+        await session.commit()
+        return {"id": int(created["id"]), "name": name, "type": body.type}
+
+    @router.put("/counterparties/{account_id}/name", dependencies=module_deps)
+    async def rename_counterparty(
+        account_id: int, body: CounterpartyRename, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        client = client_from_config(get_config())
+        try:
+            acc = await _account(client, account_id)
+            new = al.clean(body.name)
+            clash = al.alias_conflicts(await _accounts(client), account_id, acc["type"], [new])
+            if clash:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Name already in use: {clash[0]}")
+            old, sp = await al.rename(client, account_id, new)
+        except al.AliasError as exc:
+            raise _bad_request(exc) from exc
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        _invalidate_accounts()
+        cp.audit(session, _actor(request), account_id, new, f"Renamed from {old!r}; old name kept as spelling")
+        await session.commit()
+        return {"id": account_id, "name": new, **sp.as_dict()}
+
+    @router.put("/counterparties/{account_id}/spellings", dependencies=module_deps)
+    async def update_spellings(
+        account_id: int, body: SpellingsUpdate, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        sp = al.Spellings(
+            [v for v in dict.fromkeys(al.clean(x) for x in body.aliases) if v],
+            [v for v in dict.fromkeys(al.clean(x) for x in body.patterns) if v],
+            [v for v in dict.fromkeys(al.clean(x) for x in body.excludes) if v],
+        )
+        client = client_from_config(get_config())
+        try:
+            acc = await _account(client, account_id)
+            if acc["own"] and (sp.pattern or sp.exclude):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                    detail="Your own accounts take exact spellings only (no patterns).")
+            sp.alias = [v for v in sp.alias if v.casefold() != acc["name"].casefold()]
+            clash = al.alias_conflicts(await _accounts(client), account_id, acc["type"], sp.alias)
+            if clash:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                    detail="Already used by another account: " + "; ".join(clash[:5]))
+            await al.write_spellings(client, account_id, sp)
+        except al.AliasError as exc:
+            raise _bad_request(exc) from exc
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        _invalidate_accounts()
+        cp.audit(session, _actor(request), account_id, acc["name"],
+                 f"Spellings: {len(sp.alias)} aliases, {len(sp.pattern)} patterns, {len(sp.exclude)} excludes")
+        await session.commit()
+        return {"id": account_id, **sp.as_dict()}
+
+    @router.put("/counterparty-prefixes", dependencies=module_deps)
+    async def update_prefixes(
+        body: PrefixesUpdate, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        """Card prefixes (e.g. ``VISA``) the bank puts before merchant names; stored as a
+        Firefly preference so import tooling derives the same implied spellings."""
+        prefixes = al.normalise_prefixes(body.prefixes)
+        client = client_from_config(get_config())
+        try:
+            await client.set_preference(al.PREFIX_PREFERENCE, prefixes)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        cp.audit(session, _actor(request), 0, "(prefixes)", f"Card prefixes: {prefixes}")
+        await session.commit()
+        return {"prefixes": prefixes}
+
+    @router.get("/counterparties/duplicates", dependencies=module_deps)
+    async def counterparty_duplicates() -> dict[str, Any]:
+        client = client_from_config(get_config())
+        try:
+            accounts = await _accounts(client, force=True)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        slim = lambda a: {k: a[k] for k in ("id", "name", "type", "last_activity", "aliases", "patterns")}
+        return {
+            "groups": [[slim(a) for a in g] for g in al.duplicate_groups(accounts)],
+            "pattern_matches": [{"owner": slim(o), "account": slim(c)} for o, c in al.pattern_matches(accounts)],
+        }
+
+    @router.get("/counterparties/{account_id}/count", dependencies=module_deps)
+    async def counterparty_count(account_id: int) -> dict[str, int]:
+        client = client_from_config(get_config())
+        try:
+            return {"id": account_id, "transactions": await client.count_account_transactions(account_id)}
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+
+    async def _merge_pairs(
+        session: AsyncSession, client: FireflyClient, pairs: list[tuple[int, int]], actor: str,
+        names: dict[int, str] | None = None,
+    ) -> dict[str, Any]:
+        group = get_config().firefly_counterparty_group
+        done, errors = [], []
+        merged_ids: set[int] = set()
+        for n, (src, dst) in enumerate(pairs, 1):
+            runner.progress(n - 1, len(pairs))
+            try:
+                result = await al.merge(client, src, dst)
+            except (al.AliasError, FireflyError) as exc:
+                errors.append({"source": src, "target": dst, "error": getattr(exc, "generic", str(exc))})
+                continue
+
+            def change(m: dict[int, cp.Assignment], s: int = src, d: int = dst) -> None:
+                if s in m:
+                    if d not in m:
+                        m[d] = m[s]
+                    m.pop(s)
+            async with cp_lock:
+                state = await cp.safe_read_state(client, group)
+                if src in state.mapping:
+                    new = dict(state.mapping)
+                    change(new)
+                    await cp.write_mapping(client, group, new, state)
+            await cp.set_ignored(session, src, "", False)
+            cp.audit(session, actor, dst, result["target"],
+                     f"Merged {result['source']!r} (#{src}) into #{dst}: {result['moved']} bookings moved,"
+                     f" {'deleted' if result['deleted'] else 'NOT deleted, ' + str(result['remaining']) + ' bookings left'}")
+            await session.commit()
+            done.append({"source": src, "target": dst, **result})  # result's names replace the ids
+            merged_ids.add(dst)
+        renamed = []
+        for target, name in (names or {}).items():
+            if target not in merged_ids:
+                continue  # only name a target whose merge went through
+            try:
+                old, _sp = await al.rename(client, target, name)
+            except (al.AliasError, FireflyError) as exc:
+                errors.append({"source": target, "target": target, "error": getattr(exc, "generic", str(exc))})
+                continue
+            if old != al.clean(name):
+                cp.audit(session, actor, target, al.clean(name), f"Renamed from {old!r} after merge")
+                renamed.append({"id": target, "name": al.clean(name)})
+        await session.commit()
+        runner.progress(len(pairs), len(pairs))
+        _invalidate_accounts()
+        return {"merged": len(done), "results": done, "errors": errors, "renamed": renamed}
+
+    @router.post("/counterparties/merge", dependencies=module_deps)
+    async def merge_counterparties(body: MergeRequest, request: Request) -> dict[str, Any]:
+        """Background job: merge each (source, target) pair."""
+        if runner.running:
+            raise _busy()
+        pairs = [(int(s), int(t)) for s, t in body.pairs]
+        if any(s == t for s, t in pairs) or len({s for s, _ in pairs}) != len(pairs) \
+                or {s for s, _ in pairs} & {t for _, t in pairs}:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Each account may be merged once and must not be a target at the same time.")
+        targets = {t for _, t in pairs}
+        names = {int(k): al.clean(v) for k, v in body.names.items() if al.clean(v)}
+        if set(names) - targets or any(len(v) > al.MAX_SPELLING for v in names.values()):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Names may only be given for merge targets.")
+        if names:
+            client = client_from_config(get_config())
+            try:
+                accounts = await _accounts(client, force=True)
+            except FireflyError as exc:
+                raise _bad_gateway(exc) from exc
+            finally:
+                await client.aclose()
+            sources = {s for s, _ in pairs}
+            types = {a["id"]: a["type"] for a in accounts if not a["own"]}  # expense/revenue counterparties only
+            if set(names) - set(types):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                    detail="Names can only be set for expense or revenue accounts.")
+            for target, name in names.items():
+                others = [a for a in accounts if a["id"] not in sources]
+                clash = al.alias_conflicts(others, target, types.get(target, ""), [name])
+                if clash:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                        detail=f"Name already in use: {clash[0]} — merge into that account instead.")
+        actor = _actor(request)
+        runner.start("merge", get_config(), lambda s, c: _merge_pairs(s, c, pairs, actor, names))
+        return runner.state
+
+    async def _auto_merge(session: AsyncSession, client: FireflyClient, actor: str) -> dict[str, Any]:
+        accounts = await cp.list_counterparty_accounts(client)
+        pairs = [(c["id"], o["id"]) for o, c in al.pattern_matches(accounts)]
+        if not pairs:
+            return {"merged": 0, "results": [], "errors": []}
+        return await _merge_pairs(session, client, pairs, actor)
+
+    @router.post("/counterparties/auto-merge", dependencies=module_deps)
+    async def auto_merge(request: Request) -> dict[str, Any]:
+        """Background job: merge every account matching another account's pattern."""
+        if runner.running:
+            raise _busy()
+        actor = _actor(request)
+        runner.start("merge", get_config(), lambda s, c: _auto_merge(s, c, actor))
+        return runner.state
+
+    # ── Post-import automation (Step 12) ────────────────────────────────────
+
+    async def _rerun_groups(
+        client: FireflyClient, config: Any, changes: list[dict[str, Any]], dry_run: bool,
+    ) -> list[dict[str, Any]]:
+        """Run Firefly rule groups again over the days whose bookings got a new description.
+
+        Firefly applies its rules when a booking is created — before PIQ cleaned the
+        text — so rules matching the clean description only fire on a re-run.
+        """
+        dates = sorted(c["date"] for c in changes if c.get("date"))
+        if config.firefly_rerun_mode == "off" or not dates:
+            return []
+        out: list[dict[str, Any]] = []
+        groups = await client.list_rule_groups()
+        by_title = {str((g.get("attributes") or {}).get("title") or ""): g for g in groups}
+        if config.firefly_rerun_mode == "selected":
+            chosen = []
+            for name in config.firefly_rerun_groups:
+                if name in by_title:
+                    chosen.append(by_title[name])
+                else:
+                    out.append({"group": name, "status": "missing"})
+        else:
+            chosen = []
+            for g in groups:
+                a = g.get("attributes") or {}
+                if a.get("active", True) is False:
+                    continue
+                unsafe = am.non_repeatable(await client.list_group_rules(g["id"]))
+                if unsafe:
+                    out.append({"group": str(a.get("title") or ""), "status": "not_repeatable", "rules": unsafe})
+                else:
+                    chosen.append(g)
+        for g in chosen:
+            name = str((g.get("attributes") or {}).get("title") or "")
+            if dry_run:
+                out.append({"group": name, "status": "would_run"})
+            else:
+                await client.trigger_rule_group(g["id"], dates[0], dates[-1])
+                out.append({"group": name, "status": "ran"})
+        return out
+
+    async def _automation(
+        session: AsyncSession, client: FireflyClient, dry_run: bool, days: int, actor: str,
+    ) -> dict[str, Any]:
+        """Description rules → re-run rule groups → split rules → pattern merge."""
+        config = get_config()
+        prefix = config.firefly_tag_prefix
+        out: dict[str, Any] = {"dry_run": dry_run, "days": days}
+        runner.progress(0, 4)
+        out["description"] = await am.run_rules(session, client, "description", days, dry_run, prefix)
+        runner.progress(1, 4)
+        out["rerun"] = rerun = await _rerun_groups(client, config, out["description"]["changes"], dry_run)
+        runner.progress(2, 4)
+        out["split"] = await am.run_rules(session, client, "split", days, dry_run, prefix)
+        runner.progress(3, 4)
+        if config.firefly_auto_merge:
+            accounts = await cp.list_counterparty_accounts(client)
+            pairs = [(c["id"], o["id"]) for o, c in al.pattern_matches(accounts)]
+            if dry_run:
+                names = {a["id"]: a["name"] for a in accounts}
+                out["merge"] = {"merged": 0, "would_merge": [{"source": names[s], "target": names[t]} for s, t in pairs]}
+            else:
+                out["merge"] = await _merge_pairs(session, client, pairs, actor) if pairs else {"merged": 0}
+        runner.progress(4, 4)
+        if not dry_run:
+            n = len(out["description"]["changes"]) + len(out["split"]["changes"])
+            cp.audit(session, actor, 0, "(automation)", f"Automation run: {n} changes, {len(rerun)} rule groups")
+            await session.commit()
+        return out
+
+    async def scheduled_automation() -> None:
+        config = get_config()
+        if not config.firefly_enabled or runner.running:
+            return
+        try:
+            client_from_config(config)
+        except FireflyError:
+            return
+        days = config.firefly_automation_days
+        runner.start("automation", config, lambda s, c: _automation(s, c, False, days, ""))
+        await runner.wait()
+
+    router.scheduled_automation = scheduled_automation  # type: ignore[attr-defined]
+
+    @router.post("/automation/run", dependencies=module_deps)
+    async def run_automation(body: AutomationRun, request: Request) -> dict[str, Any]:
+        """Background job: preview (``dry_run``) or apply the whole post-import pipeline."""
+        if runner.running:
+            raise _busy()
+        config, actor = get_config(), _actor(request)
+        days = body.days or config.firefly_automation_days
+        runner.start("automation", config, lambda s, c: _automation(s, c, body.dry_run, days, actor))
+        return runner.state
+
+    @router.get("/automation/rules", dependencies=module_deps)
+    async def list_automation_rules(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
+        rows = (await session.execute(select(FireflyAutomationRuleORM).order_by(
+            FireflyAutomationRuleORM.kind, FireflyAutomationRuleORM.name))).scalars().all()
+        return [am.rule_dict(r) for r in rows]
+
+    async def _check_rule(body: AutomationRuleBody) -> dict[str, Any]:
+        try:
+            cfg = am.validate_config(body.kind, body.config)
+        except am.AutomationError as exc:
+            raise _bad_request(exc) from exc
+        for p in cfg.get("parts") or []:
+            if p["category"]:
+                await require_category(p["category"])
+        return cfg
+
+    @router.post("/automation/rules", dependencies=module_deps)
+    async def create_automation_rule(body: AutomationRuleBody, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        cfg = await _check_rule(body)
+        r = FireflyAutomationRuleORM(kind=body.kind, name=body.name.strip(), active=body.active, config=json.dumps(cfg))
+        session.add(r)
+        await session.commit()
+        return am.rule_dict(r)
+
+    @router.put("/automation/rules/{rule_id}", dependencies=module_deps)
+    async def update_automation_rule(
+        rule_id: int, body: AutomationRuleBody, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        r = await session.get(FireflyAutomationRuleORM, rule_id)
+        if r is None or r.kind != body.kind:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown rule.")
+        cfg = await _check_rule(body)
+        r.name, r.active, r.config = body.name.strip(), body.active, json.dumps(cfg)
+        await session.commit()
+        return am.rule_dict(r)
+
+    @router.delete("/automation/rules/{rule_id}", dependencies=module_deps)
+    async def delete_automation_rule(rule_id: int, session: AsyncSession = Depends(get_session)) -> dict[str, str]:
+        r = await session.get(FireflyAutomationRuleORM, rule_id)
+        if r is not None:
+            await session.delete(r)
+            await session.commit()
+        return {"detail": "deleted"}
+
+    @router.post("/automation/rules/{rule_id}/test", dependencies=module_deps)
+    async def test_automation_rule(
+        rule_id: int, days: int = Query(default=90, ge=1, le=400), session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        """Preview one rule (also an inactive one) without writing."""
+        r = await session.get(FireflyAutomationRuleORM, rule_id)
+        if r is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown rule.")
+        client = client_from_config(get_config())
+        try:
+            return await am.run_rules(session, client, r.kind, days, True, get_config().firefly_tag_prefix, rule_id=r.id)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+
+    @router.post("/automation/try", dependencies=module_deps)
+    async def try_automation_rule(body: AutomationTry) -> dict[str, Any]:
+        """Apply an (unsaved) rule to a sample booking text; reads and writes nothing."""
+        try:
+            cfg = am.validate_config(body.kind, body.config)
+        except am.AutomationError as exc:
+            raise _bad_request(exc) from exc
+        if body.kind == "description":
+            new = am.describe({**cfg, "account_id": None}, {"description": body.text})
+            return {"matched": new is not None, "description": new}
+        plan = am.split_text(cfg, am.template_regex(cfg["template"]), body.text, body.amount)
+        if plan is None or isinstance(plan, str):
+            return {"matched": plan is not None, "reason": plan}
+        return {"matched": True, "parts": [
+            {"amount": str(v), "destination_id": p["destination_id"], "category": p["category"], "tags": p["tags"]}
+            for p, v in plan.parts]}
+
+    @router.get("/automation/log", dependencies=module_deps)
+    async def automation_log(
+        limit: int = Query(default=100, ge=1, le=500), session: AsyncSession = Depends(get_session),
+    ) -> list[dict[str, Any]]:
+        rows = (await session.execute(select(FireflyAutomationLogORM).order_by(
+            FireflyAutomationLogORM.id.desc()).limit(limit))).scalars().all()
+        return [am.log_dict(e) for e in rows]
+
+    @router.post("/automation/log/{log_id}/revert", dependencies=module_deps)
+    async def revert_automation(log_id: int, request: Request, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+        if runner.running:
+            raise _busy()
+        client = client_from_config(get_config())
+        try:
+            entry = await am.revert(session, client, log_id)
+        except am.AutomationError as exc:
+            raise _bad_request(exc) from exc
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        cp.audit(session, _actor(request), 0, "(automation)", f"Undid {entry.kind} change on #{entry.tx_group_id}")
+        await session.commit()
+        return am.log_dict(entry)
+
+    @router.get("/automation/rule-groups", dependencies=module_deps)
+    async def firefly_rule_groups() -> list[str]:
+        client = client_from_config(get_config())
+        try:
+            return [str((g.get("attributes") or {}).get("title") or "") for g in await client.list_rule_groups()]
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+
+    def reset_caches() -> None:
+        """Forget cached Firefly data (settings change, tests)."""
+        _invalidate_accounts()
+        category_cache.update(at=0.0, names=[])
+
+    router.reset_caches = reset_caches  # type: ignore[attr-defined]
+
+    @router.post("/counterparties/spellings/import", dependencies=module_deps)
+    async def import_spellings(
+        body: CounterpartyImport, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        """Add spellings from ``kind;value;account_id`` (existing ones are kept)."""
+        try:
+            rows = al.parse_spellings_csv(body.content)
+        except al.AliasError as exc:
+            raise _bad_request(exc) from exc
+        client = client_from_config(get_config())
+        try:
+            accounts = {a["id"]: a for a in await _accounts(client, force=True)}
+            new, errors, merges = al.plan_import(rows, accounts)
+            changed = {aid: sp for aid, sp in new.items()
+                       if sp.as_dict() != {k: accounts[aid][k] for k in ("aliases", "patterns", "excludes")}}
+            result: dict[str, Any] = {
+                "rows": len(rows), "accounts": len(changed), "errors": errors[:50], "error_count": len(errors),
+                "aliases": sum(len(sp.alias) - len(accounts[aid]["aliases"]) for aid, sp in changed.items()),
+                "patterns": sum(len(sp.pattern) - len(accounts[aid]["patterns"]) for aid, sp in changed.items()),
+                "merge_first": [{"source_id": s, "source_name": accounts[s]["name"],
+                                 "target_id": t, "target_name": accounts[t]["name"]} for s, t in merges.items()],
+            }
+            if body.dry_run or errors or merges:
+                return {**result, "applied": False}
+            for aid, sp in changed.items():
+                await al.write_spellings(client, aid, sp)
+        except al.AliasError as exc:
+            raise _bad_request(exc) from exc
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        _invalidate_accounts()
+        cp.audit(session, _actor(request), 0, "(import)", f"Spellings imported for {len(changed)} accounts")
+        await session.commit()
+        return {**result, "applied": True}
+
+    # ── CSV export (Settings → Firefly III → data exchange) ──────────────────
+
+    def _csv(rows: list[list[Any]], filename: str) -> Response:
+        import csv
+        import io
+        buf = io.StringIO()
+        w = csv.writer(buf, delimiter=";", lineterminator="\n")
+        w.writerows([[al.csv_escape(c) for c in row] for row in rows])
+        return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @router.get("/counterparties/export", dependencies=module_deps)
+    async def export_counterparty_rules(session: AsyncSession = Depends(get_session)) -> Response:
+        """Counterparty → category rules, re-importable (empty category = deliberately no rule)."""
+        group = get_config().firefly_counterparty_group
+        client = client_from_config(get_config())
+        try:
+            accounts = await _accounts(client, force=True)
+            state = await cp.safe_read_state(client, group)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        ignored = await cp.ignored_ids(session)
+        rows: list[list[Any]] = [["account_id", "type", "name", "category", "tags"]]
+        for a in sorted(accounts, key=lambda x: (x["type"], x["name"].casefold())):
+            asg = state.mapping.get(a["id"])
+            if asg or a["id"] in ignored:
+                rows.append([a["id"], a["type"], a["name"], asg.category if asg else "", " ".join(asg.tags) if asg else ""])
+        return _csv(rows, "firefly-counterparty-rules.csv")
+
+    @router.get("/counterparties/spellings/export", dependencies=module_deps)
+    async def export_spellings() -> Response:
+        """All spellings, patterns and exceptions, re-importable (account_name is informational)."""
+        client = client_from_config(get_config())
+        try:
+            accounts = await _accounts(client, force=True)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        rows: list[list[Any]] = [["kind", "value", "account_id", "account_name"]]
+        for a in sorted(accounts, key=lambda x: (x["type"], x["name"].casefold())):
+            for kind, key in (("alias", "aliases"), ("pattern", "patterns"), ("exclude", "excludes")):
+                rows += [[kind, v, a["id"], a["name"]] for v in a[key]]
+        return _csv(rows, "firefly-counterparty-spellings.csv")
+
+    # ── Review lists (Step 9) ────────────────────────────────────────────────
+
+    @router.get("/review/uncategorised", dependencies=module_deps)
+    async def review_uncategorised(
+        days: int = Query(default=30, ge=1, le=uncategorised.MAX_DAYS),
+        llm: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        config = get_config()
+        client = client_from_config(config)
+        try:
+            rows = await uncategorised.list_uncategorised(client, days)
+            state = await cp.safe_read_state(client, config.firefly_counterparty_group)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        uncategorised.suggest_from_rules(rows, state.mapping)
+        llm_used = False
+        if llm and config.firefly_llm_fallback and get_llm is not None and any(not r["suggestion"] for r in rows):
+            provider = None
+            try:
+                provider = get_llm()
+            except Exception:
+                logger.warning("Firefly review: LLM provider unavailable")
+            if provider is not None:
+                await uncategorised.suggest_with_llm(provider, await firefly_categories(), rows)
+                llm_used = True
+        return {"days": days, "rows": rows, "llm_available": bool(config.firefly_llm_fallback), "llm_used": llm_used}
+
+    @router.post("/review/categorise", dependencies=module_deps)
+    async def review_categorise(
+        body: CategoriseRequest, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        known = set(await firefly_categories(force=True))
+        actor = _actor(request)
+        client = client_from_config(get_config())
+        try:
+            try:
+                result = await uncategorised.apply_categories(
+                    session, client, [i.model_dump() for i in body.items], known, actor,
+                )
+            except uncategorised.CategoriseError as exc:
+                raise _bad_request(exc) from exc
+            remembered = 0
+            if body.remember:
+                # Same gate as PUT /counterparties/{id}: only existing expense/revenue
+                # counterparties, never own accounts or arbitrary ids.
+                allowed = {a["id"] for a in await _accounts(client, force=True)
+                           if not a["own"] and a["type"] in ("expense", "revenue")}
+                wanted = {i.account_id: i.category for i in body.items
+                          if i.account_id is not None and i.account_id in allowed}
+                if wanted:
+                    def change(m: dict[int, cp.Assignment]) -> None:
+                        for aid, cat in wanted.items():
+                            if aid not in m:
+                                m[aid] = cp.Assignment(cat)
+                    stats = await _rewrite(client, change)
+                    remembered = stats["created"] + stats["updated"]
+                    cp.audit(session, actor, 0, "(review)", f"Counterparty rules from review: {len(wanted)} accounts")
+                    await session.commit()
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        return {**result, "rules_written": remembered}
+
+    @router.get("/review/new-counterparties", dependencies=module_deps)
+    async def review_new_counterparties(
+        days: int = Query(default=7, ge=1, le=365), session: AsyncSession = Depends(get_session),
+    ) -> list[dict[str, Any]]:
+        config = get_config()
+        client = client_from_config(config)
+        try:
+            accounts = await _accounts(client, force=True)
+            state = await cp.safe_read_state(client, config.firefly_counterparty_group)
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        return uncategorised.new_counterparties(accounts, state.mapping, await cp.ignored_ids(session), days)
+
+    # ── Importer status (Step 10) ────────────────────────────────────────────
+
+    @router.get("/importer-status", dependencies=module_deps)
+    async def importer_state() -> dict[str, Any]:
+        config = get_config()
+        url = config.firefly_status_url
+        if not url:
+            return {"configured": False}
+        try:
+            if config.firefly_status_source == "prometheus":
+                return {"configured": True, **await importer_status.fetch_prometheus(url, config.firefly_status_metric_prefix)}
+            return {"configured": True, **await importer_status.fetch_status(url)}
+        except importer_status.StatusError as exc:
+            return {"configured": True, "error": str(exc)}
+
+    # ── Scheduled re-match (Step 7) ──────────────────────────────────────────
+
+    async def scheduled_match() -> None:
+        """Cron entry point: re-run matching unless the module is off or a job runs."""
+        config = get_config()
+        if not config.firefly_enabled or runner.running:
+            return
+        try:
+            client_from_config(config)  # incomplete settings → skip quietly
+        except FireflyError:
+            return
+        runner.start("match", config, lambda s, c: proposals.run_matching(s, c, config, None))
+        await runner.wait()
+
+    router.scheduled_match = scheduled_match  # type: ignore[attr-defined]
 
     return router

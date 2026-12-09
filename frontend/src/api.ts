@@ -16,6 +16,21 @@ export function clearStoredToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+/** Error from the API. ``detail`` keeps a structured detail ({code, message, params, …}) when the server sends one. */
+export class ApiError extends Error {
+  status: number;
+  detail: unknown;
+  constructor(message: string, status: number, detail: unknown) {
+    super(message);
+    this.status = status;
+    this.detail = detail;
+  }
+  get code(): string | undefined {
+    const d = this.detail as { code?: unknown } | null;
+    return d && typeof d === "object" && typeof d.code === "string" ? d.code : undefined;
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const token = getStoredToken();
   const authHeaders: Record<string, string> = token
@@ -36,8 +51,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({ detail: resp.statusText }));
-    const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? resp.statusText);
-    throw new Error(detail);
+    const d = body.detail;
+    const message = typeof d === "string" ? d
+      : d && typeof d === "object" && typeof d.message === "string" ? d.message
+      : JSON.stringify(d ?? resp.statusText);
+    throw new ApiError(message, resp.status, d);
   }
   return resp.json();
 }
@@ -161,11 +179,82 @@ export interface FireflyMatchStats {
   unmatched_orders: Array<{ order_id: string; order_date: string; total: string; items: number; profile_id: number }>;
 }
 export interface FireflyMatchState {
-  job: "match" | "apply" | "revert" | null;
+  job: "match" | "apply" | "revert" | "merge" | "automation" | null;
   running: boolean;
   progress?: { done: number; total: number } | null; started_at: string | null; finished_at: string | null;
   stats: (FireflyMatchStats & { applied?: number; reverted?: number; failed?: number; errors?: Array<{ id: number; error: string }> }) | null;
   error: string | null;
+}
+export interface FireflyCounterparty {
+  id: number; name: string; type: "expense" | "revenue" | "asset" | "liabilities"; own: boolean;
+  active: boolean; last_activity: string | null;
+  category: string; tags: string[]; ignored: boolean;
+  aliases: string[]; patterns: string[]; excludes: string[];
+}
+export interface FireflySpellings { aliases: string[]; patterns: string[]; excludes: string[]; }
+export type FireflyCounterpartyRef = Pick<FireflyCounterparty, "id" | "name" | "type" | "last_activity" | "aliases" | "patterns">;
+export interface FireflyDuplicates {
+  groups: FireflyCounterpartyRef[][];
+  pattern_matches: Array<{ owner: FireflyCounterpartyRef; account: FireflyCounterpartyRef }>;
+}
+export interface FireflySpellingsImport {
+  rows: number; accounts: number; aliases: number; patterns: number; errors: string[]; error_count: number; applied: boolean;
+  merge_first: Array<{ source_id: number; source_name: string; target_id: number; target_name: string }>;
+}
+export interface FireflyCounterpartyList {
+  prefixes: string[];
+  group: string; group_exists: boolean; foreign_rules: string[]; orphans: number[]; accounts: FireflyCounterparty[];
+}
+export interface FireflyRuleStats { created: number; updated: number; deleted: number; unchanged: number; }
+export interface FireflyCounterpartyImport {
+  rows: number; mapped: number; without_rule: number; rules: number; errors: string[]; error_count: number;
+  applied: boolean; stats?: FireflyRuleStats;
+}
+export interface FireflyUncategorisedRow {
+  group_id: number; journal_id: number; type: "withdrawal" | "deposit"; date: string; amount: string; currency: string;
+  description: string; account_id: number | null; counterparty: string; splits: number;
+  suggestion: string; suggestion_source: "" | "rule" | "llm";
+}
+export interface FireflyUncategorised { days: number; rows: FireflyUncategorisedRow[]; llm_available: boolean; llm_used: boolean; }
+export interface FireflyCategoriseResult {
+  categorised: number; skipped: Array<{ group_id: number; journal_id: number; reason: string }>;
+  failed: Array<{ group_id: number; error: string }>; rules_written: number;
+}
+export interface FireflyImporterStatus {
+  configured: boolean; error?: string; finished?: string | null; ok?: boolean | null; imported?: number | null;
+  errors?: number | null; last_success?: string | null; consent_valid_until?: string | null;
+  consent_days_left?: number | null; warnings?: string[];
+}
+export interface FireflySplitPart { amount: string; destination_id: number | null; category: string; tags: string[]; description: string; }
+export interface FireflyAutomationRule {
+  id: number; kind: "description" | "split"; name: string; active: boolean; last_run_at: string | null;
+  config: {
+    account_id?: number | null; contains?: string; after?: string; until?: string; original_to_notes?: boolean;
+    template?: string; parts?: FireflySplitPart[];
+  };
+}
+export interface FireflyAutomationTry {
+  matched: boolean; description?: string | null; reason?: string | null;
+  parts?: Array<{ amount: string; destination_id: number; category: string; tags: string[] }>;
+}
+export interface FireflyAutomationChange {
+  rule: string; group_id: number; date: string; description?: string; amount?: string;
+  items?: Array<{ before: string; after: string }>;
+  parts?: Array<{ amount: string; destination_id: number; category: string }>;
+}
+export interface FireflyAutomationResult {
+  kind: string; changes: FireflyAutomationChange[];
+  skipped: Array<{ rule: string; group_id: number; reason: string; description: string }>;
+  failed: Array<{ rule: string; group_id: number; error: string }>;
+}
+export interface FireflyAutomationRun {
+  dry_run: boolean; days: number; description: FireflyAutomationResult; split: FireflyAutomationResult;
+  rerun: Array<{ group: string; status: "ran" | "would_run" | "missing" | "not_repeatable"; rules?: string[] }>;
+  merge?: { merged: number; would_merge?: Array<{ source: string; target: string }> };
+}
+export interface FireflyAutomationLog {
+  id: number; rule_id: number | null; rule_name: string; kind: string; group_id: number; summary: string;
+  status: "applied" | "reverted" | "failed"; error: string | null; created_at: string | null; reverted_at: string | null;
 }
 export interface FireflyRule {
   id: number; kind: "asin" | "shop_category_prefix" | "keyword"; pattern: string; category: string;
@@ -405,8 +494,10 @@ export const api = {
   createFireflyProfile: (name: string, parser: string) =>
     request<FireflyProfile>("/firefly/profiles", { method: "POST", body: JSON.stringify({ name, parser }) }),
   deleteFireflyProfile: (id: number) => request<{ detail: string }>(`/firefly/profiles/${id}`, { method: "DELETE" }),
-  uploadFireflyOrders: (profileId: number, filename: string, content: string) =>
-    request<FireflyUpload>("/firefly/uploads", { method: "POST", body: JSON.stringify({ profile_id: profileId, filename, content }) }),
+  uploadFireflyOrders: (profileId: number, filename: string, content: string, columnMap: Record<string, string> = {}) =>
+    request<FireflyUpload>("/firefly/uploads", {
+      method: "POST", body: JSON.stringify({ profile_id: profileId, filename, content, column_map: columnMap }),
+    }),
   getFireflyUploads: () => request<FireflyUpload[]>("/firefly/uploads"),
   deleteFireflyUpload: (id: number) => request<{ detail: string }>(`/firefly/uploads/${id}`, { method: "DELETE" }),
   getFireflyOrderSummary: () => request<FireflyOrderSummary>("/firefly/orders/summary"),
@@ -438,6 +529,57 @@ export const api = {
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
     return request<FireflyProposalList>(`/firefly/proposals?${q.toString()}`);
   },
+  getFireflyCounterparties: (refresh = false) =>
+    request<FireflyCounterpartyList>(`/firefly/counterparties${refresh ? "?refresh=true" : ""}`),
+  updateFireflyCounterparty: (id: number, category: string, tags: string[], ignored = false) =>
+    request<{ account_id: number; category: string; tags: string[]; ignored: boolean; rules: FireflyRuleStats }>(
+      `/firefly/counterparties/${id}`, { method: "PUT", body: JSON.stringify({ category, tags, ignored }) }),
+  importFireflyCounterparties: (content: string, dryRun: boolean) =>
+    request<FireflyCounterpartyImport>("/firefly/counterparties/import", { method: "POST", body: JSON.stringify({ content, dry_run: dryRun }) }),
+  previewFireflyCounterpartyRules: (days: number) =>
+    request<{ matches: number; days: number }>(`/firefly/counterparties/preview?days=${days}`),
+  applyFireflyCounterpartyRules: (days: number) =>
+    request<{ triggered: boolean; days: number }>("/firefly/counterparties/apply", { method: "POST", body: JSON.stringify({ days }) }),
+  getFireflyUncategorised: (days: number, llm = false) =>
+    request<FireflyUncategorised>(`/firefly/review/uncategorised?days=${days}${llm ? "&llm=true" : ""}`),
+  categoriseFirefly: (items: Array<{ group_id: number; journal_id: number; category: string; account_id: number | null }>, remember: boolean) =>
+    request<FireflyCategoriseResult>("/firefly/review/categorise", { method: "POST", body: JSON.stringify({ items, remember }) }),
+  getFireflyNewCounterparties: (days: number) =>
+    request<FireflyCounterparty[]>(`/firefly/review/new-counterparties?days=${days}`),
+  getFireflyImporterStatus: () => request<FireflyImporterStatus>("/firefly/importer-status"),
+  createFireflyCounterparty: (name: string, type: "expense" | "revenue") =>
+    request<{ id: number; name: string; type: string }>("/firefly/counterparties", { method: "POST", body: JSON.stringify({ name, type }) }),
+  renameFireflyCounterparty: (id: number, name: string) =>
+    request<FireflySpellings & { id: number; name: string }>(`/firefly/counterparties/${id}/name`, { method: "PUT", body: JSON.stringify({ name }) }),
+  updateFireflySpellings: (id: number, sp: FireflySpellings) =>
+    request<FireflySpellings & { id: number }>(`/firefly/counterparties/${id}/spellings`, { method: "PUT", body: JSON.stringify(sp) }),
+  updateFireflyPrefixes: (prefixes: string[]) =>
+    request<{ prefixes: string[] }>("/firefly/counterparty-prefixes", { method: "PUT", body: JSON.stringify({ prefixes }) }),
+  getFireflyDuplicates: () => request<FireflyDuplicates>("/firefly/counterparties/duplicates"),
+  countFireflyCounterparty: (id: number) => request<{ id: number; transactions: number }>(`/firefly/counterparties/${id}/count`),
+  mergeFireflyCounterparties: (pairs: Array<[number, number]>, names: Record<number, string> = {}) =>
+    request<FireflyMatchState>("/firefly/counterparties/merge", { method: "POST", body: JSON.stringify({ pairs, names }) }),
+  autoMergeFirefly: () => request<FireflyMatchState>("/firefly/counterparties/auto-merge", { method: "POST" }),
+  exportFireflyRules: () => requestBlob("/firefly/counterparties/export"),
+  exportFireflySpellings: () => requestBlob("/firefly/counterparties/spellings/export"),
+  importFireflySpellings: (content: string, dryRun: boolean) =>
+    request<FireflySpellingsImport>("/firefly/counterparties/spellings/import", { method: "POST", body: JSON.stringify({ content, dry_run: dryRun }) }),
+  getFireflyAutomationRules: () => request<FireflyAutomationRule[]>("/firefly/automation/rules"),
+  saveFireflyAutomationRule: (r: Omit<FireflyAutomationRule, "id" | "last_run_at"> & { id?: number }) =>
+    request<FireflyAutomationRule>(r.id ? `/firefly/automation/rules/${r.id}` : "/firefly/automation/rules", {
+      method: r.id ? "PUT" : "POST", body: JSON.stringify({ kind: r.kind, name: r.name, active: r.active, config: r.config }),
+    }),
+  deleteFireflyAutomationRule: (id: number) => request<{ detail: string }>(`/firefly/automation/rules/${id}`, { method: "DELETE" }),
+  tryFireflyAutomationRule: (kind: FireflyAutomationRule["kind"], config: FireflyAutomationRule["config"], text: string, amount: number) =>
+    request<FireflyAutomationTry>("/firefly/automation/try", { method: "POST", body: JSON.stringify({ kind, config, text, amount }) }),
+  testFireflyAutomationRule: (id: number, days = 90) =>
+    request<FireflyAutomationResult>(`/firefly/automation/rules/${id}/test?days=${days}`, { method: "POST" }),
+  runFireflyAutomation: (dryRun: boolean, days?: number) =>
+    request<FireflyMatchState>("/firefly/automation/run", { method: "POST", body: JSON.stringify({ dry_run: dryRun, days: days ?? null }) }),
+  getFireflyAutomationLog: () => request<FireflyAutomationLog[]>("/firefly/automation/log"),
+  revertFireflyAutomation: (id: number) =>
+    request<FireflyAutomationLog>(`/firefly/automation/log/${id}/revert`, { method: "POST" }),
+  getFireflyRuleGroups: () => request<string[]>("/firefly/automation/rule-groups"),
   testFireflyConnection: (url: string, token: string) =>
     request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>

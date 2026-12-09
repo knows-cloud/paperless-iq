@@ -248,8 +248,8 @@ async def _run_scheduler_batch(app: FastAPI) -> None:
 # ── Cron-driven scheduling (shared by schedule_cron and grooming_scan_cron) ──
 
 def _cron_next(expr: str, after: datetime) -> datetime | None:
-    """Next fire time strictly after ``after`` (UTC), or None if ``expr`` is
-    not a valid cron expression."""
+    """Next fire time strictly after ``after`` (read in ``after``'s time zone),
+    or None if ``expr`` is not a valid cron expression."""
     try:
         from croniter import croniter
         return croniter(expr, after).get_next(datetime)
@@ -263,6 +263,7 @@ async def _cron_loop(
     run_job: Callable[[], Coroutine[Any, Any, None]],
     *,
     check_interval: int = 30,
+    get_tz: Callable[[], str] | None = None,
 ) -> None:
     """Generic cron-driven loop.
 
@@ -270,24 +271,34 @@ async def _cron_loop(
     change takes effect without a restart. Idle when the expression is
     None/empty; logs once and stays idle when it is invalid. Fires ``run_job``
     once each time the schedule comes due. ``check_interval`` bounds firing
-    latency (cron schedules are coarse, so 30s is plenty).
+    latency (cron schedules are coarse, so 30s is plenty). The expression is
+    read in UTC, or in the IANA zone ``get_tz`` returns (DST-aware).
     """
-    cur_expr: str | None = None
+    cur_key: tuple[str | None, str] = (None, "UTC")
     next_run: datetime | None = None
+
+    def zone(tz_name: str) -> Any:
+        try:
+            from zoneinfo import ZoneInfo
+            return ZoneInfo(tz_name)
+        except Exception:
+            return UTC
+
     while True:
         try:
             expr = (get_expr() or "").strip() or None
-            if expr != cur_expr:
-                cur_expr = expr
-                next_run = _cron_next(expr, datetime.now(UTC)) if expr else None
+            tz_name = (get_tz() if get_tz else "UTC") or "UTC"
+            if (expr, tz_name) != cur_key:
+                cur_key = (expr, tz_name)
+                next_run = _cron_next(expr, datetime.now(zone(tz_name))) if expr else None
                 if expr and next_run is None:
                     logger.warning("%s: invalid cron %r — schedule disabled.", name, expr)
                 elif expr:
-                    logger.info("%s: scheduled (next run %s UTC).", name, next_run)
+                    logger.info("%s: scheduled (next run %s).", name, next_run.isoformat())
             if next_run is not None and datetime.now(UTC) >= next_run:
                 logger.info("%s: cron due — running.", name)
                 await run_job()
-                next_run = _cron_next(cur_expr, datetime.now(UTC))
+                next_run = _cron_next(cur_key[0] or "", datetime.now(zone(cur_key[1])))
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -1197,6 +1208,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.inbox_task = None
     app.state.scheduler_task = None
     app.state.grooming_scan_task = None
+    app.state.firefly_rematch_task = None
+    app.state.firefly_merge_task = None
     app.state.session_expiry_task = None
     app.state.vector_store = None
     app.state.ollama_queue = None
@@ -1336,6 +1349,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         )
     )
 
+    # Firefly re-match — cron loop honouring firefly_rematch_cron (bank bookings
+    # often arrive days after the order upload). Self-gates on firefly_enabled.
+    app.state.firefly_rematch_task = asyncio.create_task(
+        _cron_loop(
+            "Firefly re-match",
+            lambda: _settings_svc.config.firefly_rematch_cron if _settings_svc.config.firefly_enabled else None,
+            lambda: _firefly_router.scheduled_match(),
+            get_tz=lambda: _settings_svc.config.firefly_timezone,
+        )
+    )
+
+    # Firefly post-import automation — cron loop honouring firefly_automation_cron.
+    app.state.firefly_merge_task = asyncio.create_task(
+        _cron_loop(
+            "Firefly automation",
+            lambda: _settings_svc.config.firefly_automation_cron if _settings_svc.config.firefly_enabled else None,
+            lambda: _firefly_router.scheduled_automation(),
+            get_tz=lambda: _settings_svc.config.firefly_timezone,
+        )
+    )
+
     # Always run the session expiry loop — extracts memories then deletes expired sessions
     app.state.session_expiry_task = asyncio.create_task(_session_expiry_loop(app))
 
@@ -1351,7 +1385,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
     # Shutdown: cancel automation tasks
-    for task_name in ("inbox_task", "scheduler_task", "grooming_scan_task", "session_expiry_task", "audit_cleanup_task", "embed_health_monitor_task", "daily_reembed_task", "content_drift_task"):
+    for task_name in ("inbox_task", "scheduler_task", "grooming_scan_task", "firefly_rematch_task", "firefly_merge_task", "session_expiry_task", "audit_cleanup_task", "embed_health_monitor_task", "daily_reembed_task", "content_drift_task"):
         task: asyncio.Task[Any] | None = getattr(app.state, task_name, None)
         if task is not None and not task.done():
             task.cancel()
@@ -1555,11 +1589,12 @@ async def rate_limit_middleware(request: Request, call_next):
 
 
 # Optional feature modules (D-28): each ships an APIRouter package; main.py only includes it.
-app.include_router(_make_firefly_router(
+_firefly_router = _make_firefly_router(
     lambda: _settings_svc.config,
     require_perm,
     get_llm=lambda: _llm_provider(getattr(app.state, "providers", None), _settings_svc.config),
-))
+)
+app.include_router(_firefly_router)
 
 
 @app.get("/health", tags=["system"])

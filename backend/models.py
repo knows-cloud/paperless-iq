@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -302,6 +303,27 @@ class PaperlessIQConfig(BaseModel):
     # with a cloud provider, item titles and shop categories leave the server.
     firefly_llm_fallback: bool = False
     firefly_rematch_cron: str | None = None  # re-match orders whose bank booking arrived later
+    # Post-import automation (description rules → re-run rule groups → split rules →
+    # pattern merge), best shortly after the daily bank import. Empty = manual only.
+    firefly_automation_cron: str | None = None
+    firefly_automation_days: int = 14            # look-back window for every step
+    # After description rules changed bookings, Firefly's rules run again on them:
+    # "auto" = every active group whose actions can safely run twice, "selected" =
+    # only firefly_rerun_groups, "off" = never.
+    firefly_rerun_mode: str = "auto"
+    firefly_rerun_groups: list[str] = []          # used with firefly_rerun_mode "selected"
+    firefly_auto_merge: bool = False              # merge pattern matches as part of the run
+    # Firefly rule group holding one "counterparty → category" rule per category.
+    # PIQ owns this group: it reads and rewrites its rules, nothing else.
+    firefly_counterparty_group: str = "PIQ – counterparty categories"
+    # Optional read-only JSON with the bank importer's status (last sync, consent
+    # expiry), published by the ops side. PIQ only GETs and displays it.
+    firefly_status_url: str = ""
+    # "json": the URL serves the status document. "prometheus": the URL is a
+    # Prometheus base URL; PIQ queries the <prefix>* metrics a textfile
+    # collector exports (see docs/SETTINGS.md).
+    firefly_status_source: str = "json"
+    firefly_status_metric_prefix: str = "firefly_import_"
 
     @field_validator("audit_retention_days")
     @classmethod
@@ -330,7 +352,7 @@ class PaperlessIQConfig(BaseModel):
         """Older UI builds send null for an empty field; treat it as unset."""
         return "" if v is None else v
 
-    @field_validator("schedule_cron", "grooming_scan_cron", "firefly_rematch_cron")
+    @field_validator("schedule_cron", "grooming_scan_cron", "firefly_rematch_cron", "firefly_automation_cron")
     @classmethod
     def validate_cron(cls, v: str | None) -> str | None:
         """Reject malformed cron expressions at save time. Empty/None disables
@@ -352,6 +374,59 @@ class PaperlessIQConfig(BaseModel):
         v = v.removesuffix("/api/v1")
         if v and not v.startswith(("http://", "https://")):
             raise ValueError("firefly_url must start with http:// or https://")
+        return v
+
+    @field_validator("firefly_status_url")
+    @classmethod
+    def validate_firefly_status_url(cls, v: str | None) -> str:
+        v = (v or "").strip()
+        if v and not v.startswith(("http://", "https://")):
+            raise ValueError("firefly_status_url must start with http:// or https://")
+        return v
+
+    @field_validator("firefly_status_source")
+    @classmethod
+    def validate_firefly_status_source(cls, v: str | None) -> str:
+        v = (v or "json").strip()
+        if v not in ("json", "prometheus"):
+            raise ValueError("firefly_status_source must be json or prometheus")
+        return v
+
+    @field_validator("firefly_status_metric_prefix")
+    @classmethod
+    def validate_firefly_status_metric_prefix(cls, v: str | None) -> str:
+        v = (v or "").strip()
+        if not re.fullmatch(r"[a-zA-Z_:][a-zA-Z0-9_:]{0,40}", v):
+            raise ValueError("firefly_status_metric_prefix: a Prometheus metric name prefix (letters, digits, _ and :)")
+        return v
+
+    @field_validator("firefly_automation_days")
+    @classmethod
+    def validate_firefly_automation_days(cls, v: int) -> int:
+        if not 1 <= v <= 400:
+            raise ValueError("firefly_automation_days must be between 1 and 400")
+        return v
+
+    @field_validator("firefly_rerun_mode")
+    @classmethod
+    def validate_firefly_rerun_mode(cls, v: str | None) -> str:
+        v = (v or "auto").strip()
+        if v not in ("auto", "selected", "off"):
+            raise ValueError("firefly_rerun_mode must be auto, selected or off")
+        return v
+
+    @field_validator("firefly_rerun_groups")
+    @classmethod
+    def validate_firefly_rerun_groups(cls, v: list[str] | None) -> list[str]:
+        out = [" ".join(str(x).split()) for x in v or []]
+        return [x for x in dict.fromkeys(out) if x][:20]
+
+    @field_validator("firefly_counterparty_group")
+    @classmethod
+    def validate_firefly_counterparty_group(cls, v: str | None) -> str:
+        v = (v or "").strip()
+        if not 1 <= len(v) <= 100:
+            raise ValueError("firefly_counterparty_group: 1–100 characters")
         return v
 
     @field_validator("firefly_timezone")

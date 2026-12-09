@@ -87,6 +87,8 @@ def _run_migrations_sync() -> None:
                 #   005 — user_permissions.can_firefly column
                 #   006 — firefly_shop_profiles / firefly_uploads / firefly_order_items
                 #   007 — firefly_proposals / firefly_category_rules
+                #   008 — firefly_counterparty_ignores
+                #   009 — firefly_automation_rules / firefly_automation_log
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables
@@ -103,7 +105,16 @@ def _run_migrations_sync() -> None:
                 has_firefly_perm = "can_firefly" in user_perm_cols
                 has_firefly_orders = "firefly_order_items" in tables
                 has_firefly_proposals = "firefly_proposals" in tables
+                has_firefly_ignores = "firefly_counterparty_ignores" in tables
+                has_firefly_automation = "firefly_automation_rules" in tables
                 if (has_grooming and has_last_embedded and has_last_tag_ids and has_firefly_perm
+                        and has_firefly_orders and has_firefly_proposals and has_firefly_ignores
+                        and has_firefly_automation):
+                    baseline = "009"
+                elif (has_grooming and has_last_embedded and has_last_tag_ids and has_firefly_perm
+                        and has_firefly_orders and has_firefly_proposals and has_firefly_ignores):
+                    baseline = "008"
+                elif (has_grooming and has_last_embedded and has_last_tag_ids and has_firefly_perm
                         and has_firefly_orders and has_firefly_proposals):
                     baseline = "007"
                 elif has_grooming and has_last_embedded and has_last_tag_ids and has_firefly_perm and has_firefly_orders:

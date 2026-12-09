@@ -365,3 +365,48 @@ class FireflyCategoryRuleORM(Base):
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
     hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class FireflyCounterpartyIgnoreORM(Base):
+    """A Firefly expense/revenue account that deliberately gets no category rule
+    (mixed accounts such as a payment provider). Keeps it off the "new
+    counterparties" review list; the rules themselves live in Firefly."""
+
+    __tablename__ = "firefly_counterparty_ignores"
+
+    account_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    account_name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class FireflyAutomationRuleORM(Base):
+    """Post-import rule: ``description`` (clean up booking texts) or ``split``
+    (split a booking by amounts in its text). ``config`` is validated JSON."""
+
+    __tablename__ = "firefly_automation_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    config: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class FireflyAutomationLogORM(Base):
+    """One change an automation rule made in Firefly, with the group before it (for undo)."""
+
+    __tablename__ = "firefly_automation_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rule_name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    tx_group_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    original_json: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="applied")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    reverted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
