@@ -36,8 +36,8 @@ KINDS = ("description", "split")
 MAX_TEXT = 200
 MAX_PARTS = 6
 _PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]{0,19})\}")
-# 1.374,95 · 1 374,95 · 1374,95 · 812.40 · 12 — thousands groups need a separator, otherwise
-# plain digits; (?!\d) stops "1374,95" from being read as "137". No nested free-text quantifier.
+# 1.000,50 · 1 000,50 · 1000,50 · 250.25 · 12 — thousands groups need a separator, otherwise
+# plain digits; (?!\d) stops "1000,50" from being read as "100". No nested free-text quantifier.
 _AMOUNT = r"(-?(?:\d{1,3}(?:[.,\s]\d{3})+|\d+)(?:[.,]\d{1,2})?)(?!\d)"
 CENT = Decimal("0.01")
 

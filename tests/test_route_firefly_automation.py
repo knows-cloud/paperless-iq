@@ -33,9 +33,9 @@ class FakeFirefly:
             "1": {"id": "1", "attributes": {"group_title": None, "transactions": [
                 _tx(10, "mandateref:X1,creditor:Y,purpose:Rent March", "900.00", dest=60, dest_name="Landlord")]}},
             "2": {"id": "2", "attributes": {"group_title": None, "transactions": [
-                _tx(20, "Instalment 03/2026", "2187.35", notes="Principal 812,40 Interest 1.374,95")]}},
+                _tx(20, "Instalment 03/2026", "1250.75", notes="Principal 250,25 Interest 1.000,50")]}},
             "3": {"id": "3", "attributes": {"group_title": None, "transactions": [
-                _tx(30, "Instalment 02/2026 Principal 960,00 Interest 1.300,00", "2187.35")]}},  # sum mismatch
+                _tx(30, "Instalment 02/2026 Principal 960,00 Interest 1.300,00", "1250.75")]}},  # sum mismatch
             "4": {"id": "4", "attributes": {"group_title": None, "transactions": [
                 _tx(40, "Coffee", "3.20", dest=70, dest_name="Cafe")]}},
         }
@@ -125,8 +125,8 @@ def test_validate_config_rejects_bad_split_rules() -> None:
 
 def test_template_regex_reads_both_number_styles() -> None:
     rx = am.template_regex("Principal {p} Interest {i}")
-    m = rx.search("x  principal 812,40   INTEREST 1.374,95 y")
-    assert m and (m.group("p"), m.group("i")) == ("812,40", "1.374,95")
+    m = rx.search("x  principal 250,25   INTEREST 1.000,50 y")
+    assert m and (m.group("p"), m.group("i")) == ("250,25", "1.000,50")
     assert rx.search("Principal 1,234.50 Interest 12").group("i") == "12"
 
 
@@ -157,7 +157,7 @@ async def test_rules_crud_and_preview(app_client, ff) -> None:
     assert bad_cat.status_code == 400
     preview = (await app_client.post(f"/api/firefly/automation/rules/{r['id']}/test")).json()
     assert [c["group_id"] for c in preview["changes"]] == [2]
-    assert preview["changes"][0]["parts"][0]["amount"] == "812.40"
+    assert preview["changes"][0]["parts"][0]["amount"] == "250.25"
     assert preview["skipped"][0]["group_id"] == 3 and "add up" in preview["skipped"][0]["reason"]
     assert FakeFirefly.calls == []  # preview never writes
     upd = await app_client.put(f"/api/firefly/automation/rules/{r['id']}", json={**SPLIT_RULE, "active": False})
@@ -183,7 +183,7 @@ async def test_pipeline_dry_run_then_apply_and_undo(app_client, ff) -> None:
     assert t1["description"] == "Rent March" and t1["notes"] == "mandateref:X1,creditor:Y,purpose:Rent March"
     parts = FakeFirefly.tx["2"]["attributes"]["transactions"]
     assert [(p["amount"], p["destination_id"], p.get("category_name")) for p in parts] == [
-        ("812.40", "80", "Housing"), ("1374.95", "50", "Loan interest")]
+        ("250.25", "80", "Housing"), ("1000.50", "50", "Loan interest")]
     assert parts[0]["transaction_journal_id"] == "20" and "piq:split-rule" in parts[0]["tags"]
     body = next(c[2] for c in FakeFirefly.calls if c[0] == "put_group" and c[1] == "2")
     assert body["apply_rules"] is False and body["transactions"][1]["type"] == "withdrawal"
@@ -193,7 +193,7 @@ async def test_pipeline_dry_run_then_apply_and_undo(app_client, ff) -> None:
     r = await app_client.post(f"/api/firefly/automation/log/{split_entry['id']}/revert")
     assert r.status_code == 200 and r.json()["status"] == "reverted"
     [restored] = FakeFirefly.tx["2"]["attributes"]["transactions"]
-    assert restored["amount"] == "2187.35" and restored["destination_id"] == "50"
+    assert restored["amount"] == "1250.75" and restored["destination_id"] == "50"
     again = await app_client.post(f"/api/firefly/automation/log/{split_entry['id']}/revert")
     assert again.status_code == 400
 
@@ -208,7 +208,7 @@ async def test_split_amounts_are_exact(app_client, ff) -> None:
     cfg = am.validate_config("split", SPLIT_RULE["config"])
     plan = am.plan_split(cfg, FakeFirefly.tx["2"], am.template_regex(cfg["template"]))
     assert isinstance(plan, am.SplitPlan)
-    assert sum(v for _p, v in plan.parts) == Decimal("2187.35")
+    assert sum(v for _p, v in plan.parts) == Decimal("1250.75")
     assert am.plan_split(cfg, FakeFirefly.tx["4"], am.template_regex(cfg["template"])) is None
 
 
@@ -244,15 +244,15 @@ async def test_try_rule_on_sample_text(app_client, ff) -> None:
 
 def test_amounts_without_thousands_separator() -> None:
     rx = am.template_regex("Principal {p} Interest {i}")
-    for text, want in [("Principal 812,40 Interest 1374,95", ("812,40", "1374,95")),
-                       ("Principal 812.40 Interest 1374.95 EUR", ("812.40", "1374.95")),
-                       ("Principal 812 Interest 12345,67", ("812", "12345,67")),
-                       ("Principal 1 374,95 Interest 1,374.95", ("1 374,95", "1,374.95"))]:
+    for text, want in [("Principal 250,25 Interest 1000,50", ("250,25", "1000,50")),
+                       ("Principal 250.25 Interest 1000.50 EUR", ("250.25", "1000.50")),
+                       ("Principal 250 Interest 12345,67", ("250", "12345,67")),
+                       ("Principal 1 000,50 Interest 1,000.50", ("1 000,50", "1,000.50"))]:
         m = rx.search(text)
         assert m and (m.group("p"), m.group("i")) == want, text
     cfg = am.validate_config("split", SPLIT_RULE["config"])
     plan = am.split_text(cfg, am.template_regex(cfg["template"]),
-                         "purpose:SERVICES, IN EUR: Principal 812,40 Interest 1374,95", Decimal("-2187.35"))
+                         "purpose:SERVICES, IN EUR: Principal 250,25 Interest 1000,50", Decimal("-1250.75"))
     assert isinstance(plan, am.SplitPlan)
 
 
