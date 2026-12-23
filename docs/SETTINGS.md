@@ -484,6 +484,6 @@ piq:exclude *Northgas Tools*
 Firefly → Automation holds two kinds of rules. Neither uses regular expressions — matching is plain text plus a fixed amount format, so a rule cannot slow the server down.
 
 - **Description rules**: bookings whose text contains a marker get the text after it (optionally up to a second marker) as their description; the original can be kept in the notes. Example: `contains = purpose:`, `after = purpose:` turns `mandateref:…,purpose:Rent March` into `Rent March`.
-- **Split rules**: a single withdrawal to one counterparty whose text matches a pattern such as `Principal {principal} Interest {interest}` is split into one part per placeholder, each with its own destination account (e.g. the loan account), category and tags. Placeholders must be separated by a word; the parts must add up exactly, otherwise the booking is listed as skipped. Amounts like `1.374,95` and `1,374.95` are both read.
+- **Split rules**: a single withdrawal to one counterparty whose text matches a pattern such as `Principal {principal} Interest {interest}` is split into one part per placeholder, each with its own destination account (e.g. the loan account), category and tags. Placeholders must be separated by a word; the parts must add up exactly, otherwise the booking is listed as skipped. Amounts like `1.000,50` and `1,000.50` are both read.
 
 Every change is logged with the booking as it was before and can be undone from the change list. A dry run (or the per-rule test) shows the changes without writing.
