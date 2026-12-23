@@ -46,7 +46,7 @@ fi
 gate outgoing scripts/check-outgoing.sh
 if [[ $target != backend ]]; then
   # --no: fail instead of downloading a package when node_modules is missing.
-  gate tsc in_frontend npx --no tsc --noEmit
+  gate tsc in_frontend npx --no -- tsc --noEmit
   gate eslint in_frontend npm run lint
   gate i18n in_frontend npm run check:i18n
 fi
