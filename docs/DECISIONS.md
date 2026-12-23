@@ -334,10 +334,10 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ---
 
-## D-29 · A counterparty rule reaches existing bookings only after a separate confirmation
+## D-29 · Saving a rule or merging accounts categorises existing bookings only after confirmation
 
 **Decision:** Saving a counterparty rule or merging accounts writes no category to existing bookings. Both return what could be categorised (`uncategorised` on the save response, `backfill` in the merge job stats), and `POST /firefly/counterparties/{id}/backfill` does the write once the user confirms. The request carries the confirmed category; if the account's rule has another one by then, it answers 409 and writes nothing. A merge offers it in its result box rather than through a tick box in the merge dialog.
 
-**Rationale:** A Firefly rule only fires for new bookings, and the merge moves bookings with `apply_rules: false`. A merge is a background job with several callers; asking afterwards covers all of them and shows the real number of affected bookings before anything is written.
+**Rationale:** A Firefly rule only fires for new bookings, and the merge moves bookings with `apply_rules: false`. A merge is a background job; asking afterwards shows the real number of affected bookings before anything is written. Merges done by an automation run have no result box and make no offer.
 
-**Rule:** Backfills go through `uncategorised.apply_categories`, which re-reads each split and skips it if it has a category by then. Never set a category on existing bookings without the user's confirmation.
+**Rule:** Backfills go through `uncategorised.apply_categories`, which re-reads each split and skips it if it has a category by then. Saving a rule or merging accounts never sets a category on existing bookings without the user's confirmation. The exception is the automation's rule re-run (`firefly_rerun_mode`, `auto` by default): it triggers the active Firefly rule groups, including the counterparty group, over past days without asking.

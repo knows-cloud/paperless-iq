@@ -943,17 +943,12 @@ def make_router(
         moved_open: dict[int, list[int]] = {}  # per target: moved bookings without category
         for n, (src, dst) in enumerate(pairs, 1):
             runner.progress(n - 1, len(pairs))
-            moved: list[int] = []
             try:
-                result = await al.merge(client, src, dst, moved_open=moved)
+                # merge fills the list as it goes, so bookings moved before a failure are offered too.
+                result = await al.merge(client, src, dst, moved_open=moved_open.setdefault(dst, []))
             except (al.AliasError, FireflyError) as exc:
                 errors.append({"source": src, "target": dst, "error": getattr(exc, "generic", str(exc))})
-                # What was moved before the failure is on the target now; the rest stays on the source.
-                moved_open[src] = [j for j in moved_open.get(src, []) if j not in moved]
-                moved_open.setdefault(dst, []).extend(moved)
                 continue
-            # A source that was itself a target earlier in this run hands its bookings on.
-            moved_open.setdefault(dst, []).extend(moved_open.pop(src, []) + moved)
 
             def change(m: dict[int, cp.Assignment], s: int = src, d: int = dst) -> None:
                 if s in m:
