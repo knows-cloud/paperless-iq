@@ -293,6 +293,7 @@ function RunPanel() {
           : groups.length ? t("firefly.automation.step.rerun", { groups: groups.join(", ") }) : t("firefly.automation.step.rerunNone")}</List.Item>
         <List.Item>{t("firefly.automation.step.split")}</List.Item>
         <List.Item>{s?.firefly_auto_merge ? t("firefly.automation.step.merge") : t("firefly.automation.step.mergeOff")}</List.Item>
+        <List.Item>{t("firefly.automation.step.budgets")}</List.Item>
       </List>
       <Text size="xs" c="dimmed" mb="sm">
         {s?.firefly_automation_cron ? t("firefly.automation.scheduled", { cron: String(s.firefly_automation_cron) }) : t("firefly.automation.manualOnly")}
@@ -332,6 +333,9 @@ function RunPanel() {
                 ? t("firefly.automation.wouldMerge", { n: result.merge.would_merge.length })
                 : t("firefly.duplicates.done", { n: result.merge.merged, failed: 0 })}
             </Text>
+          )}
+          {result.budgets && result.budgets.status !== "no_group" && (
+            <Text size="sm">{t(`firefly.automation.budgetsStatus.${result.budgets.status}`)}</Text>
           )}
         </Stack>
       )}

@@ -346,7 +346,7 @@ async def apply_proposals(
     if ids:
         q = q.where(FireflyProposalORM.id.in_(ids))
     rows = (await session.execute(q.order_by(FireflyProposalORM.tx_date))).scalars().all()
-    stats = {"applied": 0, "failed": 0, "errors": []}
+    stats: dict[str, Any] = {"applied": 0, "failed": 0, "errors": [], "dates": []}
     prefix = config.firefly_tag_prefix
     known = {str((c.get("attributes") or {}).get("name") or "") for c in await client.list_categories()} if rows else set()
     for done, p in enumerate(rows):
@@ -369,6 +369,7 @@ async def apply_proposals(
             p.status, p.error, p.applied_at = "applied", None, datetime.now(UTC)
             _audit(session, actor, "firefly_apply", p, f"split into {n}: {p.description[:200]} {p.amount}")
             stats["applied"] += 1
+            stats["dates"].append(p.tx_date.isoformat())
         except (FireflyError, ReviewError, KeyError) as exc:
             msg = str(exc)[:500] or type(exc).__name__
             p.status, p.error = "failed", msg

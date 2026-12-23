@@ -326,6 +326,7 @@ async def test_categorise_touches_only_the_listed_split_and_can_remember(app_cli
     assert r["rules_written"] == 1
     by_id = {a["id"]: a for a in (await app_client.get("/api/firefly/counterparties")).json()["accounts"]}
     assert by_id[13]["category"] == "Fees"
+    assert r["budgets"] == {"status": "no_group"}  # no budget rules yet
 
     bad = await app_client.post("/api/firefly/review/categorise", json={"items": [
         {"group_id": 1, "journal_id": 10, "category": "Typo"}]})
@@ -448,3 +449,14 @@ async def test_rules_export_round_trips(app_client, ff) -> None:
                                  "13;expense;Payment Provider;;"]
     r = (await app_client.post("/api/firefly/counterparties/import", json={"content": text})).json()
     assert r["error_count"] == 0 and r["mapped"] == 1 and r["without_rule"] == 1
+
+
+@pytest.mark.asyncio
+async def test_categorise_runs_budget_rules_over_the_changed_days(app_client, ff) -> None:
+    FakeFirefly.groups.append({"id": "40", "attributes": {"title": "PIQ – budgets", "active": True}})
+    r = (await app_client.post("/api/firefly/review/categorise", json={"items": [
+        {"group_id": 1, "journal_id": 10, "category": "Food", "account_id": 11},
+    ]})).json()
+    day = NOW.date().isoformat()
+    assert r["budgets"] == {"status": "ran", "start": day, "end": day}
+    assert ("trigger", day, day) in FakeFirefly.calls

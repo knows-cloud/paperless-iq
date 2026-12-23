@@ -92,14 +92,14 @@ function Uncategorised({ categories }: { categories: string[] }) {
               {t("firefly.review.uncategorised.apply", { n: ready.length })}
             </Button>
           </Group>
-          <Table.ScrollContainer minWidth={820}>
+          <Table.ScrollContainer minWidth={380}>
             <Table striped highlightOnHover verticalSpacing={4}>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={32} />
-                  <Table.Th>{t("firefly.review.col.date")}</Table.Th>
+                  <Table.Th visibleFrom="sm">{t("firefly.review.col.date")}</Table.Th>
                   <Table.Th>{t("firefly.review.col.counterparty")}</Table.Th>
-                  <Table.Th>{t("firefly.review.col.description")}</Table.Th>
+                  <Table.Th visibleFrom="md">{t("firefly.review.col.description")}</Table.Th>
                   <Table.Th ta="right">{t("firefly.review.col.amount")}</Table.Th>
                   <Table.Th>{t("firefly.review.col.category")}</Table.Th>
                 </Table.Tr>
@@ -114,9 +114,13 @@ function Uncategorised({ categories }: { categories: string[] }) {
                         <Checkbox size="xs" checked={selected.has(k)} disabled={!v}
                           aria-label={t("firefly.review.col.select")} onChange={e => toggle(k, e.currentTarget.checked)} />
                       </Table.Td>
-                      <Table.Td><Text size="xs">{new Date(r.date).toLocaleDateString(i18n.language)}</Text></Table.Td>
-                      <Table.Td><Text size="sm">{r.counterparty || "–"}</Text></Table.Td>
-                      <Table.Td maw={320}>
+                      <Table.Td visibleFrom="sm"><Text size="xs">{new Date(r.date).toLocaleDateString(i18n.language)}</Text></Table.Td>
+                      <Table.Td>
+                        <Text size="sm">{r.counterparty || "–"}</Text>
+                        <Text size="xs" c="dimmed" hiddenFrom="sm">{new Date(r.date).toLocaleDateString(i18n.language)}</Text>
+                        <Text size="xs" c="dimmed" hiddenFrom="md" lineClamp={1}>{r.description}</Text>
+                      </Table.Td>
+                      <Table.Td maw={320} visibleFrom="md">
                         <Text size="xs" c="dimmed" lineClamp={2}>{r.description}</Text>
                         {r.splits > 1 && <Badge size="xs" variant="outline">{t("firefly.review.split", { n: r.splits })}</Badge>}
                       </Table.Td>
@@ -125,7 +129,7 @@ function Uncategorised({ categories }: { categories: string[] }) {
                           {r.type === "deposit" ? "+" : "−"}{fmt.format(Number(r.amount))} {r.currency}
                         </Text>
                       </Table.Td>
-                      <Table.Td miw={230}>
+                      <Table.Td miw={170}>
                         <Group gap={4} wrap="nowrap">
                           <Select size="xs" searchable clearable data={categories} value={v || null}
                             placeholder={t("firefly.review.pick")}
@@ -170,7 +174,7 @@ function NewCounterparties({ categories }: { categories: string[] }) {
       ) : (list.data ?? []).length === 0 ? (
         <Text size="sm" c="dimmed">{t("firefly.review.newCounterparties.empty")}</Text>
       ) : (
-        <Table.ScrollContainer minWidth={760}>
+        <Table.ScrollContainer minWidth={380}>
           <Table striped verticalSpacing={4}>
             <Table.Tbody>
               {(list.data ?? []).map(a => (

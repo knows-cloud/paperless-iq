@@ -103,11 +103,13 @@ class FireflyClient:
             raise FireflyError("Unexpected Firefly III response shape.", resp.status_code)
         return data
 
-    async def _paged(self, path: str, params: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
+    async def _paged(
+        self, path: str, params: dict[str, Any] | None = None, page_size: int = 50,
+    ) -> AsyncIterator[dict[str, Any]]:
         """Yield every item of a paginated list endpoint."""
         page = 1
         while page <= _MAX_PAGES:
-            body = await self._request("GET", path, params={**(params or {}), "page": page, "limit": 50})
+            body = await self._request("GET", path, params={**(params or {}), "page": page, "limit": page_size})
             for item in body.get("data") or []:
                 yield item
             pag = (body.get("meta") or {}).get("pagination") or {}
@@ -132,8 +134,13 @@ class FireflyClient:
         return [a async for a in self._paged("/accounts", {"type": account_type})]
 
     async def list_transactions(self, start: str, end: str, tx_type: str = "all") -> list[dict[str, Any]]:
-        """Transaction groups with a date in [start, end] (``YYYY-MM-DD``)."""
-        return [g async for g in self._paged("/transactions", {"start": start, "end": end, "type": tx_type})]
+        """Transaction groups with a date in [start, end] (``YYYY-MM-DD``).
+
+        Large pages: 500 per request loads two years of bookings about five
+        times faster than Firefly's default page size.
+        """
+        params = {"start": start, "end": end, "type": tx_type}
+        return [g async for g in self._paged("/transactions", params, page_size=500)]
 
     async def search_transactions(self, query: str) -> list[dict[str, Any]]:
         """Firefly search syntax, e.g. ``description_contains:"AMZN" date_after:2026-01-01``."""
@@ -218,3 +225,40 @@ class FireflyClient:
     async def set_preference(self, name: str, data: Any) -> None:
         """Create or replace a user preference (Firefly's store is an upsert)."""
         await self._request("POST", "/preferences", json={"name": name, "data": data})
+
+    async def trigger_rule(self, rule_id: int | str, start: str, end: str) -> None:
+        """Apply one rule to existing transactions in [start, end]."""
+        await self._request("POST", f"/rules/{rule_id}/trigger", params={"start": start, "end": end})
+
+    # Subscriptions (called "bills" before Firefly 6.3; same objects)
+
+    async def list_subscriptions(self) -> list[dict[str, Any]]:
+        return [b async for b in self._paged("/subscriptions")]
+
+    async def create_subscription(self, body: dict[str, Any]) -> dict[str, Any]:
+        return (await self._request("POST", "/subscriptions", json=body)).get("data") or {}
+
+    async def update_subscription(self, sub_id: int | str, body: dict[str, Any]) -> dict[str, Any]:
+        """Firefly requires ``name`` in every update; other fields are partial."""
+        return (await self._request("PUT", f"/subscriptions/{sub_id}", json=body)).get("data") or {}
+
+    async def delete_subscription(self, sub_id: int | str) -> None:
+        await self._request("DELETE", f"/subscriptions/{sub_id}")
+
+    # Budgets
+
+    async def list_budgets(self) -> list[dict[str, Any]]:
+        return [b async for b in self._paged("/budgets")]
+
+    async def create_budget(self, body: dict[str, Any]) -> dict[str, Any]:
+        return (await self._request("POST", "/budgets", json=body)).get("data") or {}
+
+    async def update_budget(self, budget_id: int | str, body: dict[str, Any]) -> dict[str, Any]:
+        """Firefly requires ``name`` in every update; other fields are partial."""
+        return (await self._request("PUT", f"/budgets/{budget_id}", json=body)).get("data") or {}
+
+    async def delete_budget(self, budget_id: int | str) -> None:
+        await self._request("DELETE", f"/budgets/{budget_id}")
+
+    async def list_budget_limits(self, start: str, end: str) -> list[dict[str, Any]]:
+        return [x async for x in self._paged("/budget-limits", {"start": start, "end": end})]
