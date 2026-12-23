@@ -24,10 +24,19 @@ export function CounterpartyRow({ a, categories, onError }: { a: FireflyCounterp
   const [ignored, setIgnored] = useState(a.ignored);
   const dirty = category !== a.category || !sameTags(tags, a.tags) || ignored !== a.ignored;
   const save = useMutation({
-    mutationFn: () => api.updateFireflyCounterparty(a.id, category, category ? tags : [], !category && ignored),
-    onSuccess: () => {
+    mutationFn: async () => {
+      const r = await api.updateFireflyCounterparty(a.id, category, category ? tags : [], !category && ignored);
+      // Ask here: the refresh below remounts this row, which would drop any dialog state.
+      if (r.uncategorised > 0 && window.confirm(t("firefly.backfill.confirm", { name: a.name, category, n: r.uncategorised }))) {
+        const done = await api.backfillFireflyCounterparty(a.id, category);
+        if (done.failed.length) onError(t("firefly.backfill.failed", { n: done.failed.length, error: done.failed[0].error }));
+      }
+    },
+    // onSettled: the rule is saved even if the backfill fails.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ["ff-counterparties"] });
       qc.invalidateQueries({ queryKey: ["ff-new-counterparties"] });
+      qc.invalidateQueries({ queryKey: ["ff-uncategorised"] });
     },
     onError: (e: Error) => onError(e.message),
   });

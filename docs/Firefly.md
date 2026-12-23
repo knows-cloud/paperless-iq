@@ -53,6 +53,10 @@ Spellings are stored as `piq:alias` / `piq:pattern` / `piq:exclude` lines in the
 
 **Find duplicates** suggests accounts that are probably the same counterparty (equal names after removing card prefixes, legal forms and order numbers) and accounts that match another account's pattern. Pick the name to keep and merge: every booking is moved, spellings and the category rule are folded into the remaining account, and the merged account is deleted once it is empty.
 
+### Existing bookings without category
+
+A rule only fires for **new** bookings. So when you save a rule, Paperless IQ counts this account's withdrawals and deposits without a category (all time) and asks whether to apply the category, and the rule's tags, to them. If you decline, only the rule is written. After a merge into an account with a rule, the result box above the duplicate list offers the same for the bookings the merge moved. If a merge fails part-way, it offers the ones already moved, provided the remaining account has its own rule; confirm that before you retry the merge, because the new result replaces the offer. Merges done by an automation run make no offer; categorise those bookings in the Review tab or save the rule again. If the rule was changed after the question was asked, nothing is written. A category that is already set is never overwritten, every batch is recorded in the audit log, and the budget rules run over the affected days afterwards.
+
 ### Import and export
 
 Under **Settings → Firefly III → Data exchange (CSV)** you can export and import the category rules and, separately, the spellings as CSV. Imports always show a check first; if a spelling already belongs to an automatically created duplicate account, the import offers to merge those duplicates first. Exports neutralise values that a spreadsheet would treat as formulas.

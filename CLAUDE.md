@@ -11,7 +11,7 @@ that keep the codebase consistent.
 | File | What it covers |
 |------|---------------|
 | `docs/ARCHITECTURE.md` | System diagram, all backend modules, frontend tree, three key data flows, async patterns, security |
-| `docs/DECISIONS.md` | Design decisions (D-01–D-28) — each has Decision, Rationale, and an explicit Rule |
+| `docs/DECISIONS.md` | Design decisions — each has Decision, Rationale, and an explicit Rule |
 | `docs/SETTINGS.md` | User-facing reference for every setting + its caveats (score semantics, re-index triggers, reranker cost). Mirrored to the GitHub Wiki by `.github/workflows/wiki-sync.yml`. |
 
 
