@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Run the pre-push gates: check.sh [all|backend|frontend]   (default: all)
+#
+# Prints one PASS/FAIL line per gate, keeps the full output in a new log directory under
+# $TMPDIR, runs every gate even after a failure and exits 1 if any of them failed.
+# Needs uv and npm on PATH, and `npm ci` run once in frontend/.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+target=${1:-all}
+case $target in
+  all | backend | frontend) ;;
+  *)
+    echo "usage: $0 [all|backend|frontend]" >&2
+    exit 2
+    ;;
+esac
+
+log_dir=$(mktemp -d "${TMPDIR:-/tmp}/piq-check.XXXXXX")
+failed=0
+
+# name, command...
+gate() {
+  local name=$1 log="$log_dir/$1.log"
+  shift
+  if "$@" >"$log" 2>&1; then
+    echo "PASS $name"
+  else
+    echo "FAIL $name (log: $log)"
+    failed=1
+  fi
+}
+
+# A subshell body, so the cd does not leak into later gates.
+in_frontend() (
+  cd frontend && "$@"
+)
+
+if [[ $target != frontend ]]; then
+  gate ruff uv run ruff check backend
+  gate bandit uv run bandit -rq backend --severity-level medium
+  gate pytest uv run pytest -q
+fi
+# Repository-wide, so it runs for every target.
+gate outgoing scripts/check-outgoing.sh
+if [[ $target != backend ]]; then
+  # --no: fail instead of downloading a package when node_modules is missing.
+  gate tsc in_frontend npx --no tsc --noEmit
+  gate eslint in_frontend npm run lint
+  gate i18n in_frontend npm run check:i18n
+fi
+
+echo "logs: $log_dir"
+exit "$failed"

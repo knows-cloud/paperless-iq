@@ -505,6 +505,9 @@ uv sync
 # Run tests
 uv run pytest
 
+# Run all pre-push gates (needs `npm ci` in frontend/ once)
+make check
+
 # Run dev server (not for Docker use)
 uv run uvicorn backend.main:app --reload
 
