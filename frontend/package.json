@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "smoke": "node scripts/smoke-render.mjs",
     "lint": "eslint src --max-warnings=0",
     "knip": "knip",
     "check:i18n": "node scripts/check-i18n.mjs"
