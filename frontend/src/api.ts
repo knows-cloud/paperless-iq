@@ -585,9 +585,9 @@ export const api = {
   updateFireflyCounterparty: (id: number, category: string, tags: string[], ignored = false) =>
     request<{ account_id: number; category: string; tags: string[]; ignored: boolean; rules: FireflyRuleStats; uncategorised: number }>(
       `/firefly/counterparties/${id}`, { method: "PUT", body: JSON.stringify({ category, tags, ignored }) }),
-  backfillFireflyCounterparty: (id: number, journalIds?: number[]) =>
+  backfillFireflyCounterparty: (id: number, category: string, journalIds?: number[]) =>
     request<Omit<FireflyCategoriseResult, "rules_written">>(
-      `/firefly/counterparties/${id}/backfill`, { method: "POST", body: JSON.stringify({ journal_ids: journalIds ?? null }) }),
+      `/firefly/counterparties/${id}/backfill`, { method: "POST", body: JSON.stringify({ category, journal_ids: journalIds ?? null }) }),
   importFireflyCounterparties: (content: string, dryRun: boolean) =>
     request<FireflyCounterpartyImport>("/firefly/counterparties/import", { method: "POST", body: JSON.stringify({ content, dry_run: dryRun }) }),
   previewFireflyCounterpartyRules: (days: number) =>

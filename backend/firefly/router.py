@@ -170,6 +170,7 @@ class CounterpartyUpdate(BaseModel):
 
 
 class CounterpartyBackfill(BaseModel):
+    category: str = Field(max_length=255)  # the category the user confirmed
     journal_ids: list[int] | None = Field(default=None, max_length=10_000)  # None = all uncategorised
 
 
@@ -704,6 +705,9 @@ def make_router(
             rule = state.mapping.get(account_id)
             if rule is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This account has no category rule.")
+            if rule.category != body.category:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                    detail="The category rule has changed in the meantime. Nothing was written.")
             try:
                 result = await uncategorised.backfill_account(
                     session, client, account_id, rule, known, _actor(request), body.journal_ids,
@@ -936,20 +940,20 @@ def make_router(
         group = get_config().firefly_counterparty_group
         done, errors = [], []
         merged_ids: set[int] = set()
-        # Per target: moved bookings without category, and the rule the target ends up with.
-        moved_open: dict[int, list[int]] = {}
-        rules: dict[int, cp.Assignment | None] = {}
-        target_names: dict[int, str] = {}
+        moved_open: dict[int, list[int]] = {}  # per target: moved bookings without category
         for n, (src, dst) in enumerate(pairs, 1):
             runner.progress(n - 1, len(pairs))
+            moved: list[int] = []
             try:
-                result = await al.merge(client, src, dst)
+                result = await al.merge(client, src, dst, moved_open=moved)
             except (al.AliasError, FireflyError) as exc:
                 errors.append({"source": src, "target": dst, "error": getattr(exc, "generic", str(exc))})
+                # What was moved before the failure is on the target now; the rest stays on the source.
+                moved_open[src] = [j for j in moved_open.get(src, []) if j not in moved]
+                moved_open.setdefault(dst, []).extend(moved)
                 continue
             # A source that was itself a target earlier in this run hands its bookings on.
-            moved_open.setdefault(dst, []).extend(moved_open.pop(src, []) + result.pop("uncategorised"))
-            target_names[dst] = result["target"]
+            moved_open.setdefault(dst, []).extend(moved_open.pop(src, []) + moved)
 
             def change(m: dict[int, cp.Assignment], s: int = src, d: int = dst) -> None:
                 if s in m:
@@ -958,11 +962,10 @@ def make_router(
                     m.pop(s)
             async with cp_lock:
                 state = await cp.safe_read_state(client, group)
-                new = dict(state.mapping)
                 if src in state.mapping:
+                    new = dict(state.mapping)
                     change(new)
                     await cp.write_mapping(client, group, new, state)
-                rules[dst] = new.get(dst)
             await cp.set_ignored(session, src, "", False)
             cp.audit(session, actor, dst, result["target"],
                      f"Merged {result['source']!r} (#{src}) into #{dst}: {result['moved']} bookings moved,"
@@ -985,11 +988,17 @@ def make_router(
         await session.commit()
         runner.progress(len(pairs), len(pairs))
         _invalidate_accounts()
-        target_names.update({r["id"]: r["name"] for r in renamed})
-        backfill = [
-            {"account_id": d, "name": target_names[d], "category": rule.category, "journal_ids": ids}
-            for d, ids in moved_open.items() if ids and (rule := rules.get(d))
-        ]
+        backfill: list[dict[str, Any]] = []
+        if any(moved_open.values()):
+            try:
+                mapped = (await cp.safe_read_state(client, group)).mapping
+                account_names = {a["id"]: a["name"] for a in await _accounts(client)}
+                backfill = [
+                    {"account_id": d, "name": account_names[d], "category": rule.category, "journal_ids": ids}
+                    for d, ids in moved_open.items() if ids and (rule := mapped.get(d))
+                ]
+            except FireflyError as exc:  # the merge is done — a failed offer must not fail the job
+                logger.warning("Firefly read for the merge backfill offer failed: %s", exc.generic)
         return {"merged": len(done), "results": done, "errors": errors, "renamed": renamed, "backfill": backfill}
 
     @router.post("/counterparties/merge", dependencies=module_deps)

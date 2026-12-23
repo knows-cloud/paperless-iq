@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.firefly import counterparties as cp
 from backend.firefly import importer_status, uncategorised
+from backend.firefly.client import FireflyError
 from backend.orm_models import AuditLogORM, FireflyCounterpartyIgnoreORM
 
 GROUP = "PIQ – counterparty categories"
@@ -375,6 +376,15 @@ def _writes() -> list[str]:
     return [c[1] for c in FakeFirefly.calls if c[0] == "put_group"]
 
 
+async def _merge(app_client, source: int, target: int) -> dict:
+    await app_client.post("/api/firefly/counterparties/merge", json={"pairs": [[source, target]]})
+    state = (await app_client.get("/api/firefly/job")).json()
+    while state["running"]:
+        await asyncio.sleep(0.01)
+        state = (await app_client.get("/api/firefly/job")).json()
+    return state["stats"]
+
+
 @pytest.mark.asyncio
 async def test_saving_a_rule_offers_and_applies_only_the_uncategorised_bookings(app_client, ff) -> None:
     _add_booking(5, 11)
@@ -388,7 +398,7 @@ async def test_saving_a_rule_offers_and_applies_only_the_uncategorised_bookings(
     assert saved["uncategorised"] == 3
     assert _writes() == []  # declining leaves the bookings as they are
 
-    r = (await app_client.post("/api/firefly/counterparties/11/backfill", json={})).json()
+    r = (await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food"})).json()
     assert r["categorised"] == 3 and r["failed"] == [] and r["skipped"] == []
     assert sorted(_writes()) == ["1", "5", "6"]
     assert [_split(g)["category_name"] for g in (1, 5, 6)] == ["Food", "Food", "Food"]
@@ -402,9 +412,36 @@ async def test_saving_a_rule_offers_and_applies_only_the_uncategorised_bookings(
 
 @pytest.mark.asyncio
 async def test_backfill_needs_a_rule_and_removing_a_rule_offers_nothing(app_client, ff) -> None:
-    assert (await app_client.post("/api/firefly/counterparties/11/backfill", json={})).status_code == 404
+    assert (await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food"})).status_code == 404
     r = (await app_client.put("/api/firefly/counterparties/11", json={"category": ""})).json()
     assert r["uncategorised"] == 0 and _writes() == []
+
+
+@pytest.mark.asyncio
+async def test_backfill_writes_nothing_if_the_rule_changed_since_the_offer(app_client, ff) -> None:
+    await app_client.put("/api/firefly/counterparties/11", json={"category": "Food"})
+    await app_client.put("/api/firefly/counterparties/11", json={"category": "Fees"})
+    r = await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food"})
+    assert r.status_code == 409
+    assert _writes() == [] and _split(1)["category_name"] is None
+
+
+@pytest.mark.asyncio
+async def test_merge_that_fails_part_way_still_offers_the_moved_bookings(app_client, ff) -> None:
+    await app_client.put("/api/firefly/counterparties/11", json={"category": "Food"})
+    _add_booking(5, 14)
+    _add_booking(6, 14)
+    put_group = FakeFirefly.put_group
+
+    async def fail_second(self, gid, body):
+        if str(gid) == "6":
+            raise FireflyError("Firefly is unavailable.")
+        return await put_group(self, gid, body)
+
+    with patch.object(FakeFirefly, "put_group", fail_second):
+        stats = await _merge(app_client, 14, 11)
+    assert stats["merged"] == 0 and len(stats["errors"]) == 1
+    assert stats["backfill"] == [{"account_id": 11, "name": "Bakery", "category": "Food", "journal_ids": [5]}]
 
 
 @pytest.mark.asyncio
@@ -413,17 +450,13 @@ async def test_merge_offers_the_rule_for_the_moved_bookings_only(app_client, ff)
     _add_booking(5, 14)
     _add_booking(6, 14, category="Fees")
 
-    await app_client.post("/api/firefly/counterparties/merge", json={"pairs": [[14, 11]]})
-    state = (await app_client.get("/api/firefly/job")).json()
-    while state["running"]:
-        await asyncio.sleep(0.01)
-        state = (await app_client.get("/api/firefly/job")).json()
+    stats = await _merge(app_client, 14, 11)
     offer = {"account_id": 11, "name": "Bakery", "category": "Food", "journal_ids": [5]}
-    assert state["stats"]["backfill"] == [offer]
+    assert stats["backfill"] == [offer]
     assert _split(5)["category_name"] is None  # the merge itself categorises nothing
 
     FakeFirefly.calls.clear()
-    r = (await app_client.post("/api/firefly/counterparties/11/backfill", json={"journal_ids": [5]})).json()
+    r = (await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food", "journal_ids": [5]})).json()
     assert r["categorised"] == 1 and _writes() == ["5"]
     assert _split(1)["category_name"] is None  # the target's older booking was not part of the offer
     assert _split(6)["category_name"] == "Fees"

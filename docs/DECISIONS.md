@@ -336,7 +336,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-29 · A counterparty rule reaches existing bookings only after a separate confirmation
 
-**Decision:** Saving a counterparty rule or merging accounts writes no category to existing bookings. Both return what could be categorised (`uncategorised` on the save response, `backfill` in the merge job stats), and `POST /firefly/counterparties/{id}/backfill` does the write once the user confirms. A merge offers it in its result box rather than through a tick box in the merge dialog.
+**Decision:** Saving a counterparty rule or merging accounts writes no category to existing bookings. Both return what could be categorised (`uncategorised` on the save response, `backfill` in the merge job stats), and `POST /firefly/counterparties/{id}/backfill` does the write once the user confirms. The request carries the confirmed category; if the account's rule has another one by then, it answers 409 and writes nothing. A merge offers it in its result box rather than through a tick box in the merge dialog.
 
 **Rationale:** A Firefly rule only fires for new bookings, and the merge moves bookings with `apply_rules: false`. A merge is a background job with several callers; asking afterwards covers all of them and shows the real number of affected bookings before anything is written.
 

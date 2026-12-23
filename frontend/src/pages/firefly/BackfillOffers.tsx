@@ -10,9 +10,10 @@ export function BackfillOffers({ offers, onError }: { offers: FireflyBackfillOff
   const qc = useQueryClient();
   const [done, setDone] = useState<Record<string, number>>({});
   const apply = useMutation({
-    mutationFn: (o: FireflyBackfillOffer) => api.backfillFireflyCounterparty(o.account_id, o.journal_ids),
+    mutationFn: (o: FireflyBackfillOffer) => api.backfillFireflyCounterparty(o.account_id, o.category, o.journal_ids),
     onSuccess: (r, o) => {
-      setDone(d => ({ ...d, [o.journal_ids.join()]: r.categorised }));
+      // Keep the button while something failed, so it can be retried.
+      if (!r.failed.length) setDone(d => ({ ...d, [o.journal_ids.join()]: r.categorised }));
       qc.invalidateQueries({ queryKey: ["ff-uncategorised"] });
       if (r.failed.length) onError(t("firefly.backfill.failed", { n: r.failed.length, error: r.failed[0].error }));
     },

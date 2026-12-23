@@ -55,7 +55,7 @@ Spellings are stored as `piq:alias` / `piq:pattern` / `piq:exclude` lines in the
 
 ### Existing bookings without category
 
-A rule only fires for **new** bookings. So when you save a rule, Paperless IQ counts this account's withdrawals and deposits without a category (all time) and asks whether to apply the category, and the rule's tags, to them. If you decline, only the rule is written. After a merge into an account with a rule, the result box above the duplicate list offers the same for the bookings the merge moved. A category that is already set is never overwritten, every batch is recorded in the audit log, and the budget rules run over the affected days afterwards.
+A rule only fires for **new** bookings. So when you save a rule, Paperless IQ counts this account's withdrawals and deposits without a category (all time) and asks whether to apply the category, and the rule's tags, to them. If you decline, only the rule is written. After a merge into an account with a rule, the result box above the duplicate list offers the same for the bookings the merge moved. If a merge fails part-way, it offers the ones already moved, provided the remaining account has its own rule; confirm that before you retry the merge, because the new result replaces the offer. If the rule was changed after the question was asked, nothing is written. A category that is already set is never overwritten, every batch is recorded in the audit log, and the budget rules run over the affected days afterwards.
 
 ### Import and export
 
