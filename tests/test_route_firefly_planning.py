@@ -46,10 +46,15 @@ class FakeFirefly:
             cls.tx[str(gid)] = {"id": str(gid), "attributes": {"transactions": [_tx(gid, day, amount, dest_id, dest, cat, **kw)]}}
 
         first = TODAY.replace(day=1)
+        # The last 12 due dates up to today, including the current month; otherwise
+        # recurring payments would count as ended late in the month and the tests fail by date.
+        for day, amount, dest_id, dest, cat in ((3, "12.99", 11, "Streamflix", "Media"),
+                                                (1, "750.00", 12, "Landlord Example", "Rent")):
+            due = [pl.add_months(first, -i).replace(day=day) for i in range(13)]
+            for d in [d for d in due if d <= TODAY][:12]:
+                add(d, amount, dest_id, dest, cat)
         for i in range(1, 13):
             m = pl.add_months(first, -i)
-            add(m.replace(day=3), "12.99", 11, "Streamflix", "Media")
-            add(m.replace(day=1), "750.00", 12, "Landlord Example", "Rent")
             for k, day in enumerate((4, 12, 19, 26)):
                 add(m.replace(day=day), f"{40 + (i * 7 + k * 13) % 35}.{(i * k) % 100:02d}", 13, "Grocer Example", "Groceries")
             add(m.replace(day=(i * 5) % 25 + 2), f"{20 + (i * 9) % 30}.00", 14, "Bistro Example", "Eating out")
@@ -255,10 +260,17 @@ async def test_update_budget_amount_only_for_auto_budgets(app_client, ff) -> Non
     assert (await app_client.put("/api/firefly/planning/budgets/4", json={"amount": "300"})).status_code == 400
 
 
-def test_dates_in_fake_are_complete_months() -> None:
+def test_dates_in_fake() -> None:
     FakeFirefly.reset()
-    days = sorted(date.fromisoformat(g["attributes"]["transactions"][0]["date"][:10]) for g in FakeFirefly.tx.values())
-    assert days[-1] < TODAY.replace(day=1) and days[0] >= TODAY.replace(day=1) - timedelta(days=370)
+    first = TODAY.replace(day=1)
+    by_category: dict[str, list[date]] = {}
+    for g in FakeFirefly.tx.values():
+        t = g["attributes"]["transactions"][0]
+        by_category.setdefault(t["category_name"], []).append(date.fromisoformat(t["date"][:10]))
+    assert min(min(days) for days in by_category.values()) >= first - timedelta(days=370)
+    # variable spending only in complete months, recurring payments up to today
+    assert all(max(by_category[c]) < first for c in ("Groceries", "Eating out"))
+    assert all(len(by_category[c]) == 12 and max(by_category[c]) <= TODAY for c in ("Media", "Rent"))
 
 
 @pytest.mark.asyncio
