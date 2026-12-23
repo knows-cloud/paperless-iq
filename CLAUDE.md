@@ -110,10 +110,13 @@ frontend/src/
 ## Before You Commit / Push
 
 Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub** and fix
-every `FAIL` — do not rely on CI to catch it. It runs all local gates (`check-backend` /
-`check-frontend` run one side), prints one line per gate and names the log of a failed one.
-It needs `uv` and `npm` on PATH and `npm ci` run once in `frontend/`. CI additionally runs
-dependency audits.
+every `FAIL` — do not rely on CI to catch it. It runs ruff, bandit, pytest, the
+outgoing-data check, `tsc`, ESLint and the i18n check (`check-backend` / `check-frontend`
+run one side), prints one line per gate and names the log of a failed one. It needs `uv`
+and `npm` on PATH and `npm ci` run once in `frontend/`. A green run does not guarantee a
+green CI: CI also runs the dependency audits, the frontend build with a browser smoke test
+(`npm run build`, `npm run smoke`) and, when Python dependencies change, a smoke test of
+the optional extras.
 
 What the script cannot check:
 
@@ -192,8 +195,10 @@ reads it at runtime via the installed package dist-info. `frontend/package.json`
 be kept in sync manually — never bump one without the other.
 CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests the
 `outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
-`ruff check backend`, `bandit -rq backend --severity-level medium`, then pytest; the
-frontend job runs `tsc`, `eslint`, `npm run check:i18n`, and **last** a delta audit
+`pip-audit`, `ruff check backend`, `bandit -rq backend --severity-level medium`, then
+pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
+the frontend job runs `tsc`, `eslint`, `npm run check:i18n`, `npm run build`,
+`npm run smoke` (the built app in headless Chrome), and **last** a delta audit
 (`.github/scripts/check-npm-audit-delta.py`) that fails only on advisories the PR
 *introduces*. Advisories already on `main` are caught by the daily
 `.github/workflows/audit-sweep.yml`, which opens a tracking issue instead of blocking
