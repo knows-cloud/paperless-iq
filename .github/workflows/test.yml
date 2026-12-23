@@ -99,6 +99,14 @@ jobs:
       - name: i18n completeness check
         run: npm run check:i18n
 
+      - name: Build
+        run: npm run build
+
+      # tsc, eslint and the build all pass when react and react-dom differ, yet
+      # the page stays blank (v1.1.1). Only a browser notices.
+      - name: Render the built app in a browser
+        run: npm run smoke
+
       # Audit runs LAST on purpose.  When it ran first, a single advisory
       # published against an unchanged dependency (nanoid, 2026-08-08) turned
       # twelve open PRs red and suppressed all tsc/eslint/i18n signal on every
@@ -113,3 +121,43 @@ jobs:
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
         run: python3 .github/scripts/check-npm-audit-delta.py
+
+  # rerank-local and qdrant-hybrid are imported lazily, so pytest is green even
+  # when an update breaks them. Only runs its steps when Python dependencies
+  # change: the extras pull in torch.
+  extras:
+    name: Optional extras (smoke)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect Python dependency changes
+        id: deps
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch origin "$BASE_REF" --depth=1
+          if git diff --quiet "origin/$BASE_REF" HEAD -- uv.lock pyproject.toml .github/scripts/smoke-extras.py; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install uv
+        if: steps.deps.outputs.changed == 'true'
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+
+      - name: Install all extras
+        if: steps.deps.outputs.changed == 'true'
+        run: uv sync --all-extras
+
+      - name: Run the reranker and load the sparse encoder
+        if: steps.deps.outputs.changed == 'true'
+        run: uv run --no-sync python .github/scripts/smoke-extras.py
