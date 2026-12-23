@@ -123,6 +123,19 @@ backend is ruff-clean; always run ruff yourself.
 7. If you changed the DB schema, generate an Alembic migration (`alembic revision --autogenerate`) — never inline `ALTER`/`create_all` (see D-21)
 8. If you changed a design decision, update `docs/DECISIONS.md`
 9. If you changed the module structure, update `docs/ARCHITECTURE.md`
+10. Invent test data; never derive it from real bookings/documents; run `scripts/check-outgoing.sh`
+
+The repository is public. `scripts/check-outgoing.sh [range]` (default `origin/main..HEAD`)
+fails on a commit e-mail or `Co-authored-by` address that is not a GitHub noreply address,
+a Claude session link in a commit message, or a private IPv4 address or IBAN in added
+lines. Each commit is checked on its own, so removing the value in a later commit is not
+enough — rewrite the commit that added it. Allowed placeholders: `192.168.1.x`,
+`10.0.0.x`, `192.0.2.x`, `DE00…` IBANs. CI runs it on every pull request; enable the same
+check as `commit-msg` and `pre-push` hooks once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
 
 ---
 
@@ -176,7 +189,8 @@ Releases entry.
 `pyproject.toml` is the canonical version. `importlib.metadata.version("paperless-iq")`
 reads it at runtime via the installed package dist-info. `frontend/package.json` must
 be kept in sync manually — never bump one without the other.
-CI mirrors the lint/test gates (`.github/workflows/test.yml`): the backend job runs
+CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests the
+`outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
 `ruff check backend`, `bandit -rq backend --severity-level medium`, then pytest; the
 frontend job runs `tsc`, `eslint`, `npm run check:i18n`, and **last** a delta audit
 (`.github/scripts/check-npm-audit-delta.py`) that fails only on advisories the PR
