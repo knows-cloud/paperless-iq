@@ -130,8 +130,9 @@ fails on a commit e-mail or `Co-authored-by` address that is not a GitHub norepl
 a Claude session link in a commit message, or a private IPv4 address or IBAN in added
 lines. Each commit is checked on its own, so removing the value in a later commit is not
 enough — rewrite the commit that added it. Allowed placeholders: `192.168.1.x`,
-`10.0.0.x`, `192.0.2.x`, `DE00…` IBANs. CI runs it on every pull request; enable the same
-check as `commit-msg` and `pre-push` hooks once per clone:
+`10.0.0.x`, `192.0.2.x`, `DE00…` IBANs. It does not check IPv6 addresses, binary files,
+branch names, tag metadata or PR text — review those yourself. CI runs it on every pull
+request; enable the same check as `commit-msg` and `pre-push` hooks once per clone:
 
 ```bash
 git config core.hooksPath .githooks
