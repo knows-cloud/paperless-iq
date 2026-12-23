@@ -43,19 +43,19 @@ async def test_get_settings_returns_200(app_client) -> None:
 @pytest.mark.asyncio
 async def test_get_settings_credentials_masked(app_client) -> None:
     """Credential fields must be masked — no plaintext, no 'PAPERLESS_TOKEN'."""
-    resp = await app_client.get("/api/settings")
-    assert resp.status_code == 200
-    body_text = resp.text
+    from backend.main import _settings_svc
+    from backend.settings_service import REDACTED_PLACEHOLDER
 
-    assert "PAPERLESS_TOKEN" not in body_text
-    body = resp.json()
-    assert "llm_credentials" in body
-    cred_val = body.get("llm_credentials", "")
-    if cred_val:
-        # Either empty or the masked placeholder — never raw plaintext
-        assert cred_val in ("••••••••", "__MASKED__", ""), (
-            f"llm_credentials not properly masked: {cred_val!r}"
-        )
+    _settings_svc._config = _settings_svc.config.model_copy(
+        update={"llm_credentials": b"synthetic-credential"}
+    )
+
+    resp = await app_client.get("/api/settings")
+
+    assert resp.status_code == 200
+    assert "PAPERLESS_TOKEN" not in resp.text
+    assert "synthetic-credential" not in resp.text
+    assert resp.json()["llm_credentials"] == REDACTED_PLACEHOLDER
 
 
 @pytest.mark.asyncio
