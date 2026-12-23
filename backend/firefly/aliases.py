@@ -319,11 +319,18 @@ async def merge(
         raise AliasError("Only two expense accounts or two revenue accounts can be merged.")
     groups = await client.list_account_transactions(source_id)
     moved = 0
+    uncategorised: list[int] = []  # moved bookings the target's category rule can be offered for
     for n, g in enumerate(groups, 1):
         body, m = _retarget_body(g, source_id, target_id)
         if m:
             await client.put_group(g["id"], body)
             moved += m
+            uncategorised += [
+                int(t["transaction_journal_id"]) for t in (g.get("attributes") or {}).get("transactions") or []
+                if str(source_id) in (str(t.get("source_id")), str(t.get("destination_id")))
+                and t.get("type") in ("withdrawal", "deposit")
+                and not (t.get("category_name") or t.get("category_id"))
+            ]
         if progress:
             progress(n, len(groups))
     remaining = await client.count_account_transactions(source_id)
@@ -341,7 +348,7 @@ async def merge(
         await client.delete_account(source_id)
         deleted = True
     return {"moved": moved, "groups": len(groups), "remaining": remaining, "deleted": deleted,
-            "source": str(sa.get("name") or ""), "target": target_name}
+            "source": str(sa.get("name") or ""), "target": target_name, "uncategorised": uncategorised}
 
 
 # ── CSV import of spellings (migration from import tooling) ──────────────────

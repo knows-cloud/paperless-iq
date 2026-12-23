@@ -267,6 +267,9 @@ export interface FireflyCategoriseResult {
   categorised: number; skipped: Array<{ group_id: number; journal_id: number; reason: string }>;
   failed: Array<{ group_id: number; error: string }>; rules_written: number;
 }
+export interface FireflyBackfillOffer {
+  account_id: number; name: string; category: string; journal_ids: number[];
+}
 export interface FireflyImporterStatus {
   configured: boolean; error?: string; finished?: string | null; ok?: boolean | null; imported?: number | null;
   errors?: number | null; last_success?: string | null; consent_valid_until?: string | null;
@@ -580,8 +583,11 @@ export const api = {
   getFireflyCounterparties: (refresh = false) =>
     request<FireflyCounterpartyList>(`/firefly/counterparties${refresh ? "?refresh=true" : ""}`),
   updateFireflyCounterparty: (id: number, category: string, tags: string[], ignored = false) =>
-    request<{ account_id: number; category: string; tags: string[]; ignored: boolean; rules: FireflyRuleStats }>(
+    request<{ account_id: number; category: string; tags: string[]; ignored: boolean; rules: FireflyRuleStats; uncategorised: number }>(
       `/firefly/counterparties/${id}`, { method: "PUT", body: JSON.stringify({ category, tags, ignored }) }),
+  backfillFireflyCounterparty: (id: number, journalIds?: number[]) =>
+    request<Omit<FireflyCategoriseResult, "rules_written">>(
+      `/firefly/counterparties/${id}/backfill`, { method: "POST", body: JSON.stringify({ journal_ids: journalIds ?? null }) }),
   importFireflyCounterparties: (content: string, dryRun: boolean) =>
     request<FireflyCounterpartyImport>("/firefly/counterparties/import", { method: "POST", body: JSON.stringify({ content, dry_run: dryRun }) }),
   previewFireflyCounterpartyRules: (days: number) =>

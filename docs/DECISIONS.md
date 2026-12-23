@@ -331,3 +331,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** `main.py` already holds every route, both automation loops and the background tasks (~4 500 lines). An optional integration with its own client, data model and UI has no reason to grow it further, and keeping it in a package means it can be disabled, tested and reviewed on its own.
 
 **Rule:** A module is **off by default** (`<module>_enabled = False`) and must not change behaviour for installs that don't enable it. Module routes use the same `require_perm` dependency and session rules (D-05) as core routes. Module settings stay on `PaperlessIQConfig` (one settings blob, D-13), and module secrets follow the four `settings_service.py` touchpoints from D-27. A module permission (`can_groom`, `can_firefly`) is registered in `_MODULE_PERMS` in `main.py` and is only effective while its module switch is on; module routes additionally return 404 while the module is off, so they stay closed in no-auth dev mode too. A credential that belongs to a URL is bound to that URL: changing the URL without re-entering the credential clears it. Note for debugging: since FastAPI 0.16x an included router appears in `app.routes` as a single `_IncludedRouter` entry, not as its individual paths.
+
+---
+
+## D-29 · A counterparty rule reaches existing bookings only after a separate confirmation
+
+**Decision:** Saving a counterparty rule or merging accounts writes no category to existing bookings. Both return what could be categorised (`uncategorised` on the save response, `backfill` in the merge job stats), and `POST /firefly/counterparties/{id}/backfill` does the write once the user confirms. A merge offers it in its result box rather than through a tick box in the merge dialog.
+
+**Rationale:** A Firefly rule only fires for new bookings, and the merge moves bookings with `apply_rules: false`. A merge is a background job with several callers; asking afterwards covers all of them and shows the real number of affected bookings before anything is written.
+
+**Rule:** Backfills go through `uncategorised.apply_categories`, which re-reads each split and skips it if it has a category by then. Never set a category on existing bookings without the user's confirmation.

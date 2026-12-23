@@ -169,6 +169,10 @@ class CounterpartyUpdate(BaseModel):
     ignored: bool = False
 
 
+class CounterpartyBackfill(BaseModel):
+    journal_ids: list[int] | None = Field(default=None, max_length=10_000)  # None = all uncategorised
+
+
 class CounterpartyImport(BaseModel):
     content: str = Field(max_length=MAX_FILE_BYTES)
     dry_run: bool = True
@@ -670,6 +674,13 @@ def make_router(
                     m.pop(account_id, None)
 
             stats = await _rewrite(client, change)
+            # The rule only fires for new bookings; the UI offers to backfill these.
+            open_count = 0
+            if category:
+                try:
+                    open_count = len(await uncategorised.account_uncategorised(client, account_id))
+                except FireflyError as exc:  # the rule is saved — a failed count must not fail the request
+                    logger.warning("Firefly count for backfill failed: %s", exc.generic)
         except FireflyError as exc:
             raise _bad_gateway(exc) from exc
         finally:
@@ -679,7 +690,33 @@ def make_router(
                  f"Counterparty rule: {category or '(none)'}{' [' + ' '.join(tags) + ']' if tags else ''}")
         await session.commit()
         return {"account_id": account_id, "category": category, "tags": list(tags),
-                "ignored": body.ignored and not category, "rules": stats}
+                "ignored": body.ignored and not category, "rules": stats, "uncategorised": open_count}
+
+    @router.post("/counterparties/{account_id}/backfill", dependencies=module_deps)
+    async def backfill_counterparty(
+        account_id: int, body: CounterpartyBackfill, request: Request, session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        """Apply the account's rule to its existing uncategorised bookings."""
+        known = set(await firefly_categories(force=True))
+        client = client_from_config(get_config())
+        try:
+            state = await cp.safe_read_state(client, get_config().firefly_counterparty_group)
+            rule = state.mapping.get(account_id)
+            if rule is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This account has no category rule.")
+            try:
+                result = await uncategorised.backfill_account(
+                    session, client, account_id, rule, known, _actor(request), body.journal_ids,
+                )
+            except uncategorised.CategoriseError as exc:
+                raise _bad_request(exc) from exc
+            if result["dates"]:
+                result["budgets"] = await _budget_rules_after(client, result["dates"])
+        except FireflyError as exc:
+            raise _bad_gateway(exc) from exc
+        finally:
+            await client.aclose()
+        return result
 
     @router.post("/counterparties/import", dependencies=module_deps)
     async def import_counterparties(
@@ -899,6 +936,10 @@ def make_router(
         group = get_config().firefly_counterparty_group
         done, errors = [], []
         merged_ids: set[int] = set()
+        # Per target: moved bookings without category, and the rule the target ends up with.
+        moved_open: dict[int, list[int]] = {}
+        rules: dict[int, cp.Assignment | None] = {}
+        target_names: dict[int, str] = {}
         for n, (src, dst) in enumerate(pairs, 1):
             runner.progress(n - 1, len(pairs))
             try:
@@ -906,6 +947,9 @@ def make_router(
             except (al.AliasError, FireflyError) as exc:
                 errors.append({"source": src, "target": dst, "error": getattr(exc, "generic", str(exc))})
                 continue
+            # A source that was itself a target earlier in this run hands its bookings on.
+            moved_open.setdefault(dst, []).extend(moved_open.pop(src, []) + result.pop("uncategorised"))
+            target_names[dst] = result["target"]
 
             def change(m: dict[int, cp.Assignment], s: int = src, d: int = dst) -> None:
                 if s in m:
@@ -914,10 +958,11 @@ def make_router(
                     m.pop(s)
             async with cp_lock:
                 state = await cp.safe_read_state(client, group)
+                new = dict(state.mapping)
                 if src in state.mapping:
-                    new = dict(state.mapping)
                     change(new)
                     await cp.write_mapping(client, group, new, state)
+                rules[dst] = new.get(dst)
             await cp.set_ignored(session, src, "", False)
             cp.audit(session, actor, dst, result["target"],
                      f"Merged {result['source']!r} (#{src}) into #{dst}: {result['moved']} bookings moved,"
@@ -940,7 +985,12 @@ def make_router(
         await session.commit()
         runner.progress(len(pairs), len(pairs))
         _invalidate_accounts()
-        return {"merged": len(done), "results": done, "errors": errors, "renamed": renamed}
+        target_names.update({r["id"]: r["name"] for r in renamed})
+        backfill = [
+            {"account_id": d, "name": target_names[d], "category": rule.category, "journal_ids": ids}
+            for d, ids in moved_open.items() if ids and (rule := rules.get(d))
+        ]
+        return {"merged": len(done), "results": done, "errors": errors, "renamed": renamed, "backfill": backfill}
 
     @router.post("/counterparties/merge", dependencies=module_deps)
     async def merge_counterparties(body: MergeRequest, request: Request) -> dict[str, Any]:
