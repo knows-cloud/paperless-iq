@@ -141,6 +141,7 @@ def test_wheel_versions_pass_only_in_uv_lock(repo: Repo) -> None:
         ("git", "--diff-merges=remerge", False),
         ("git", "--format=%B", False),
         ("git", "diff", True),
+        ("git", "var", True),
         ("sed", "-E", False),
         ("grep", "-E", False),
         ("grep", "-i", False),

@@ -91,8 +91,10 @@ commit_log() {
 
 if [[ ${1:-} == --commit-msg ]]; then
   label="pending commit"
-  check_address "$label" author "$(email_of GIT_AUTHOR_IDENT)"
-  check_address "$label" committer "$(email_of GIT_COMMITTER_IDENT)"
+  author=$(email_of GIT_AUTHOR_IDENT)
+  check_address "$label" author "$author"
+  committer=$(email_of GIT_COMMITTER_IDENT)
+  check_address "$label" committer "$committer"
   # Everything below the scissors line of `git commit -v` is not part of the message.
   message=$(sed '/^# -* >8 -*$/,$d' "$2")
   check_message "$label" "$message"
