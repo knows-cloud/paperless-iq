@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import AuditLogORM, SuggestionORM
-from backend.paperless_paging import next_page_url
+from backend.paperless_client import next_page_url
 
 logger = logging.getLogger(__name__)
 

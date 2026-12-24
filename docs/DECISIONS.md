@@ -236,13 +236,13 @@ The bootstrap problem (first admin has no permissions yet) is solved by `sync_ng
 
 ---
 
-## D-15 · `_paperless_list` handles all entity pagination
+## D-15 · `paperless_client.py` is the one way to talk to Paperless
 
-**Decision:** The private helper `_paperless_list(entity, extra_fields=None)` in `main.py` handles all pagination for Paperless NGX list endpoints. Functions like `list_tags`, `list_custom_fields`, `list_storage_paths` are one-liners that call this helper.
+**Decision:** `PaperlessNGXClient` in `backend/paperless_client.py` owns the connection to Paperless: one `httpx.AsyncClient`, created in the lifespan and closed on shutdown. `list_all(entity, fields)` handles pagination of list endpoints; `_paperless_list` in `main.py` only maps its errors to HTTP responses. `entity_maps()` is cached for 60 s and dropped on writes through the client. Some older call sites (in `main.py`, `grooming.py`, `approval_queue.py`) still build their own requests and are being moved over.
 
-**Rationale:** Paperless NGX paginates list responses. Before this helper existed, the pagination loop was copy-pasted across three functions. Copy-paste pagination is a common source of subtle bugs (off-by-one page numbers, wrong `next` URL extraction).
+**Rationale:** Paperless NGX paginates list responses. Before it was centralised, the pagination loop was copy-pasted across three functions. Copy-paste pagination is a common source of subtle bugs (off-by-one page numbers, wrong `next` URL extraction).
 
-**Rule:** Do not write a new pagination loop elsewhere in `main.py`. If a new list endpoint has non-standard response shape, extend `_paperless_list` with an `extra_fields` parameter or add a specific override — do not duplicate the loop.
+**Rule:** Do not write a new pagination loop or a new `httpx.AsyncClient` for Paperless. Add a method to `PaperlessNGXClient` (or pass extra `fields` to `list_all`). Never pass user input as `list_all`'s `entity`: it goes into the URL path.
 
 ---
 
@@ -294,7 +294,7 @@ The bootstrap problem (first admin has no permissions yet) is solved by `sync_ng
 
 **Rationale:** `create_missing` used to be a single bool OR-ed across the three policies, so `allow_new` on tags alone silently granted permission to create correspondents, document types *and* storage paths — defeating an explicit `existing_only` on each. Storage paths were worse: they had no policy at all, so they were created unconditionally whenever any other type allowed it. Separately, `bulk_approve` omitted `create_missing` entirely and so silently dropped new entities that single-approve would have created — the same click producing different results depending on which button you used. Auto-apply logging itself as `"human"` made unattended writes indistinguishable from reviewed ones in the audit log, which is precisely the confusion that surfaced this bug.
 
-**Rule:** `PaperlessNGXClient` deliberately has **no** entity-creation method — `create_entity()` existed as an unused second implementation and was removed. Don't re-add one: a creation path on the analyze-time client is how "created before the user approved" bugs get written. Analyze-time code may only read (`list_entities` / `list_entities_with_map`); the analyzer's mock is built with `spec=PaperlessNGXClient` so a write attempt raises rather than silently passing. Never widen `create_missing` to a bare truthy check — resolve it through `_may_create(create_missing, entity_type)` so an absent key means "don't create". Every new entity type that `_patch_paperless` learns to resolve needs its own key in `creation_policy_map` and its own `*_creation_policy` field on `PaperlessIQConfig`; a type with no policy defaults to False, never True. Any new approve() caller must decide explicitly between the bool (human authority) and the mapping (policy authority) — the default is `False`, which creates nothing.
+**Rule:** `PaperlessNGXClient` deliberately has **no** entity-creation method — `create_entity()` existed as an unused second implementation and was removed. Don't re-add one: a creation path on the analyze-time client is how "created before the user approved" bugs get written. Analyze-time code may only read (`list_entities` / `list_entities_with_map`), never `patch_document`; the analyzer's mock is built with `spec=PaperlessNGXClient` and has `patch_document` deleted, so a write attempt raises rather than silently passing. Never widen `create_missing` to a bare truthy check — resolve it through `_may_create(create_missing, entity_type)` so an absent key means "don't create". Every new entity type that `_patch_paperless` learns to resolve needs its own key in `creation_policy_map` and its own `*_creation_policy` field on `PaperlessIQConfig`; a type with no policy defaults to False, never True. Any new approve() caller must decide explicitly between the bool (human authority) and the mapping (policy authority) — the default is `False`, which creates nothing.
 
 ---
 

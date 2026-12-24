@@ -11,8 +11,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from backend.analyzer import DocumentAnalyzer, PaperlessNGXClient
+from backend.analyzer import DocumentAnalyzer
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
+from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import LLMProvider
 
 logger = logging.getLogger(__name__)

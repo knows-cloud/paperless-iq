@@ -14,8 +14,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from backend.analyzer import DocumentAnalyzer, PaperlessNGXClient
+from backend.analyzer import DocumentAnalyzer
 from backend.models import PaperlessIQConfig
+from backend.paperless_client import PaperlessNGXClient
 
 # ---------------------------------------------------------------------------
 # Strategies
