@@ -56,6 +56,9 @@ class BedrockProvider:
         self._embed_model = embed_model
         self._cached_runtime: Any = None  # lazily created; invalidated on token expiry
 
+    def set_embed_model(self, embed_model: str) -> None:
+        self._embed_model = embed_model
+
     def _boto_kwargs(self) -> dict:
         """Build the common keyword arguments for every boto3 client."""
         kwargs: dict = {

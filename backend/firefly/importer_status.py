@@ -76,7 +76,8 @@ async def _get_json(url: str, params: dict[str, str] | None, transport: httpx.As
     """GET a JSON document (no redirects, size-capped)."""
     try:
         async with (
-            httpx.AsyncClient(timeout=10.0, follow_redirects=False, transport=transport) as client,
+            # The Firefly data importer, not Paperless.
+            httpx.AsyncClient(timeout=10.0, follow_redirects=False, transport=transport) as client,  # noqa: TID251
             client.stream("GET", url, params=params, headers={"Accept": "application/json"}) as resp,
         ):
             if resp.status_code != 200:

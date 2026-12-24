@@ -26,10 +26,10 @@ import os
 import secrets
 import time
 
-import httpx
 from fastapi import HTTPException, Request, status
 
 from backend.keystore import get_machine_key
+from backend.paperless_client import find_users_as, request_token
 
 logger = logging.getLogger(__name__)
 
@@ -162,19 +162,13 @@ async def check_ng_admin_status(paperless_url: str, user_token: str, username: s
     confirms admin status without requiring the service token.
     """
     try:
-        async with httpx.AsyncClient(timeout=5) as client:
-            resp = await client.get(
-                f"{paperless_url.rstrip('/')}/api/users/",
-                params={"username": username},
-                headers={"Authorization": f"Token {user_token}"},
-            )
-            if resp.status_code != 200:
-                return False
-            data = resp.json()
-            for u in data.get("results", []):
-                if u.get("username") == username:
-                    return bool(u.get("is_staff") or u.get("is_superuser"))
+        resp = await find_users_as(paperless_url, user_token, username)
+        if resp.status_code != 200:
             return False
+        for u in resp.json().get("results", []):
+            if u.get("username") == username:
+                return bool(u.get("is_staff") or u.get("is_superuser"))
+        return False
     except Exception:
         logger.warning("Could not check NG admin status for %s", username, exc_info=True)
         return False
@@ -210,11 +204,7 @@ async def validate_paperless_credentials(
     if not paperless_url:
         raise PaperlessUnreachableError("(PAPERLESS_URL not set)")
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.post(
-                f"{paperless_url}/api/token/",
-                json={"username": username, "password": password},
-            )
+        resp = await request_token(paperless_url, username, password)
     except Exception as exc:
         logger.warning(
             "Could not reach Paperless NGX at %s to validate credentials.",

@@ -13,11 +13,14 @@ Requirements: 7.4, 7.6, 7.7
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+import httpx
 import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -29,6 +32,13 @@ from backend.approval_queue import (
 )
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import Base
+from backend.paperless_client import PaperlessNGXClient
+
+
+def _client(
+    handler: Callable[[httpx.Request], httpx.Response], url: str = "http://paperless.test"
+) -> PaperlessNGXClient:
+    return PaperlessNGXClient(url, "tok", transport=httpx.MockTransport(handler))
 
 
 # ---------------------------------------------------------------------------
@@ -76,7 +86,7 @@ def _make_suggestion(**overrides: Any) -> MetadataSuggestion:
 @pytest.mark.asyncio
 async def test_pending_to_approved(session: AsyncSession) -> None:
     """Approving a pending suggestion transitions it to 'approved'."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
     suggestion = _make_suggestion()
 
     with patch.object(svc, "_patch_paperless", AsyncMock()):
@@ -96,7 +106,7 @@ async def test_pending_to_approved(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_pending_to_rejected(session: AsyncSession) -> None:
     """Rejecting a pending suggestion transitions it to 'rejected'."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
     suggestion = _make_suggestion()
 
     enqueued = await svc.enqueue(suggestion)
@@ -119,7 +129,7 @@ async def test_approve_already_approved_raises(session: AsyncSession) -> None:
     Design choice: we raise rather than silently no-op to prevent accidental
     double-writes to Paperless NGX.
     """
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
     suggestion = _make_suggestion()
 
     with patch.object(svc, "_patch_paperless", AsyncMock()):
@@ -137,7 +147,7 @@ async def test_approve_already_approved_raises(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_reject_already_rejected_is_noop(session: AsyncSession) -> None:
     """Rejecting an already-rejected suggestion returns the same record unchanged."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
     suggestion = _make_suggestion()
 
     enqueued = await svc.enqueue(suggestion)
@@ -157,7 +167,7 @@ async def test_reject_already_rejected_is_noop(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_approve_with_edits_writes_edited_values(session: AsyncSession) -> None:
     """When edits are provided, the values written to Paperless NGX are the edited ones."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
     suggestion = _make_suggestion(
         title="Original Title",
         tags=["original"],
@@ -197,7 +207,7 @@ async def test_approve_with_edits_writes_edited_values(session: AsyncSession) ->
 @pytest.mark.asyncio
 async def test_reject_does_not_call_paperless(session: AsyncSession) -> None:
     """Rejecting a suggestion must never write to Paperless NGX."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
     suggestion = _make_suggestion()
 
     patch_mock = AsyncMock()
@@ -216,7 +226,7 @@ async def test_reject_does_not_call_paperless(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_list_filters_by_status(session: AsyncSession) -> None:
     """list() returns only suggestions matching the requested status."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
 
     s1 = _make_suggestion(document_id=1)
     s2 = _make_suggestion(document_id=2)
@@ -254,7 +264,7 @@ async def test_list_filters_by_status(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_approve_without_edits_writes_original_values(session: AsyncSession) -> None:
     """When no edits are provided, the original suggestion values are written."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(session, None)
     suggestion = _make_suggestion(
         title="My Title",
         tags=["tag1"],
@@ -320,11 +330,13 @@ def test_may_create_mapping_defaults_missing_types_to_false() -> None:
 @pytest.mark.asyncio
 async def test_patch_paperless_passes_per_type_flags(session: AsyncSession) -> None:
     """_patch_paperless must gate each resolve call on that type's own flag."""
-    svc = ApprovalQueueService(session)
+    svc = ApprovalQueueService(
+        session, _client(lambda _: httpx.Response(200, json={}))
+    )
     calls: dict[str, bool] = {}
 
     async def _capture(
-        client: Any, base: str, entity_type: str, names: list[str],
+        pc: Any, entity_type: str, names: list[str],
         create_missing: bool = False,
     ) -> list[int]:
         calls[entity_type] = create_missing
@@ -338,13 +350,7 @@ async def test_patch_paperless_passes_per_type_flags(session: AsyncSession) -> N
         "storage_path": "New/Path",
     }
 
-    with (
-        patch.object(svc, "_resolve_or_create_entity_ids", side_effect=_capture),
-        patch("backend.approval_queue.PAPERLESS_URL", "http://paperless.test"),
-        patch("backend.approval_queue.PAPERLESS_TOKEN", "tok"),
-        patch("backend.approval_queue.httpx.AsyncClient") as mock_client,
-    ):
-        mock_client.return_value.__aenter__.return_value.patch = AsyncMock()
+    with patch.object(svc, "_resolve_or_create_entity_ids", side_effect=_capture):
         await svc._patch_paperless(
             42, payload,
             create_missing={"tags": True, "correspondents": False,
@@ -359,27 +365,42 @@ async def test_patch_paperless_passes_per_type_flags(session: AsyncSession) -> N
     }
 
 
+@pytest.mark.asyncio
+async def test_patch_paperless_writes_through_the_client(session: AsyncSession) -> None:
+    """Missing tags are created, existing ones merged, then the document is patched."""
+    writes: list[tuple[str, str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if request.method != "GET":
+            writes.append((request.method, path, json.loads(request.content)))
+            return httpx.Response(200, json={"id": 9})
+        if path.endswith("/api/tags/"):
+            return httpx.Response(200, json={"results": [{"id": 1, "name": "Old"}], "next": None})
+        return httpx.Response(200, json={"tags": [3]})
+
+    client = _client(handler, f"http://paperless.test/{uuid4()}")
+    await ApprovalQueueService(session, client)._patch_paperless(
+        42, {"tags": ["Old", "New"]}, merge_tags=True, create_missing=True,
+    )
+
+    prefix = httpx.URL(client.base_url).path
+    assert writes == [
+        ("POST", f"{prefix}/api/tags/", {"name": "New"}),
+        ("PATCH", f"{prefix}/api/documents/42/", {"tags": [3, 1, 9]}),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # 10. select custom fields resolve label / cased label / raw ID to one option
 # ---------------------------------------------------------------------------
 
-class _FakeResponse:
-    def __init__(self, payload: dict[str, Any]) -> None:
-        self.status_code = 200
-        self._payload = payload
-
-    def json(self) -> dict[str, Any]:
-        return self._payload
-
-
-class _FakeCustomFieldsClient:
-    """Stands in for httpx.AsyncClient, serving one page of custom field defs."""
-
-    def __init__(self, results: list[dict[str, Any]]) -> None:
-        self._results = results
-
-    async def get(self, url: str) -> _FakeResponse:
-        return _FakeResponse({"results": self._results, "next": None})
+def _custom_fields_client(results: list[dict[str, Any]]) -> PaperlessNGXClient:
+    """A client serving one page of custom field defs, under a unique cache key."""
+    return _client(
+        lambda _: httpx.Response(200, json={"results": results, "next": None}),
+        f"http://paperless.test/{uuid4()}",
+    )
 
 
 _SELECT_FIELD_DEFS = [
@@ -410,28 +431,19 @@ async def test_resolve_custom_fields_select_label_and_id_matching(
     resolver matched case-sensitively — so the dropdown showed no value while
     approval still wrote the wrong (or a stale) option ID underneath it.
     """
-    svc = ApprovalQueueService(session)
-    base_url = f"http://paperless.test/{uuid4()}"
-    client = _FakeCustomFieldsClient(_SELECT_FIELD_DEFS)
+    svc = ApprovalQueueService(session, None)
+    client = _custom_fields_client(_SELECT_FIELD_DEFS)
 
-    exact_label = await svc._resolve_custom_fields(
-        client, base_url, {"Priority": "Urgent"},
-    )
+    exact_label = await svc._resolve_custom_fields(client, {"Priority": "Urgent"})
     assert exact_label == [{"field": 7, "value": "opt-1"}]
 
-    cased_label = await svc._resolve_custom_fields(
-        client, base_url, {"Priority": "urgent"},
-    )
+    cased_label = await svc._resolve_custom_fields(client, {"Priority": "urgent"})
     assert cased_label == [{"field": 7, "value": "opt-1"}]
 
-    raw_option_id = await svc._resolve_custom_fields(
-        client, base_url, {"Priority": "opt-2"},
-    )
+    raw_option_id = await svc._resolve_custom_fields(client, {"Priority": "opt-2"})
     assert raw_option_id == [{"field": 7, "value": "opt-2"}]
 
-    unmatched = await svc._resolve_custom_fields(
-        client, base_url, {"Priority": "bogus"},
-    )
+    unmatched = await svc._resolve_custom_fields(client, {"Priority": "bogus"})
     assert unmatched == [{"field": 7, "value": None}]
 
 
@@ -442,14 +454,11 @@ async def test_resolve_custom_fields_does_not_log_document_value(
     """An unresolved select value must not be logged — it is document-derived
     and can contain PII (account numbers, tax IDs, patient references).
     """
-    svc = ApprovalQueueService(session)
-    base_url = f"http://paperless.test/{uuid4()}"
-    client = _FakeCustomFieldsClient(_SELECT_FIELD_DEFS)
+    svc = ApprovalQueueService(session, None)
+    client = _custom_fields_client(_SELECT_FIELD_DEFS)
 
     secret_value = "patient-ref-12345"
     with caplog.at_level("WARNING"):
-        await svc._resolve_custom_fields(
-            client, base_url, {"Priority": secret_value},
-        )
+        await svc._resolve_custom_fields(client, {"Priority": secret_value})
 
     assert secret_value not in caplog.text

@@ -100,7 +100,6 @@ frontend/src/
 | Drive scheduled work off `poll_interval` / a `batch_size` flag | Cron job via `_cron_loop(name, get_expr, run_job)` (see D-02) |
 | Re-embed inline in a route/merge | `schedule_reembed()` chokepoint (D-22) |
 | Put grooming entity vectors in a vector collection | JSON on `EntityDescriptionORM`; `query_chunks_by_vector` for entity→doc (D-21) |
-| New pagination loop or `httpx.AsyncClient` for Paperless | `PaperlessNGXClient.list_all(entity, fields)` / a method on `paperless_client.py` |
 | `get_document_ocr_text()` inside `analyze()` | `doc_meta.get("content", "")` |
 | Inherit from `LLMProvider` in a provider adapter | Implement the `typing.Protocol` structurally |
 | Construct `ChromaVectorStore` / `QdrantVectorStore` in `main.py` | `make_vector_store(config, provider, concurrency, providers)` |

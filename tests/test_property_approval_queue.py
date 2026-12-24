@@ -126,7 +126,7 @@ async def test_property_18_approval_queue_routing(
     paperless_patch = AsyncMock(return_value=None)
 
     try:
-        svc = ApprovalQueueService(session)
+        svc = ApprovalQueueService(session, None)
 
         with patch.object(svc, "_patch_paperless", paperless_patch):
             if not auto_apply:
@@ -187,7 +187,7 @@ async def test_property_19_approval_applies_edited_values(
         captured_payload.update(payload)
 
     try:
-        svc = ApprovalQueueService(session)
+        svc = ApprovalQueueService(session, None)
 
         with patch.object(svc, "_patch_paperless", side_effect=_capture_patch):
             enqueued = await svc.enqueue(suggestion)
@@ -242,7 +242,7 @@ async def test_property_20_bulk_state_transition(
         patch_call_count += 1
 
     try:
-        svc = ApprovalQueueService(session)
+        svc = ApprovalQueueService(session, None)
 
         # Enqueue all suggestions
         enqueued_ids = []

@@ -30,7 +30,7 @@ from backend.orm_models import (
     EntityDescriptionORM,
     GroomingDismissalORM,
 )
-from backend.paperless_client import next_page_url
+from backend.paperless_client import PaperlessNGXClient
 
 logger = logging.getLogger(__name__)
 
@@ -322,7 +322,7 @@ class GroomingService:
     def __init__(
         self,
         session: AsyncSession,
-        paperless_client: Any | None,
+        paperless_client: PaperlessNGXClient | None,
         providers: dict | None,
         config: Any,
         vector_store: Any | None = None,
@@ -337,20 +337,12 @@ class GroomingService:
 
     async def _fetch_paperless_entities(self, entity_type: str) -> list[dict]:
         """Fetch all entities of a type from Paperless (paginated)."""
+        if self._pc is None:
+            raise RuntimeError("Paperless NGX client not available")
         etype_plural = {"tag": "tags", "correspondent": "correspondents", "document_type": "document_types"}[entity_type]
-        base_url = self._pc._base_url
-        headers = self._pc._headers
-
-        entities: list[dict] = []
-        url: str | None = f"{base_url}/api/{etype_plural}/?page_size=200"
-        async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-            while url:
-                r = await client.get(url)
-                r.raise_for_status()
-                data = r.json()
-                for item in data.get("results", []):
-                    entities.append({"id": item["id"], "name": item["name"], "document_count": item.get("document_count", 0)})
-                url = next_page_url(url, data)
+        entities = await self._pc.list_all(etype_plural, ("document_count",))
+        for item in entities:
+            item["document_count"] = item["document_count"] or 0
         return entities
 
     async def sync_and_list_entities(self, entity_type: str) -> list[dict]:
@@ -532,21 +524,18 @@ class GroomingService:
         """Fetch up to `limit` documents from Paperless for a given entity filter."""
         if self._pc is None:
             return []
-        base_url = self._pc._base_url
-        headers = self._pc._headers
-        docs = []
-        url: str | None = f"{base_url}/api/documents/?{filter_param}={entity_id}&page_size={limit}&ordering=-created"
-        async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-            while url and len(docs) < limit:
-                r = await client.get(url)
-                if r.status_code != 200:
+        params = {filter_param: entity_id, "page_size": limit, "ordering": "-created"}
+        docs: list[dict] = []
+        try:
+            async for page in self._pc.document_pages(params):
+                docs.extend({"id": item["id"], "title": item.get("title", "")} for item in page)
+                if len(docs) >= limit:
                     break
-                data = r.json()
-                for item in data.get("results", []):
-                    docs.append({"id": item["id"], "title": item.get("title", "")})
-                    if len(docs) >= limit:
-                        break
-                url = next_page_url(url, data) if len(docs) < limit else None
+        except httpx.HTTPStatusError as exc:
+            logger.warning(
+                "Paperless returned %d while listing documents for %s=%d.",
+                exc.response.status_code, filter_param, entity_id,
+            )
         return docs[:limit]
 
     # ── Bulk generation ────────────────────────────────────────────────────
@@ -753,9 +742,6 @@ class GroomingService:
             raise RuntimeError("Paperless NGX client not available")
 
         etype_plural = {"tag": "tags", "correspondent": "correspondents", "document_type": "document_types"}[entity_type]
-        base_url = self._pc._base_url
-        headers = self._pc._headers
-
         docs_updated = 0
         entities_deleted = 0
 
@@ -778,21 +764,12 @@ class GroomingService:
             if affected_ids:
                 # 2. Reassign via bulk edit
                 if entity_type == "tag":
-                    payload = {
-                        "documents": affected_ids,
-                        "method": "modify_tags",
-                        "parameters": {"add_tags": [keep_id], "remove_tags": [remove_id]},
-                    }
+                    method = "modify_tags"
+                    parameters = {"add_tags": [keep_id], "remove_tags": [remove_id]}
                 else:
                     method = "set_correspondent" if entity_type == "correspondent" else "set_document_type"
-                    payload = {
-                        "documents": affected_ids,
-                        "method": method,
-                        "parameters": {"correspondent" if entity_type == "correspondent" else "document_type": keep_id},
-                    }
-                async with httpx.AsyncClient(headers=headers, timeout=60) as client:
-                    r = await client.post(f"{base_url}/api/documents/bulk_edit/", json=payload)
-                    r.raise_for_status()
+                    parameters = {"correspondent" if entity_type == "correspondent" else "document_type": keep_id}
+                await self._pc.bulk_edit_documents(affected_ids, method, parameters)
 
                 # 3. Audit one row per affected document
                 now = datetime.now(UTC)
@@ -812,10 +789,13 @@ class GroomingService:
                 docs_updated += len(affected_ids)
 
             # 4. Delete the entity from Paperless
-            async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-                r = await client.delete(f"{base_url}/api/{etype_plural}/{remove_id}/")
-                if r.status_code not in (200, 204):
-                    logger.warning("Could not delete %s %d: HTTP %d", entity_type, remove_id, r.status_code)
+            try:
+                await self._pc.delete_entity(etype_plural, remove_id)
+            except httpx.HTTPStatusError as exc:
+                logger.warning(
+                    "Could not delete %s %d: HTTP %d",
+                    entity_type, remove_id, exc.response.status_code,
+                )
 
             # 5. Remove DB row for the removed entity
             if remove_row:
@@ -831,13 +811,10 @@ class GroomingService:
         """Fetch one document's current metadata from Paperless (None on 404)."""
         if self._pc is None:
             return None
-        base_url = self._pc._base_url
-        headers = self._pc._headers
-        async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-            r = await client.get(f"{base_url}/api/documents/{doc_id}/")
-            if r.status_code != 200:
-                return None
-            return r.json()
+        try:
+            return await self._pc.get_document(doc_id)
+        except httpx.HTTPStatusError:
+            return None
 
     async def _load_dismissed_keys(self, entity_types: list[str]) -> set[tuple]:
         """(entity_type, entity_id, document_id, action) keys still in force.
@@ -1103,7 +1080,7 @@ class GroomingService:
         """Full scan without enqueueing — the threshold-calibration preview."""
         candidates, _stats = await self.collect_scan_candidates(entity_types)
         candidates.sort(key=lambda c: -c["distance"])
-        base_url = self._pc._base_url if self._pc else ""
+        base_url = self._pc.base_url if self._pc else ""
         return [
             {
                 "entity_type": c["entity_type"],
@@ -1214,7 +1191,7 @@ class GroomingService:
             entities = await self._fetch_paperless_entities(etype)
             name_maps[etype] = {e["id"]: e["name"] for e in entities}
 
-        queue_svc = ApprovalQueueService(self._db)
+        queue_svc = ApprovalQueueService(self._db, self._pc)
         now = datetime.now(UTC)
         enqueued = 0
 

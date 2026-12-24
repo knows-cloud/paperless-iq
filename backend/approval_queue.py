@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -28,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import AuditLogORM, SuggestionORM
-from backend.paperless_client import next_page_url
+from backend.paperless_client import PaperlessNGXClient
 
 logger = logging.getLogger(__name__)
 
@@ -68,9 +67,6 @@ def _may_create(create_missing: CreateMissing, entity_type: str) -> bool:
 # Simple TTL cache for entity name→ID lookups (avoids re-fetching on every approve)
 _entity_cache: dict[str, tuple[float, dict[str, int]]] = {}
 _CACHE_TTL = 60.0  # seconds
-
-PAPERLESS_URL = os.getenv("PAPERLESS_URL", "http://localhost:8000")
-PAPERLESS_TOKEN = os.getenv("PAPERLESS_TOKEN", "")
 
 
 def _format_custom_field_value(value: Any, data_type: str) -> Any:
@@ -187,8 +183,11 @@ class ApprovalQueueService:
     For convenience, the public methods commit after each operation.
     """
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self, session: AsyncSession, paperless_client: PaperlessNGXClient | None
+    ) -> None:
         self._session = session
+        self._paperless = paperless_client
 
     # ------------------------------------------------------------------
     # enqueue
@@ -555,116 +554,109 @@ class ApprovalQueueService:
         created. Pass a mapping (see ``creation_policy_map``) to gate each
         entity type on its own policy, or a bool to apply one answer to all.
         """
-        if not PAPERLESS_URL or not PAPERLESS_TOKEN:
+        pc = self._paperless
+        if pc is None:
             logger.warning(
                 "PAPERLESS_URL or PAPERLESS_TOKEN not set; skipping Paperless NGX write for doc %d.",
                 document_id,
             )
             return
 
-        headers = {"Authorization": f"Token {PAPERLESS_TOKEN}"}
-        base = PAPERLESS_URL.rstrip("/")
         patch: dict[str, Any] = {}
 
-        async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-            if payload.get("title"):
-                patch["title"] = payload["title"]
+        if payload.get("title"):
+            patch["title"] = payload["title"]
 
-            # Tags — resolve names to IDs, optionally merge with existing.
-            # Use `is not None` (not truthiness) so an empty list still sets tags=[],
-            # which removes all tags from the document as intended.
-            if payload.get("tags") is not None:
-                tag_ids = await self._resolve_or_create_entity_ids(
-                    client, base, "tags", payload["tags"],
-                    _may_create(create_missing, "tags"),
-                )
-                if merge_tags:
-                    existing = await self._get_document_tag_ids(client, base, document_id)
-                    merged = list(dict.fromkeys(existing + tag_ids))  # preserve order, dedupe
-                    tag_ids = merged
-                patch["tags"] = tag_ids  # always set — empty list = remove all tags
+        # Tags — resolve names to IDs, optionally merge with existing.
+        # Use `is not None` (not truthiness) so an empty list still sets tags=[],
+        # which removes all tags from the document as intended.
+        if payload.get("tags") is not None:
+            tag_ids = await self._resolve_or_create_entity_ids(
+                pc, "tags", payload["tags"],
+                _may_create(create_missing, "tags"),
+            )
+            if merge_tags:
+                existing = await self._get_document_tag_ids(pc, document_id)
+                merged = list(dict.fromkeys(existing + tag_ids))  # preserve order, dedupe
+                tag_ids = merged
+            patch["tags"] = tag_ids  # always set — empty list = remove all tags
 
-            # Correspondent
-            if payload.get("correspondent"):
-                corr_ids = await self._resolve_or_create_entity_ids(
-                    client, base, "correspondents", [payload["correspondent"]],
-                    _may_create(create_missing, "correspondents"),
-                )
-                if corr_ids:
-                    patch["correspondent"] = corr_ids[0]
+        # Correspondent
+        if payload.get("correspondent"):
+            corr_ids = await self._resolve_or_create_entity_ids(
+                pc, "correspondents", [payload["correspondent"]],
+                _may_create(create_missing, "correspondents"),
+            )
+            if corr_ids:
+                patch["correspondent"] = corr_ids[0]
 
-            # Document type
-            if payload.get("document_type"):
-                dt_ids = await self._resolve_or_create_entity_ids(
-                    client, base, "document_types", [payload["document_type"]],
-                    _may_create(create_missing, "document_types"),
-                )
-                if dt_ids:
-                    patch["document_type"] = dt_ids[0]
+        # Document type
+        if payload.get("document_type"):
+            dt_ids = await self._resolve_or_create_entity_ids(
+                pc, "document_types", [payload["document_type"]],
+                _may_create(create_missing, "document_types"),
+            )
+            if dt_ids:
+                patch["document_type"] = dt_ids[0]
 
-            if payload.get("storage_path"):
-                sp_ids = await self._resolve_or_create_entity_ids(
-                    client, base, "storage_paths", [payload["storage_path"]],
-                    _may_create(create_missing, "storage_paths"),
-                )
-                if sp_ids:
-                    patch["storage_path"] = sp_ids[0]
+        if payload.get("storage_path"):
+            sp_ids = await self._resolve_or_create_entity_ids(
+                pc, "storage_paths", [payload["storage_path"]],
+                _may_create(create_missing, "storage_paths"),
+            )
+            if sp_ids:
+                patch["storage_path"] = sp_ids[0]
 
-            if payload.get("custom_fields"):
-                cf_list = await self._resolve_custom_fields(
-                    client, base, payload["custom_fields"],
-                    _may_create(create_missing, "custom_fields"),
-                )
-                if cf_list:
-                    patch["custom_fields"] = cf_list
+        if payload.get("custom_fields"):
+            cf_list = await self._resolve_custom_fields(
+                pc, payload["custom_fields"],
+                _may_create(create_missing, "custom_fields"),
+            )
+            if cf_list:
+                patch["custom_fields"] = cf_list
 
-            # Document content (OCR text) — written back from full-document analysis
-            # when the approver opted in. Empty/None is ignored (never wipes content).
-            if payload.get("content"):
-                patch["content"] = payload["content"]
+        # Document content (OCR text) — written back from full-document analysis
+        # when the approver opted in. Empty/None is ignored (never wipes content).
+        if payload.get("content"):
+            patch["content"] = payload["content"]
 
-            if not patch:
-                logger.info("No fields to patch for document %d.", document_id)
-                return
+        if not patch:
+            logger.info("No fields to patch for document %d.", document_id)
+            return
 
-            url = f"{base}/api/documents/{document_id}/"
+        try:
+            await pc.patch_document(document_id, patch)
+            logger.info("Patched Paperless NGX document %d.", document_id)
+        except httpx.HTTPStatusError as exc:
+            detail = ""
             try:
-                resp = await client.patch(url, json=patch)
-                resp.raise_for_status()
-                logger.info("Patched Paperless NGX document %d.", document_id)
-            except httpx.HTTPStatusError as exc:
-                detail = ""
-                try:
-                    detail = exc.response.text
-                except Exception:
-                    pass
-                logger.error(
-                    "Failed to patch Paperless NGX document %d: %s\nPayload: %s\nResponse: %s",
-                    document_id, exc, json.dumps(patch, default=str), detail,
-                )
-                raise ValueError(
-                    f"Paperless NGX rejected the update for document {document_id}: {detail or exc}"
-                ) from exc
-            except httpx.HTTPError as exc:
-                logger.error("Failed to patch Paperless NGX document %d: %s", document_id, exc)
-                raise
+                detail = exc.response.text
+            except Exception:
+                pass
+            logger.error(
+                "Failed to patch Paperless NGX document %d: %s\nPayload: %s\nResponse: %s",
+                document_id, exc, json.dumps(patch, default=str), detail,
+            )
+            raise ValueError(
+                f"Paperless NGX rejected the update for document {document_id}: {detail or exc}"
+            ) from exc
+        except httpx.HTTPError as exc:
+            logger.error("Failed to patch Paperless NGX document %d: %s", document_id, exc)
+            raise
 
     async def _get_document_tag_ids(
-        self, client: httpx.AsyncClient, base_url: str, document_id: int
+        self, pc: PaperlessNGXClient, document_id: int
     ) -> list[int]:
         """Fetch the current tag IDs for a document from Paperless NGX."""
         try:
-            resp = await client.get(f"{base_url}/api/documents/{document_id}/")
-            resp.raise_for_status()
-            return resp.json().get("tags", [])
+            return (await pc.get_document(document_id)).get("tags", [])
         except Exception:
             logger.warning("Could not fetch existing tags for document %d", document_id)
             return []
 
     async def _resolve_or_create_entity_ids(
         self,
-        client: httpx.AsyncClient,
-        base_url: str,
+        pc: PaperlessNGXClient,
         entity_type: str,
         names: list[str],
         create_missing: bool = False,
@@ -672,22 +664,22 @@ class ApprovalQueueService:
         """Resolve entity names to IDs. Optionally create missing entities.
         Uses a TTL cache to avoid re-fetching entity lists on every approval.
         """
-        cache_key = f"{base_url}:{entity_type}"
+        cache_key = f"{pc.base_url}:{entity_type}"
         now = time.monotonic()
         cached = _entity_cache.get(cache_key)
         if cached and (now - cached[0]) < _CACHE_TTL:
             name_to_id = cached[1]
         else:
             name_to_id = {}
-            url: str | None = f"{base_url}/api/{entity_type}/?page_size=100"
-            while url:
-                resp = await client.get(url)
-                if resp.status_code != 200:
-                    break
-                data = resp.json()
-                for item in data.get("results", []):
-                    name_to_id[item.get("name", "").lower()] = item["id"]
-                url = next_page_url(url, data)
+            try:
+                async for page in pc.entity_pages(entity_type):
+                    for item in page:
+                        name_to_id[item.get("name", "").lower()] = item["id"]
+            except httpx.HTTPStatusError as exc:
+                logger.warning(
+                    "Paperless returned %d for the %s list.",
+                    exc.response.status_code, entity_type,
+                )
             _entity_cache[cache_key] = (now, name_to_id)
 
         ids: list[int] = []
@@ -697,16 +689,12 @@ class ApprovalQueueService:
                 ids.append(eid)
             elif create_missing:
                 try:
-                    resp = await client.post(
-                        f"{base_url}/api/{entity_type}/", json={"name": name}
-                    )
-                    resp.raise_for_status()
-                    new_id = resp.json().get("id")
+                    new_id = (await pc.create_entity(entity_type, {"name": name})).get("id")
                     if new_id:
                         ids.append(new_id)
                         logger.info("Created %s %r with ID %d", entity_type, name, new_id)
                         # Invalidate cache so next resolve picks up the new entity
-                        _entity_cache.pop(f"{base_url}:{entity_type}", None)
+                        _entity_cache.pop(cache_key, None)
                 except Exception:
                     logger.warning("Failed to create %s %r", entity_type, name, exc_info=True)
             else:
@@ -715,8 +703,7 @@ class ApprovalQueueService:
 
     async def _resolve_custom_fields(
         self,
-        client: httpx.AsyncClient,
-        base_url: str,
+        pc: PaperlessNGXClient,
         custom_fields: dict[str, Any],
         create_missing: bool = False,
     ) -> list[dict[str, Any]]:
@@ -725,26 +712,26 @@ class ApprovalQueueService:
         When create_missing is True, creates custom field definitions that don't exist yet.
         New fields are created as 'string' type by default.
         """
-        cache_key = f"{base_url}:custom_fields_defs"
+        cache_key = f"{pc.base_url}:custom_fields_defs"
         now = time.monotonic()
         cached = _entity_cache.get(cache_key)
         if cached and (now - cached[0]) < _CACHE_TTL:
             name_to_info = cached[1]
         else:
-            url: str | None = f"{base_url}/api/custom_fields/?page_size=100"
             name_to_info: dict[str, dict[str, Any]] = {}
-            while url:
-                resp = await client.get(url)
-                if resp.status_code != 200:
-                    break
-                data = resp.json()
-                for item in data.get("results", []):
-                    name_to_info[item.get("name", "").lower()] = {
-                        "id": item["id"],
-                        "data_type": item.get("data_type", "string"),
-                        "extra_data": item.get("extra_data") or {},
-                    }
-                url = next_page_url(url, data)
+            try:
+                async for page in pc.entity_pages("custom_fields"):
+                    for item in page:
+                        name_to_info[item.get("name", "").lower()] = {
+                            "id": item["id"],
+                            "data_type": item.get("data_type", "string"),
+                            "extra_data": item.get("extra_data") or {},
+                        }
+            except httpx.HTTPStatusError as exc:
+                logger.warning(
+                    "Paperless returned %d for the custom field list.",
+                    exc.response.status_code,
+                )
             _entity_cache[cache_key] = (now, name_to_info)
 
         result: list[dict[str, Any]] = []
@@ -810,16 +797,10 @@ class ApprovalQueueService:
 
             elif create_missing:
                 try:
-                    resp = await client.post(
-                        f"{base_url}/api/custom_fields/",
-                        json={
-                            "name": name,
-                            "data_type": "string",
-                        },
+                    created = await pc.create_entity(
+                        "custom_fields", {"name": name, "data_type": "string"}
                     )
-                    resp.raise_for_status()
-
-                    new_id = resp.json().get("id")
+                    new_id = created.get("id")
                     if new_id:
                         result.append({
                             "field": new_id,
