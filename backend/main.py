@@ -18,7 +18,7 @@ logging.basicConfig(
     force=True,  # override any handler uvicorn may have added first
 )
 from collections.abc import AsyncGenerator, Callable, Coroutine
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -74,7 +74,7 @@ from backend.orm_models import (
     UserMemoryORM,
     UserPermissionsORM,
 )
-from backend.paperless_client import PaperlessNGXClient, next_page_url
+from backend.paperless_client import PaperlessNGXClient
 from backend.pdf_utils import get_page_count
 from backend.protocols import VectorStore
 from backend.provider_registry import (
@@ -118,29 +118,14 @@ def _llm_provider(providers: Any, config: Any) -> Any | None:
 
 
 async def _fetch_all_inbox_doc_ids(
-    paperless_client: Any,
+    paperless_client: PaperlessNGXClient,
     inbox_tag_id: int | None,
 ) -> list[int]:
     """Fetch ALL document IDs with the inbox tag, following pagination."""
-    all_ids: list[int] = []
-    base_url = f"{paperless_client._base_url}/api/documents/"
     params: dict[str, Any] = {"page_size": 100}
     if inbox_tag_id is not None:
         params["tags__id__in"] = inbox_tag_id
-    async with httpx.AsyncClient(headers=paperless_client._headers, timeout=30) as client:
-        first = True
-        url: str | None = base_url
-        while url:
-            if first:
-                resp = await client.get(url, params=params)
-                first = False
-            else:
-                resp = await client.get(url)
-            resp.raise_for_status()
-            data = resp.json()
-            all_ids.extend(d["id"] for d in data.get("results", []))
-            url = next_page_url(url, data)
-    return all_ids
+    return [d["id"] async for page in paperless_client.document_pages(params) for d in page]
 
 
 def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
@@ -389,40 +374,18 @@ async def _background_index(
         existing_count = await vector_store.count()
         logger.info("Vector store has %d chunks. Starting background index...", existing_count)
 
-        base = paperless_client._base_url
-        headers = paperless_client._headers
         inbox_tag_id = config.inbox_tag_id
         indexed = 0
         total_to_index = 0
 
         # Fetch entity name lookups for metadata enrichment
-        tag_id_to_name: dict[int, str] = {}
-        corr_id_to_name: dict[int, str] = {}
-        dt_id_to_name: dict[int, str] = {}
-        cf_id_to_name: dict[int, str] = {}
-
-        async with httpx.AsyncClient(headers=headers, timeout=30) as lookup_client:
-            for entity, lookup in [
-                ("tags", tag_id_to_name),
-                ("correspondents", corr_id_to_name),
-                ("document_types", dt_id_to_name),
-                ("custom_fields", cf_id_to_name),
-            ]:
-                eurl: str | None = f"{base}/api/{entity}/?page_size=100"
-                while eurl:
-                    r = await lookup_client.get(eurl)
-                    if r.status_code != 200:
-                        break
-                    d = r.json()
-                    for item in d.get("results", []):
-                        lookup[item["id"]] = item.get("name", "")
-                    eurl = next_page_url(eurl, d)
+        maps = await paperless_client.entity_maps(refresh=True)
+        tag_id_to_name, corr_id_to_name = maps["tags"], maps["correspondents"]
+        dt_id_to_name, cf_id_to_name = maps["document_types"], maps["custom_fields"]
 
         # Get total count first for progress tracking
-        async with httpx.AsyncClient(headers=headers, timeout=30) as count_client:
-            r = await count_client.get(f"{base}/api/documents/", params={"page_size": 1})
-            if r.status_code == 200:
-                total_to_index = r.json().get("count", 0)
+        with suppress(httpx.HTTPStatusError):
+            total_to_index = await paperless_client.count_documents()
 
         # Get already-indexed document IDs to skip re-embedding
         # Also checks chunk completeness: if a doc has fewer chunks than expected, re-index it
@@ -514,15 +477,13 @@ async def _background_index(
                                 doc_id, exc_str,
                             )
 
-        url: str | None = f"{base}/api/documents/?page_size=50&ordering=-added"
-        async with httpx.AsyncClient(headers=headers, timeout=60) as client:
-            while url:
-                resp = await client.get(url)
-                if resp.status_code != 200:
-                    break
-                data = resp.json()
+        # An error status ends the run at the last good page.
+        with suppress(httpx.HTTPStatusError):
+            async for docs in paperless_client.document_pages(
+                {"page_size": 50, "ordering": "-added"}, timeout=60
+            ):
                 pending: list = []
-                for doc in data.get("results", []):
+                for doc in docs:
                     doc_id = doc["id"]
                     doc_tags = doc.get("tags", [])
                     # Skip docs with the inbox tag (unprocessed); count them so
@@ -564,7 +525,6 @@ async def _background_index(
                     await asyncio.gather(*pending)
                 if fatal_mismatch:
                     return  # dimension mismatch — abort the whole run
-                url = next_page_url(url, data)
                 # Yield to event loop between pages
                 await asyncio.sleep(0.1)
 
@@ -837,32 +797,12 @@ async def _flush_dirty_reembeds(vs: Any, pc: Any) -> None:
     if not dirty_rows:
         return
 
-    base_url = pc._base_url
-    headers = pc._headers
-
     # Resolve entity ID → name lookups once. The Paperless document endpoint
     # returns integer IDs for tags/correspondent/document_type; _build_embed_prefix
     # needs names (joining raw ints raises TypeError), so mirror the indexing path.
-    tag_id_to_name: dict[int, str] = {}
-    corr_id_to_name: dict[int, str] = {}
-    dt_id_to_name: dict[int, str] = {}
-    cf_id_to_name: dict[int, str] = {}
-    async with httpx.AsyncClient(headers=headers, timeout=30) as lookup_client:
-        for entity, lookup in [
-            ("tags", tag_id_to_name),
-            ("correspondents", corr_id_to_name),
-            ("document_types", dt_id_to_name),
-            ("custom_fields", cf_id_to_name),
-        ]:
-            eurl: str | None = f"{base_url}/api/{entity}/?page_size=100"
-            while eurl:
-                r = await lookup_client.get(eurl)
-                if r.status_code != 200:
-                    break
-                d = r.json()
-                for item in d.get("results", []):
-                    lookup[item["id"]] = item.get("name", "")
-                eurl = next_page_url(eurl, d)
+    maps = await pc.entity_maps(refresh=True)
+    tag_id_to_name, corr_id_to_name = maps["tags"], maps["correspondents"]
+    dt_id_to_name, cf_id_to_name = maps["document_types"], maps["custom_fields"]
 
     logger.info("Re-embed flush: processing %d dirty document(s).", len(dirty_rows))
     flushed = 0
@@ -870,15 +810,10 @@ async def _flush_dirty_reembeds(vs: Any, pc: Any) -> None:
     for tracking in dirty_rows:
         doc_id = tracking.document_id
         try:
-            content = await pc.get_document_ocr_text(doc_id)
+            doc = await pc.get_document(doc_id)
+            content = doc.get("content") or ""
             if not content:
                 continue
-            # Fetch current metadata
-            async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-                r = await client.get(f"{base_url}/api/documents/{doc_id}/")
-                if r.status_code != 200:
-                    continue
-                doc = r.json()
             doc_tags = doc.get("tags") or []
             custom_fields: dict[str, Any] = {}
             for cf_entry in doc.get("custom_fields") or []:
@@ -958,42 +893,18 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
     if not vs or not pc:
         return
 
-    base, headers = pc._base_url, pc._headers
     cutoff = (datetime.now(UTC) - timedelta(days=days + 1)).date().isoformat()
 
     # id→name lookups so the re-embedded vector keeps its D-18 metadata prefix.
-    tag_names: dict[int, str] = {}
-    corr_names: dict[int, str] = {}
-    dt_names: dict[int, str] = {}
-    cf_names: dict[int, str] = {}
-    async with httpx.AsyncClient(headers=headers, timeout=30) as lc:
-        for entity, lookup in (
-            ("tags", tag_names), ("correspondents", corr_names),
-            ("document_types", dt_names), ("custom_fields", cf_names),
-        ):
-            eurl: str | None = f"{base}/api/{entity}/?page_size=100"
-            while eurl:
-                r = await lc.get(eurl)
-                if r.status_code != 200:
-                    break
-                d = r.json()
-                for item in d.get("results", []):
-                    lookup[item["id"]] = item.get("name", "")
-                eurl = next_page_url(eurl, d)
+    maps = await pc.entity_maps(refresh=True)
+    tag_names, corr_names = maps["tags"], maps["correspondents"]
+    dt_names, cf_names = maps["document_types"], maps["custom_fields"]
 
     checked = reembedded = 0
-    url: str | None = (
-        f"{base}/api/documents/?page_size=100&ordering=-modified"
-        f"&modified__date__gte={cutoff}"
-    )
-    async with httpx.AsyncClient(headers=headers, timeout=60) as client:
-        while url:
-            r = await client.get(url)
-            if r.status_code != 200:
-                logger.warning("Content-drift reindex: Paperless returned %d.", r.status_code)
-                break
-            data = r.json()
-            for doc in data.get("results", []):
+    params = {"page_size": 100, "ordering": "-modified", "modified__date__gte": cutoff}
+    try:
+        async for docs in pc.document_pages(params, timeout=60):
+            for doc in docs:
                 doc_id = doc["id"]
                 checked += 1
                 modified = _parse_paperless_dt(doc.get("modified"))
@@ -1030,7 +941,8 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
                     reembedded += 1
                 except Exception:
                     logger.warning("Content-drift re-embed failed for doc %d", doc_id, exc_info=True)
-            url = next_page_url(url, data)
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Content-drift reindex: Paperless returned %d.", exc.response.status_code)
     logger.info(
         "Content-drift reindex: checked %d doc(s) modified since %s, re-embedded %d.",
         checked, cutoff, reembedded,
@@ -1068,37 +980,14 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
     if not vs or not pc:
         return
 
-    base, headers = pc._base_url, pc._headers
-
-    tag_names: dict[int, str] = {}
-    corr_names: dict[int, str] = {}
-    dt_names: dict[int, str] = {}
-    cf_names: dict[int, str] = {}
-    async with httpx.AsyncClient(headers=headers, timeout=30) as lc:
-        for entity, lookup in (
-            ("tags", tag_names), ("correspondents", corr_names),
-            ("document_types", dt_names), ("custom_fields", cf_names),
-        ):
-            eurl: str | None = f"{base}/api/{entity}/?page_size=100"
-            while eurl:
-                r = await lc.get(eurl)
-                if r.status_code != 200:
-                    break
-                d = r.json()
-                for item in d.get("results", []):
-                    lookup[item["id"]] = item.get("name", "")
-                eurl = next_page_url(eurl, d)
+    maps = await pc.entity_maps(refresh=True)
+    tag_names, corr_names = maps["tags"], maps["correspondents"]
+    dt_names, cf_names = maps["document_types"], maps["custom_fields"]
 
     checked = reembedded = 0
-    url: str | None = f"{base}/api/documents/?page_size=100"
-    async with httpx.AsyncClient(headers=headers, timeout=60) as client:
-        while url:
-            r = await client.get(url)
-            if r.status_code != 200:
-                logger.warning("Tag-drift reindex: Paperless returned %d.", r.status_code)
-                break
-            data = r.json()
-            for doc in data.get("results", []):
+    try:
+        async for docs in pc.document_pages({"page_size": 100}, timeout=60):
+            for doc in docs:
                 doc_id = doc["id"]
                 checked += 1
                 doc_tags = doc.get("tags") or []
@@ -1133,7 +1022,8 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
                     reembedded += 1
                 except Exception:
                     logger.warning("Tag-drift re-embed failed for doc %d", doc_id, exc_info=True)
-            url = next_page_url(url, data)
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Tag-drift reindex: Paperless returned %d.", exc.response.status_code)
     logger.info(
         "Tag-drift reindex: checked %d doc(s), re-embedded %d with changed tags.",
         checked, reembedded,
@@ -2017,22 +1907,14 @@ async def get_document_existing_tags(document_id: int, request: Request) -> list
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
     try:
-        async with httpx.AsyncClient(headers=pc._headers, timeout=15) as client:
-            resp = await client.get(f"{pc._base_url}/api/documents/{document_id}/")
-            resp.raise_for_status()
-            doc = resp.json()
-            tag_ids = doc.get("tags", [])
-            if not tag_ids:
-                return []
-            # Resolve IDs to names
-            tag_names: list[str] = []
-            all_tags = (await client.get(f"{pc._base_url}/api/tags/?page_size=1000")).json().get("results", [])
-            id_to_name = {t["id"]: t["name"] for t in all_tags}
-            for tid in tag_ids:
-                name = id_to_name.get(tid)
-                if name:
-                    tag_names.append(name)
-            return tag_names
+        tag_ids = (await pc.get_document(document_id)).get("tags", [])
+        if not tag_ids:
+            return []
+        # Resolve IDs to names; no names if Paperless refuses the tag list
+        id_to_name: dict[int, str] = {}
+        with suppress(httpx.HTTPStatusError):
+            _, id_to_name = await pc.list_entities_with_map("tags")
+        return [id_to_name[tid] for tid in tag_ids if tid in id_to_name]
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -2048,15 +1930,12 @@ async def proxy_document_preview(document_id: int, request: Request) -> Response
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
     try:
-        async with httpx.AsyncClient(headers=pc._headers, timeout=60) as client:
-            resp = await client.get(f"{pc._base_url}/api/documents/{document_id}/preview/")
-            resp.raise_for_status()
-            content_type = resp.headers.get("content-type", "application/octet-stream")
-            return Response(
-                content=resp.content,
-                media_type=content_type,
-                headers={"Content-Disposition": "inline"},
-            )
+        content, content_type = await pc.get_document_preview(document_id)
+        return Response(
+            content=content,
+            media_type=content_type,
+            headers={"Content-Disposition": "inline"},
+        )
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=exc.response.status_code, detail="Could not fetch preview from Paperless NGX.")
     except Exception as exc:
@@ -2927,12 +2806,7 @@ async def update_document_content(
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
     try:
-        async with httpx.AsyncClient(headers=pc._headers, timeout=30) as client:
-            resp = await client.patch(
-                f"{pc._base_url}/api/documents/{document_id}/",
-                json={"content": body.content},
-            )
-            resp.raise_for_status()
+        await pc.patch_document(document_id, {"content": body.content})
         return {"ok": True}
     except httpx.HTTPStatusError as exc:
         raise HTTPException(
@@ -2970,9 +2844,8 @@ async def list_documents(
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> dict:
     """List/search documents from Paperless NGX."""
-    paperless_url = os.getenv("PAPERLESS_URL", "")
-    paperless_token = os.getenv("PAPERLESS_TOKEN", "")
-    if not paperless_url or not paperless_token:
+    pc: PaperlessNGXClient | None = getattr(request.app.state, "paperless_client", None)
+    if pc is None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Paperless NGX not configured. Set PAPERLESS_URL and PAPERLESS_TOKEN.")
     params: dict[str, Any] = {"page": page, "page_size": page_size}
@@ -2988,11 +2861,12 @@ async def list_documents(
     for key, value in request.query_params.items():
         if key.startswith("custom_fields__"):
             params[key] = value
-    async with httpx.AsyncClient(headers={"Authorization": f"Token {paperless_token}"}, timeout=30) as client:
-        resp = await client.get(f"{paperless_url.rstrip('/')}/api/documents/", params=params)
-        if resp.status_code != 200:
-            raise HTTPException(status_code=resp.status_code, detail="Paperless NGX request failed")
-        data = resp.json()
+    try:
+        data = await pc.get_documents_page(params)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code, detail="Paperless NGX request failed"
+        ) from exc
     results = data.get("results", [])
     return {
         "items": [{"id": d["id"], "title": d.get("title", ""), "correspondent": d.get("correspondent"),
@@ -3061,31 +2935,25 @@ async def list_storage_paths() -> list[dict]:
 @app.get("/api/paperless/test", tags=["paperless"])
 async def test_paperless_connection() -> JSONResponse:
     """Test connectivity to the configured Paperless NGX instance."""
-    paperless_url = os.getenv("PAPERLESS_URL", "")
-    paperless_token = os.getenv("PAPERLESS_TOKEN", "")
-    if not paperless_url or not paperless_token:
+    pc: PaperlessNGXClient | None = getattr(app.state, "paperless_client", None)
+    if pc is None:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"status": "error", "detail": "Paperless NGX not configured. Set PAPERLESS_URL and PAPERLESS_TOKEN."},
         )
 
     try:
-        async with httpx.AsyncClient(
-            headers={"Authorization": f"Token {paperless_token}"},
-            timeout=15,
-            follow_redirects=True,
-        ) as client:
-            resp = await client.get(f"{paperless_url.rstrip('/')}/api/")
-            resp.raise_for_status()
-            result: dict[str, str] = {"status": "ok"}
-            try:
-                data = resp.json()
-                version = data.get("version") or data.get("paperless_version")
-                if version:
-                    result["version"] = str(version)
-            except Exception:
-                pass  # 200 OK but non-JSON body — connection is fine, version unknown
-            return JSONResponse(content=result)
+        resp = await pc.ping()
+        resp.raise_for_status()
+        result: dict[str, str] = {"status": "ok"}
+        try:
+            data = resp.json()
+            version = data.get("version") or data.get("paperless_version")
+            if version:
+                result["version"] = str(version)
+        except Exception:
+            pass  # 200 OK but non-JSON body — connection is fine, version unknown
+        return JSONResponse(content=result)
     except httpx.HTTPStatusError as exc:
         detail = f"Paperless NGX returned HTTP {exc.response.status_code}"
         return JSONResponse(content={"status": "error", "detail": detail})
@@ -3505,16 +3373,10 @@ async def get_status(request: Request) -> dict:
     pc = getattr(request.app.state, "paperless_client", None)
     if pc:
         try:
-            params: dict[str, Any] = {"page_size": 1}
+            params: dict[str, Any] = {}
             if _settings_svc.config.inbox_tag_id:
                 params["tags__id__none"] = _settings_svc.config.inbox_tag_id
-            async with httpx.AsyncClient(headers=pc._headers, timeout=10) as client:
-                resp = await client.get(
-                    f"{pc._base_url}/api/documents/",
-                    params=params,
-                )
-                if resp.status_code == 200:
-                    total_eligible = resp.json().get("count", 0)
+            total_eligible = await pc.count_documents(params, timeout=10)
         except Exception:
             pass
 
@@ -3647,26 +3509,15 @@ async def trigger_reindex_since(
         raise HTTPException(status_code=503, detail="Vector store or Paperless client not available.")
 
     modified_after = body.modified_after
-    base = pc._base_url
-    headers = pc._headers
-
     # Collect matching document IDs from Paperless NGX
-    doc_ids: list[int] = []
-    url: str | None = (
-        f"{base}/api/documents/?page_size=100&ordering=-modified"
-        f"&modified__date__gte={modified_after}"
-    )
-    async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-        while url:
-            r = await client.get(url)
-            if r.status_code != 200:
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"Paperless NGX returned {r.status_code} when listing documents.",
-                )
-            data = r.json()
-            doc_ids.extend(d["id"] for d in data.get("results", []))
-            url = next_page_url(url, data)
+    params = {"page_size": 100, "ordering": "-modified", "modified__date__gte": modified_after}
+    try:
+        doc_ids = [d["id"] async for page in pc.document_pages(params) for d in page]
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Paperless NGX returned {exc.response.status_code} when listing documents.",
+        ) from exc
 
     if not doc_ids:
         return {"detail": f"No documents modified on or after {modified_after}.", "count": 0}
@@ -3709,42 +3560,22 @@ _PAPERLESS_IQ_WORKFLOW_NAME = "Paperless IQ — Live Reindex"
 
 async def _reindex_document(doc_id: int, vs: VectorStore, pc: PaperlessNGXClient, queue: OllamaQueue | None = None) -> None:
     """Fetch current document metadata from Paperless NGX and upsert into the vector store."""
-    base = pc._base_url
-    headers = pc._headers
-
-    async with httpx.AsyncClient(headers=headers, timeout=30) as client:
-        # Fetch entity name lookups
-        tag_id_to_name: dict[int, str] = {}
-        corr_id_to_name: dict[int, str] = {}
-        dt_id_to_name: dict[int, str] = {}
-        cf_id_to_name: dict[int, str] = {}
-        for entity, lookup in [
-            ("tags", tag_id_to_name),
-            ("correspondents", corr_id_to_name),
-            ("document_types", dt_id_to_name),
-            ("custom_fields", cf_id_to_name),
-        ]:
-            url: str | None = f"{base}/api/{entity}/?page_size=200"
-            while url:
-                r = await client.get(url)
-                if r.status_code != 200:
-                    break
-                d = r.json()
-                for item in d.get("results", []):
-                    lookup[item["id"]] = item.get("name", "")
-                url = next_page_url(url, d)
-
-        # Fetch document metadata
-        r = await client.get(f"{base}/api/documents/{doc_id}/")
-        if r.status_code != 200:
-            logger.warning("Webhook reindex: document %d not found (HTTP %d).", doc_id, r.status_code)
-            return
-        doc = r.json()
+    try:
+        doc = await pc.get_document(doc_id)
+    except httpx.HTTPStatusError as exc:
+        logger.warning(
+            "Webhook reindex: document %d not found (HTTP %d).", doc_id, exc.response.status_code
+        )
+        return
 
     content = doc.get("content", "")
     if not content:
         logger.info("Webhook reindex: document %d has no OCR content, skipping.", doc_id)
         return
+
+    maps = await pc.entity_maps_for(doc)
+    tag_id_to_name, corr_id_to_name = maps["tags"], maps["correspondents"]
+    dt_id_to_name, cf_id_to_name = maps["document_types"], maps["custom_fields"]
 
     doc_tags = doc.get("tags", [])
     raw_cfs = doc.get("custom_fields") or []
@@ -3811,94 +3642,80 @@ async def register_webhook(request: Request) -> dict:
     secret = _settings_svc.config.webhook_secret
     callback_url = f"{base_url}/api/webhook/paperless?key={secret}" if secret else f"{base_url}/api/webhook/paperless"
 
-    paperless_base = pc._base_url
-    headers = {**pc._headers, "Content-Type": "application/json"}
+    # Fetch existing workflows to check for duplicates
+    try:
+        existing = await pc.list_workflows()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not list Paperless NGX workflows: HTTP {exc.response.status_code}",
+        ) from exc
+    existing_wf: dict | None = next(
+        (w for w in existing if w.get("name") == _PAPERLESS_IQ_WORKFLOW_NAME),
+        None,
+    )
+    existing_id: int | None = existing_wf["id"] if existing_wf else None
 
-    async with httpx.AsyncClient(headers=headers, timeout=15) as client:
-        # Fetch existing workflows to check for duplicates
-        r = await client.get(f"{paperless_base}/api/workflows/?page_size=100")
-        if r.status_code != 200:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Could not list Paperless NGX workflows: HTTP {r.status_code}",
-            )
-        existing = r.json().get("results", [])
-        existing_wf: dict | None = next(
-            (w for w in existing if w.get("name") == _PAPERLESS_IQ_WORKFLOW_NAME),
-            None,
-        )
-        existing_id: int | None = existing_wf["id"] if existing_wf else None
-
-        # When updating, preserve existing trigger/action IDs so Paperless NGX
-        # patches in place rather than deleting and recreating them.
-        triggers: list[dict] = [
-            {"type": 2, "sources": [1, 2, 3]},  # document_added
-            {"type": 3, "sources": [1, 2, 3]},  # document_updated
-        ]
-        actions: list[dict] = [
-            {
-                "type": 4,
-                "webhook": {
-                    "url": callback_url,
-                    "include_document": False,
-                    "use_params": False,
-                    "as_json": True,
-                    "body": '{"doc_url": "{{doc_url}}"}',
-                },
-            }
-        ]
-        if existing_wf:
-            # Thread existing IDs back in so Paperless updates rather than recreates
-            for i, t in enumerate(existing_wf.get("triggers", [])):
-                if i < len(triggers) and t.get("id"):
-                    triggers[i]["id"] = t["id"]
-            for i, a in enumerate(existing_wf.get("actions", [])):
-                if i < len(actions) and a.get("id"):
-                    actions[i]["id"] = a["id"]
-                    # Also preserve the existing webhook sub-object ID
-                    existing_webhook = a.get("webhook") or {}
-                    if existing_webhook.get("id"):
-                        actions[i]["webhook"]["id"] = existing_webhook["id"]
-
-        payload = {
-            "name": _PAPERLESS_IQ_WORKFLOW_NAME,
-            "order": 100,
-            "enabled": True,
-            "triggers": triggers,
-            "actions": actions,
+    # When updating, preserve existing trigger/action IDs so Paperless NGX
+    # patches in place rather than deleting and recreating them.
+    triggers: list[dict] = [
+        {"type": 2, "sources": [1, 2, 3]},  # document_added
+        {"type": 3, "sources": [1, 2, 3]},  # document_updated
+    ]
+    actions: list[dict] = [
+        {
+            "type": 4,
+            "webhook": {
+                "url": callback_url,
+                "include_document": False,
+                "use_params": False,
+                "as_json": True,
+                "body": '{"doc_url": "{{doc_url}}"}',
+            },
         }
+    ]
+    if existing_wf:
+        # Thread existing IDs back in so Paperless updates rather than recreates
+        for i, t in enumerate(existing_wf.get("triggers", [])):
+            if i < len(triggers) and t.get("id"):
+                triggers[i]["id"] = t["id"]
+        for i, a in enumerate(existing_wf.get("actions", [])):
+            if i < len(actions) and a.get("id"):
+                actions[i]["id"] = a["id"]
+                # Also preserve the existing webhook sub-object ID
+                existing_webhook = a.get("webhook") or {}
+                if existing_webhook.get("id"):
+                    actions[i]["webhook"]["id"] = existing_webhook["id"]
 
+    payload = {
+        "name": _PAPERLESS_IQ_WORKFLOW_NAME,
+        "order": 100,
+        "enabled": True,
+        "triggers": triggers,
+        "actions": actions,
+    }
+
+    logger.info(
+        "Webhook register — name=%r triggers=%d actions=%d existing_id=%s",
+        _PAPERLESS_IQ_WORKFLOW_NAME, len(triggers), len(actions), existing_id,
+    )
+
+    verb = "updated" if existing_id is not None else "created"
+    try:
+        stored = await pc.save_workflow(payload, existing_id)
+    except httpx.HTTPStatusError as exc:
+        code, text = exc.response.status_code, exc.response.text
+        logger.error("Webhook register — Paperless NGX responded HTTP %d: %s", code, text[:2000])
+        raise HTTPException(
+            status_code=502,
+            detail=f"Paperless NGX workflow {verb} failed: HTTP {code} — {text[:300]}",
+        ) from exc
+
+    for action in stored.get("actions", []):
         logger.info(
-            "Webhook register — name=%r triggers=%d actions=%d existing_id=%s",
-            _PAPERLESS_IQ_WORKFLOW_NAME, len(triggers), len(actions), existing_id,
+            "Webhook register — stored action id=%s type=%s",
+            action.get("id"), action.get("type"),
         )
-
-        if existing_id is not None:
-            r = await client.put(
-                f"{paperless_base}/api/workflows/{existing_id}/",
-                json=payload,
-            )
-            verb = "updated"
-        else:
-            r = await client.post(f"{paperless_base}/api/workflows/", json=payload)
-            verb = "created"
-
-        if r.status_code not in (200, 201):
-            logger.error(
-                "Webhook register — Paperless NGX responded HTTP %d: %s",
-                r.status_code, r.text[:2000],
-            )
-            raise HTTPException(
-                status_code=502,
-                detail=f"Paperless NGX workflow {verb} failed: HTTP {r.status_code} — {r.text[:300]}",
-            )
-
-        stored = r.json()
-        for action in stored.get("actions", []):
-            logger.info(
-                "Webhook register — stored action id=%s type=%s",
-                action.get("id"), action.get("type"),
-            )
 
     logger.info("Webhook workflow %s.", verb)
     return {
@@ -4126,31 +3943,24 @@ async def list_piq_users(
     pc: PaperlessNGXClient | None = getattr(request.app.state, "paperless_client", None)
     if pc:
         try:
-            async with httpx.AsyncClient(headers=pc._headers, timeout=10) as client:
-                url: str | None = f"{pc._base_url}/api/users/?page_size=200"
-                while url:
-                    r = await client.get(url)
-                    if r.status_code != 200:
-                        break
-                    data = r.json()
-                    for ng_user in data.get("results", []):
-                        uname = ng_user.get("username", "")
-                        if uname and uname not in piq_records:
-                            piq_records[uname] = {
-                                "username": uname,
-                                "ng_admin": bool(ng_user.get("is_superuser") or ng_user.get("is_staff")),
-                                "can_access": False,
-                                "can_view_queue": False,
-                                "can_approve": False,
-                                "can_analyze": False,
-                                "can_discover": False,
-                                "can_settings": False,
-                                "can_groom": False,
-                                "can_firefly": False,
-                                "updated_at": None,
-                                "has_piq_record": False,
-                            }
-                    url = next_page_url(url, data)
+            async for ng_users in pc.user_pages():
+                for ng_user in ng_users:
+                    uname = ng_user.get("username", "")
+                    if uname and uname not in piq_records:
+                        piq_records[uname] = {
+                            "username": uname,
+                            "ng_admin": bool(ng_user.get("is_superuser") or ng_user.get("is_staff")),
+                            "can_access": False,
+                            "can_view_queue": False,
+                            "can_approve": False,
+                            "can_analyze": False,
+                            "can_discover": False,
+                            "can_settings": False,
+                            "can_groom": False,
+                            "can_firefly": False,
+                            "updated_at": None,
+                            "has_piq_record": False,
+                        }
         except Exception:
             logger.debug("Could not fetch Paperless NGX user list for merging.", exc_info=True)
 

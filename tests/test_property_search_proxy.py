@@ -54,29 +54,6 @@ def _doc_result(doc_id: int) -> dict[str, Any]:
     }
 
 
-def _mock_httpx_client(get_handler):
-    """Create a mock httpx.AsyncClient that delegates .get() to get_handler.
-
-    Returns a class that can be used as a drop-in replacement for
-    httpx.AsyncClient as an async context manager.
-    """
-
-    class _FakeClient:
-        def __init__(self, **kwargs):
-            pass
-
-        async def get(self, url, **kwargs):
-            return await get_handler(url, **kwargs)
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            pass
-
-    return _FakeClient
-
-
 def _use_paperless(app: Any, get_handler: Any) -> None:
     """Give the app a Paperless client whose requests are answered by get_handler."""
 
@@ -188,7 +165,7 @@ async def test_search_parameter_forwarding(
     captured_params: dict[str, Any] = {}
 
     async def handle_get(url: str, **kwargs: Any) -> httpx.Response:
-        captured_params.update(kwargs.get("params", {}))
+        captured_params.update(httpx.URL(url).params)
         body = _paperless_json([_doc_result(1)])
         return httpx.Response(status_code=200, json=body)
 
@@ -196,23 +173,22 @@ async def test_search_parameter_forwarding(
     try:
         from backend.main import app
 
-        fake_client_cls = _mock_httpx_client(handle_get)
+        _use_paperless(app, handle_get)
 
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
-            with patch("httpx.AsyncClient", fake_client_cls):
-                params: dict[str, Any] = {"page": page, "page_size": page_size}
-                if query is not None:
-                    params["query"] = query
-                if tag_id is not None:
-                    params["tag_ids"] = tag_id
-                if correspondent_id is not None:
-                    params["correspondent_ids"] = correspondent_id
-                if document_type_id is not None:
-                    params["document_type_ids"] = document_type_id
+            params: dict[str, Any] = {"page": page, "page_size": page_size}
+            if query is not None:
+                params["query"] = query
+            if tag_id is not None:
+                params["tag_ids"] = tag_id
+            if correspondent_id is not None:
+                params["correspondent_ids"] = correspondent_id
+            if document_type_id is not None:
+                params["document_type_ids"] = document_type_id
 
-                resp = await client.get("/api/documents", params=params)
+            resp = await client.get("/api/documents", params=params)
     finally:
         _cleanup_env()
 
@@ -268,15 +244,14 @@ async def test_pagination_fields_in_search_response(
     try:
         from backend.main import app
 
-        fake_client_cls = _mock_httpx_client(handle_get)
+        _use_paperless(app, handle_get)
 
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
-            with patch("httpx.AsyncClient", fake_client_cls):
-                resp = await client.get(
-                    "/api/documents", params={"page": page, "page_size": page_size}
-                )
+            resp = await client.get(
+                "/api/documents", params={"page": page, "page_size": page_size}
+            )
     finally:
         _cleanup_env()
 
