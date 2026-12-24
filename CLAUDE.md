@@ -52,6 +52,7 @@ Do not reorder steps 2 and 3.
 ```
 backend/
   main.py            — all HTTP routes + inbox poller + cron loops + background tasks
+  app_state.py       — AppState + get_app_state(app): the only way to reach app.state (D-30)
   analyzer.py        — DocumentAnalyzer pipeline (fetch → prompt → LLM → persist)
   paperless_client.py — PaperlessNGXClient: the one way to talk to Paperless (D-15)
   grooming.py        — GroomingService: dedup, descriptions, entity embedding, mismatch scan
