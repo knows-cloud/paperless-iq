@@ -109,21 +109,23 @@ frontend/src/
 
 ## Before You Commit / Push
 
-Run the lint, typecheck, and test gates locally **before pushing to GitHub** and
-fix anything they surface — do not rely on CI to catch it. Note that CI's backend
-job historically ran only pip-audit + pytest, so a green CI does **not** prove the
-backend is ruff-clean; always run ruff yourself.
+Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub** and fix
+every `FAIL` — do not rely on CI to catch it. It runs ruff, bandit, pytest, the
+outgoing-data check, `tsc`, ESLint and the i18n check (`check-backend` / `check-frontend`
+run one side), prints one line per gate and names the log of a failed one. It needs `uv`
+and `npm` on PATH and `npm ci` run once in `frontend/`. A green run does not guarantee a
+green CI: CI also runs the dependency audits, the frontend build with a browser smoke test
+(`npm run build`, `npm run smoke`) and, when Python dependencies change, a smoke test of
+the optional extras.
 
-1. `npx tsc --noEmit` from `frontend/` — zero errors required
-2. `npm run lint` from `frontend/` — eslint (`eslint src --max-warnings=0`); catches React-hooks issues `tsc` structurally cannot (stale closures, missing effect deps). **Zero warnings required** — the gate fails on any warning. `exhaustive-deps` is a `warn`, and a bare `eslint src` exits 0 on warnings, so before `--max-warnings=0` the gate was advisory and a real stale-value bug sat unfixed for weeks. If a warning is a genuine false positive, suppress it with a targeted `// eslint-disable-next-line` **plus a comment saying why** — don't relax the gate
-3. `ruff check backend` — zero errors required (config in `pyproject.toml`); use `--fix` for autofixable lints
-4. `uv run bandit -rq backend --severity-level medium` — security linter; finds smells ruff's default rules don't (hardcoded secrets, `shell=True`, weak crypto). Zero medium/high findings required. (Plain `bandit -rq backend` also flags 12 intentional Low `try/except/pass` (B110) — those are accepted, hence the `medium` gate.)
-5. `uv run pytest` — must not introduce new failures. A red test is a real defect, not a flake: an autouse fixture in `tests/conftest.py` restores process-wide state (settings singleton, `app.state`, module caches) after every test — add new module-level state there
-6. `npm run check:i18n` from `frontend/` — all 5 locale files must have identical key sets
-7. If you changed the DB schema, generate an Alembic migration (`alembic revision --autogenerate`) — never inline `ALTER`/`create_all` (see D-21)
-8. If you changed a design decision, update `docs/DECISIONS.md`
-9. If you changed the module structure, update `docs/ARCHITECTURE.md`
-10. Invent test data; never derive it from real bookings/documents; run `scripts/check-outgoing.sh`
+What the script cannot check:
+
+1. ESLint fails on any warning. If one is a false positive, use a targeted `// eslint-disable-next-line` **plus a comment saying why** — don't relax the gate
+2. A red test is a real defect, not a flake: an autouse fixture in `tests/conftest.py` restores process-wide state (settings singleton, `app.state`, module caches) after every test — add new module-level state there
+3. If you changed the DB schema, generate an Alembic migration (`alembic revision --autogenerate`) — never inline `ALTER`/`create_all` (see D-21)
+4. If you changed a design decision, update `docs/DECISIONS.md`
+5. If you changed the module structure, update `docs/ARCHITECTURE.md`
+6. Invent test data; never derive it from real bookings/documents
 
 The repository is public. `scripts/check-outgoing.sh [range]` (default `origin/main..HEAD`)
 fails on a commit e-mail or `Co-authored-by` address that is not a GitHub noreply address
@@ -193,8 +195,10 @@ reads it at runtime via the installed package dist-info. `frontend/package.json`
 be kept in sync manually — never bump one without the other.
 CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests the
 `outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
-`ruff check backend`, `bandit -rq backend --severity-level medium`, then pytest; the
-frontend job runs `tsc`, `eslint`, `npm run check:i18n`, and **last** a delta audit
+`pip-audit`, `ruff check backend`, `bandit -rq backend --severity-level medium`, then
+pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
+the frontend job runs `tsc`, `eslint`, `npm run check:i18n`, `npm run build`,
+`npm run smoke` (the built app in headless Chrome), and **last** a delta audit
 (`.github/scripts/check-npm-audit-delta.py`) that fails only on advisories the PR
 *introduces*. Advisories already on `main` are caught by the daily
 `.github/workflows/audit-sweep.yml`, which opens a tracking issue instead of blocking
