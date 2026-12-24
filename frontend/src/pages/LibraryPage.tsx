@@ -4,6 +4,7 @@ import {
   Text, Paper, Badge, Switch, Alert, Progress, Loader, Center,
   Modal, Checkbox, Radio, Divider, MultiSelect, Table, Anchor,
 } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   api, type GroomingEntity, type DedupCluster, type GenerateStatus,
@@ -337,6 +338,17 @@ function DedupTab({ entityType }: { entityType: EntityType }) {
   const mergeKeepName = mergeCluster?.entities.find(e => e.entity_id === canonicalMap[mergeClusterIdx!])?.name ?? "";
   const mergeRemoveCount = removeMap[mergeClusterIdx ?? -1]?.size ?? 0;
 
+  // Keyed by the selected IDs, so a late answer never reaches another dialog.
+  // gcTime 0: a reopened dialog must not show an old number.
+  const mergeRemoveIds = Array.from(removeMap[mergeClusterIdx ?? -1] ?? []);
+  const mergeDocs = useQuery({
+    queryKey: ["grooming-merge-count", entityType, mergeRemoveIds],
+    queryFn: () => api.groomingMergeCount(entityType, mergeRemoveIds),
+    enabled: mergeRemoveIds.length > 0,
+    retry: false,
+    gcTime: 0,
+  });
+
   return (
     <Stack gap="md">
       {msg && <Alert color={msg.startsWith("Error") ? "red" : "teal"} withCloseButton onClose={() => setMsg("")}>{msg}</Alert>}
@@ -414,12 +426,23 @@ function DedupTab({ entityType }: { entityType: EntityType }) {
         onClose={() => setMergeClusterIdx(null)}
         title={t("grooming.dedup.mergeConfirmTitle", { name: mergeKeepName })}
       >
-        <Text size="sm" mb="md">{t("grooming.dedup.mergeConfirmBody", { docs: "?" })}</Text>
+        {mergeDocs.isFetching ? (
+          <Group gap="xs" mb="md" role="status">
+            <Loader size="xs" />
+            <Text size="sm">{t("grooming.dedup.mergeCounting")}</Text>
+          </Group>
+        ) : (
+          <Text size="sm" mb="md">
+            {mergeDocs.isError || !mergeDocs.data
+              ? t("grooming.dedup.mergeConfirmBodyUnknown")
+              : t("grooming.dedup.mergeConfirmBody", { docs: mergeDocs.data.documents })}
+          </Text>
+        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={() => setMergeClusterIdx(null)}>
             {t("grooming.descriptions.cancel")}
           </Button>
-          <Button color="red" loading={merging} onClick={handleMerge}>
+          <Button color="red" loading={merging} disabled={mergeDocs.isFetching} onClick={handleMerge}>
             {t("grooming.dedup.mergeConfirmBtn", { count: mergeRemoveCount, name: mergeKeepName })}
           </Button>
         </Group>

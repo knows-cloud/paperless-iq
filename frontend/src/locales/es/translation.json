@@ -531,6 +531,8 @@
   "grooming.dedup.signal.embedding": "similitud semántica",
   "grooming.dedup.mergeConfirmTitle": "¿Fusionar en «{name}»?",
   "grooming.dedup.mergeConfirmBody": "Reasigna {docs} documento(s). Esto no se puede deshacer.",
+  "grooming.dedup.mergeCounting": "Contando los documentos afectados…",
+  "grooming.dedup.mergeConfirmBodyUnknown": "No se pudo determinar el número de documentos afectados. Esto no se puede deshacer.",
   "grooming.dedup.mergeConfirmBtn": "Fusionar {count} entidad(es) en «{name}»",
   "grooming.dedup.merging": "Fusionando…",
   "grooming.dedup.mergeDone": "Fusionado — {docs} documento(s) actualizados.",

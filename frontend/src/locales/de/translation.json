@@ -531,6 +531,8 @@
   "grooming.dedup.signal.embedding": "Semantische Ähnlichkeit",
   "grooming.dedup.mergeConfirmTitle": "In „{name}\" zusammenführen?",
   "grooming.dedup.mergeConfirmBody": "Weist {docs} Dokument(e) neu zu. Dies kann nicht rückgängig gemacht werden.",
+  "grooming.dedup.mergeCounting": "Betroffene Dokumente werden gezählt…",
+  "grooming.dedup.mergeConfirmBodyUnknown": "Die Anzahl der betroffenen Dokumente konnte nicht ermittelt werden. Dies kann nicht rückgängig gemacht werden.",
   "grooming.dedup.mergeConfirmBtn": "{count} Entität(en) in „{name}\" zusammenführen",
   "grooming.dedup.merging": "Zusammenführen…",
   "grooming.dedup.mergeDone": "Zusammengeführt — {docs} Dokument(e) aktualisiert.",

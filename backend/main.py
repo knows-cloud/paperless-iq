@@ -3103,6 +3103,37 @@ async def grooming_dedup_dismiss(
     return Response(status_code=204)
 
 
+_MERGE_COUNT_FILTERS = {
+    "tag": "tags__id__in",
+    "correspondent": "correspondent__id__in",
+    "document_type": "document_type__id__in",
+}
+
+
+@app.get("/api/grooming/{entity_type}/merge/count", tags=["grooming"],
+         dependencies=[Depends(require_perm("can_groom"))])
+async def grooming_merge_count(
+    entity_type: str,
+    request: Request,
+    remove_ids: list[int] = Query(default=[]),
+) -> dict[str, int]:
+    """Count the documents carrying at least one of ``remove_ids`` (merge preview)."""
+    _check_etype(entity_type)
+    if not remove_ids:
+        raise HTTPException(status_code=400, detail="remove_ids must not be empty")
+    pc = get_app_state(request.app).paperless_client
+    if pc is None:
+        raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
+    try:
+        documents = await pc.count_documents(
+            {_MERGE_COUNT_FILTERS[entity_type]: ",".join(map(str, remove_ids))}
+        )
+    except httpx.HTTPError as exc:
+        # Never pass the Paperless status on: a 401 would log the PIQ user out.
+        raise HTTPException(status_code=502, detail="Paperless NGX request failed") from exc
+    return {"documents": documents}
+
+
 class MergeBody(BaseModel):
     keep_id: int
     remove_ids: list[int]

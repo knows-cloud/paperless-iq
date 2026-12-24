@@ -531,6 +531,8 @@
   "grooming.dedup.signal.embedding": "意味的類似度",
   "grooming.dedup.mergeConfirmTitle": "\"{name}\" にマージしますか？",
   "grooming.dedup.mergeConfirmBody": "{docs} 件の文書を再割り当てします。この操作は元に戻せません。",
+  "grooming.dedup.mergeCounting": "対象の文書を数えています…",
+  "grooming.dedup.mergeConfirmBodyUnknown": "対象の文書数を取得できませんでした。この操作は元に戻せません。",
   "grooming.dedup.mergeConfirmBtn": "{count} 件のエンティティを \"{name}\" にマージ",
   "grooming.dedup.merging": "マージ中…",
   "grooming.dedup.mergeDone": "マージ完了 — {docs} 件の文書が更新されました。",
