@@ -132,6 +132,24 @@ if (doubleBraces.length) {
   console.log("✅ placeholders — all use {…}");
 }
 
+// ── Check 4: no ICU message syntax ──
+// i18next has no ICU plugin here, so "{count, plural, one {…} other {…}}" is
+// not evaluated and shows up garbled in the UI.
+const icu = [];
+for (const lang of langs) {
+  const data = JSON.parse(readFileSync(join(LOCALES_DIR, lang, "translation.json"), "utf8"));
+  for (const [k, v] of Object.entries(data)) {
+    if (typeof v === "string" && /\{\s*\w+\s*,\s*(plural|select|selectordinal|number|date|time)\b/.test(v)) icu.push(`${lang}: ${k}`);
+  }
+}
+if (icu.length) {
+  failed = true;
+  console.error(`❌ ICU message syntax is not supported by this i18n setup:`);
+  for (const i of icu) console.error(`   ${i}`);
+} else {
+  console.log("✅ ICU syntax — none used");
+}
+
 if (failed) {
   process.exit(1);
 } else {

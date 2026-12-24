@@ -36,7 +36,7 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --dev
+        run: uv sync --locked --dev
 
       - name: Restore Hypothesis example database
         uses: actions/cache@v6
@@ -156,7 +156,7 @@ jobs:
 
       - name: Install all extras
         if: steps.deps.outputs.changed == 'true'
-        run: uv sync --all-extras
+        run: uv sync --locked --all-extras
 
       - name: Run the reranker and load the sparse encoder
         if: steps.deps.outputs.changed == 'true'
