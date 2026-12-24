@@ -26,6 +26,7 @@ on:
       - "docs/Discovery.md"
       - "docs/Automation.md"
       - "docs/Grooming.md"
+      - "docs/Firefly.md"
       - "docs/LLM-Providers.md"
       - "docs/Vector-Stores.md"
       - "docs/SETTINGS.md"
@@ -70,6 +71,7 @@ jobs:
           Discovery|Discovery
           Automation|Automation
           Grooming|Grooming
+          Firefly|Firefly
           LLM-Providers|LLM-Providers
           Vector-Stores|Vector-Stores
           SETTINGS|Settings
@@ -91,6 +93,7 @@ jobs:
             '- [[Discovery]]' \
             '- [[Automation]]' \
             '- [[Grooming]]' \
+            '- [[Firefly]]' \
             '' \
             '### Reference' \
             '- [[LLM-Providers]]' \

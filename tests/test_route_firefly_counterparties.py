@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.firefly import counterparties as cp
 from backend.firefly import importer_status, uncategorised
+from backend.firefly.client import FireflyError
 from backend.orm_models import AuditLogORM, FireflyCounterpartyIgnoreORM
 
 GROUP = "PIQ – counterparty categories"
@@ -119,8 +121,29 @@ class FakeFirefly:
         FakeFirefly.calls.append(("put_group", str(gid), copy.deepcopy(body)))
         g = self.tx[str(gid)]
         old = {t["transaction_journal_id"]: t for t in g["attributes"]["transactions"]}
-        g["attributes"]["transactions"] = [{**old[str(t["transaction_journal_id"])], **t} for t in body["transactions"]]
+        g["attributes"]["transactions"] = [  # Firefly returns ids as strings
+            {**old[str(t["transaction_journal_id"])], **{k: str(v) if k.endswith("_id") else v for k, v in t.items()}}
+            for t in body["transactions"]]
         return copy.deepcopy(g)
+
+    def _groups_of(self, aid):
+        return [g for g in self.tx.values() if any(
+            str(aid) in (t.get("source_id"), t.get("destination_id")) for t in g["attributes"]["transactions"])]
+
+    async def list_account_transactions(self, aid):
+        return [copy.deepcopy(g) for g in self._groups_of(aid)]
+
+    async def count_account_transactions(self, aid):
+        return len(self._groups_of(aid))
+
+    async def get_account(self, aid):
+        return copy.deepcopy(next(a for a in self.accounts if a["id"] == str(aid)))
+
+    async def update_account(self, aid, body):
+        next(a for a in self.accounts if a["id"] == str(aid))["attributes"].update(body)
+
+    async def delete_account(self, aid):
+        FakeFirefly.accounts = [a for a in self.accounts if a["id"] != str(aid)]
 
     prefs: ClassVar[dict] = {}
 
@@ -326,6 +349,7 @@ async def test_categorise_touches_only_the_listed_split_and_can_remember(app_cli
     assert r["rules_written"] == 1
     by_id = {a["id"]: a for a in (await app_client.get("/api/firefly/counterparties")).json()["accounts"]}
     assert by_id[13]["category"] == "Fees"
+    assert r["budgets"] == {"status": "no_group"}  # no budget rules yet
 
     bad = await app_client.post("/api/firefly/review/categorise", json={"items": [
         {"group_id": 1, "journal_id": 10, "category": "Typo"}]})
@@ -335,6 +359,107 @@ async def test_categorise_touches_only_the_listed_split_and_can_remember(app_cli
     other = (await app_client.post("/api/firefly/review/categorise", json={"remember": True, "items": [
         {"group_id": 1, "journal_id": 10, "category": "Fees", "account_id": 999}]})).json()
     assert other["rules_written"] == 0
+
+
+# ── backfill of existing bookings ────────────────────────────────────────────
+
+def _add_booking(jid: int, account_id: int, category: str | None = None) -> None:
+    FakeFirefly.tx[str(jid)] = {"id": str(jid), "attributes": {"group_title": None, "transactions": [
+        _tx(jid, "withdrawal", account_id, "Shop", "Purchase", category=category)]}}
+
+
+def _split(gid: int, index: int = 0) -> dict:
+    return FakeFirefly.tx[str(gid)]["attributes"]["transactions"][index]
+
+
+def _writes() -> list[str]:
+    return [c[1] for c in FakeFirefly.calls if c[0] == "put_group"]
+
+
+async def _merge(app_client, source: int, target: int) -> dict:
+    await app_client.post("/api/firefly/counterparties/merge", json={"pairs": [[source, target]]})
+    state = (await app_client.get("/api/firefly/job")).json()
+    while state["running"]:
+        await asyncio.sleep(0.01)
+        state = (await app_client.get("/api/firefly/job")).json()
+    return state["stats"]
+
+
+@pytest.mark.asyncio
+async def test_saving_a_rule_offers_and_applies_only_the_uncategorised_bookings(app_client, ff) -> None:
+    _add_booking(5, 11)
+    _add_booking(6, 11)
+    _add_booking(7, 11, category="Fees")
+    _add_booking(8, 12)  # other account
+    _split(5)["tags"] = ["kept"]
+
+    saved = (await app_client.put("/api/firefly/counterparties/11",
+                                  json={"category": "Food", "tags": ["art:bakery"]})).json()
+    assert saved["uncategorised"] == 3
+    assert _writes() == []  # declining leaves the bookings as they are
+
+    r = (await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food"})).json()
+    assert r["categorised"] == 3 and r["failed"] == [] and r["skipped"] == []
+    assert sorted(_writes()) == ["1", "5", "6"]
+    assert [_split(g)["category_name"] for g in (1, 5, 6)] == ["Food", "Food", "Food"]
+    assert _split(5)["tags"] == ["art:bakery", "kept"]
+    assert _split(7)["category_name"] == "Fees" and _split(8)["category_name"] is None
+    assert r["budgets"] == {"status": "no_group"}
+    async with ff() as s:
+        rows = (await s.execute(select(AuditLogORM.new_value))).scalars().all()
+    assert [v for v in rows if v.startswith("Backfill")] == ["Backfill: category 'Food' set on 3 existing bookings"]
+
+
+@pytest.mark.asyncio
+async def test_backfill_needs_a_rule_and_removing_a_rule_offers_nothing(app_client, ff) -> None:
+    assert (await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food"})).status_code == 404
+    r = (await app_client.put("/api/firefly/counterparties/11", json={"category": ""})).json()
+    assert r["uncategorised"] == 0 and _writes() == []
+
+
+@pytest.mark.asyncio
+async def test_backfill_writes_nothing_if_the_rule_changed_since_the_offer(app_client, ff) -> None:
+    await app_client.put("/api/firefly/counterparties/11", json={"category": "Food"})
+    await app_client.put("/api/firefly/counterparties/11", json={"category": "Fees"})
+    r = await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food"})
+    assert r.status_code == 409
+    assert _writes() == [] and _split(1)["category_name"] is None
+
+
+@pytest.mark.asyncio
+async def test_merge_that_fails_part_way_still_offers_the_moved_bookings(app_client, ff) -> None:
+    await app_client.put("/api/firefly/counterparties/11", json={"category": "Food"})
+    _add_booking(5, 14)
+    _add_booking(6, 14)
+    put_group = FakeFirefly.put_group
+
+    async def fail_second(self, gid, body):
+        if str(gid) == "6":
+            raise FireflyError("Firefly is unavailable.")
+        return await put_group(self, gid, body)
+
+    with patch.object(FakeFirefly, "put_group", fail_second):
+        stats = await _merge(app_client, 14, 11)
+    assert stats["merged"] == 0 and len(stats["errors"]) == 1
+    assert stats["backfill"] == [{"account_id": 11, "name": "Bakery", "category": "Food", "journal_ids": [5]}]
+
+
+@pytest.mark.asyncio
+async def test_merge_offers_the_rule_for_the_moved_bookings_only(app_client, ff) -> None:
+    await app_client.put("/api/firefly/counterparties/11", json={"category": "Food"})
+    _add_booking(5, 14)
+    _add_booking(6, 14, category="Fees")
+
+    stats = await _merge(app_client, 14, 11)
+    offer = {"account_id": 11, "name": "Bakery", "category": "Food", "journal_ids": [5]}
+    assert stats["backfill"] == [offer]
+    assert _split(5)["category_name"] is None  # the merge itself categorises nothing
+
+    FakeFirefly.calls.clear()
+    r = (await app_client.post("/api/firefly/counterparties/11/backfill", json={"category": "Food", "journal_ids": [5]})).json()
+    assert r["categorised"] == 1 and _writes() == ["5"]
+    assert _split(1)["category_name"] is None  # the target's older booking was not part of the offer
+    assert _split(6)["category_name"] == "Fees"
 
 
 @pytest.mark.asyncio
@@ -448,3 +573,14 @@ async def test_rules_export_round_trips(app_client, ff) -> None:
                                  "13;expense;Payment Provider;;"]
     r = (await app_client.post("/api/firefly/counterparties/import", json={"content": text})).json()
     assert r["error_count"] == 0 and r["mapped"] == 1 and r["without_rule"] == 1
+
+
+@pytest.mark.asyncio
+async def test_categorise_runs_budget_rules_over_the_changed_days(app_client, ff) -> None:
+    FakeFirefly.groups.append({"id": "40", "attributes": {"title": "PIQ – budgets", "active": True}})
+    r = (await app_client.post("/api/firefly/review/categorise", json={"items": [
+        {"group_id": 1, "journal_id": 10, "category": "Food", "account_id": 11},
+    ]})).json()
+    day = NOW.date().isoformat()
+    assert r["budgets"] == {"status": "ran", "start": day, "end": day}
+    assert ("trigger", day, day) in FakeFirefly.calls

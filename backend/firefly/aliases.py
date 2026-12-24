@@ -309,8 +309,13 @@ def _retarget_body(group: dict[str, Any], source_id: int, target_id: int) -> tup
 async def merge(
     client: FireflyClient, source_id: int, target_id: int,
     progress: Callable[[int, int], None] | None = None,
+    moved_open: list[int] | None = None,
 ) -> dict[str, Any]:
-    """Move every booking of ``source`` to ``target``, fold spellings, delete ``source``."""
+    """Move every booking of ``source`` to ``target``, fold spellings, delete ``source``.
+
+    ``moved_open`` collects the journal ids of moved bookings without category as they are
+    written, so the caller still has them if the merge fails part-way.
+    """
     if source_id == target_id:
         raise AliasError("An account cannot be merged into itself.")
     src, dst = await client.get_account(source_id), await client.get_account(target_id)
@@ -319,11 +324,18 @@ async def merge(
         raise AliasError("Only two expense accounts or two revenue accounts can be merged.")
     groups = await client.list_account_transactions(source_id)
     moved = 0
+    moved_open = [] if moved_open is None else moved_open
     for n, g in enumerate(groups, 1):
         body, m = _retarget_body(g, source_id, target_id)
         if m:
             await client.put_group(g["id"], body)
             moved += m
+            moved_open += [
+                int(t["transaction_journal_id"]) for t in (g.get("attributes") or {}).get("transactions") or []
+                if str(source_id) in (str(t.get("source_id")), str(t.get("destination_id")))
+                and t.get("type") in ("withdrawal", "deposit")
+                and not (t.get("category_name") or t.get("category_id"))
+            ]
         if progress:
             progress(n, len(groups))
     remaining = await client.count_account_transactions(source_id)

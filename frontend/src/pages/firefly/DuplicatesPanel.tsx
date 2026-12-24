@@ -3,10 +3,15 @@ import { Paper, Stack, Text, Group, Button, Radio, Badge, Alert, Loader, Progres
 import { IconGitMerge, IconSearch } from "@tabler/icons-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, type FireflyCounterpartyRef } from "../../api";
+import { api, type FireflyBackfillOffer, type FireflyCounterpartyRef } from "../../api";
+import { BackfillOffers } from "./BackfillOffers";
 import { cleanestName, findByName, useCounterparties } from "./counterpartyNames";
 
-interface MergeStats { merged: number; errors: Array<{ source: number; target: number; error: string }>; }
+interface MergeStats {
+  merged: number;
+  errors: Array<{ source: number; target: number; error: string }>;
+  backfill?: FireflyBackfillOffer[];
+}
 
 function DuplicateGroup({ group, disabled, onMerge }: {
   group: FireflyCounterpartyRef[]; disabled: boolean;
@@ -120,6 +125,7 @@ export function DuplicatesPanel() {
         <Alert color={lastMerge.errors?.length ? "yellow" : "teal"} variant="light" mb="sm">
           {t("firefly.duplicates.done", { n: lastMerge.merged, failed: lastMerge.errors?.length ?? 0 })}
           {(lastMerge.errors ?? []).map(e => <Text key={`${e.source}`} size="xs">#{e.source} → #{e.target}: {e.error}</Text>)}
+          <BackfillOffers offers={lastMerge.backfill ?? []} onError={setError} />
         </Alert>
       )}
       {dups.error && <Alert color="red" variant="light">{(dups.error as Error).message}</Alert>}

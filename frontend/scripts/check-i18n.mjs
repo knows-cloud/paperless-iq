@@ -111,6 +111,27 @@ if (unresolved.length) {
   console.log(`✅ source references — all i18n keys resolve (${sourceFiles.length} files scanned)`);
 }
 
+// ── Check 3: placeholder syntax ──
+// src/i18n.ts sets the interpolation prefix/suffix to single braces, so
+// "{{name}}" is never replaced and shows up literally in the UI.
+// Exception: keys whose text shows a literal {{…}} placeholder to the user.
+const LITERAL_BRACES = new Set(["prompts.global.hint"]);
+const doubleBraces = [];
+for (const lang of langs) {
+  const data = JSON.parse(readFileSync(join(LOCALES_DIR, lang, "translation.json"), "utf8"));
+  for (const [k, v] of Object.entries(data)) {
+    if (LITERAL_BRACES.has(k)) continue;
+    if (typeof v === "string" && /\{\{\s*\w+\s*\}\}/.test(v)) doubleBraces.push(`${lang}: ${k}`);
+  }
+}
+if (doubleBraces.length) {
+  failed = true;
+  console.error(`❌ placeholders use {{…}} but i18n is configured for {…}:`);
+  for (const d of doubleBraces) console.error(`   ${d}`);
+} else {
+  console.log("✅ placeholders — all use {…}");
+}
+
 if (failed) {
   process.exit(1);
 } else {

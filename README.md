@@ -56,7 +56,7 @@ Non-English documents are a first-class use case, not an afterthought:
 - **LLM output language** is independently configurable — analyse German invoices and have the suggested title come back in German, or in English, regardless of the document's language
 - **Per-field instructions** can encode language-specific conventions (e.g. "correspondent name should use the German legal form")
 - **Multilingual reranker** — the optional cross-encoder reranker defaults to `BAAI/bge-reranker-v2-m3`, a model explicitly trained across 100+ languages, so Discovery search quality doesn't degrade for non-English document collections
-- **UI available in English, German, French, Spanish, and Italian** — switch language independently of the LLM output language
+- **UI available in English, German, French, Spanish, Italian, and Japanese** — switch language independently of the LLM output language
 
 ### Discovery — conversational search with long-term memory
 
@@ -88,6 +88,17 @@ The Library page gives administrators tools to keep the entity space clean and t
 - **Deduplication** — detects near-duplicate entities using a combination of fuzzy name matching and embedding cosine similarity (both thresholds configurable). One click merges duplicates in Paperless-NGX, consolidating all document assignments automatically.
 - **Mismatch scan** — re-analyses already-approved documents against the current entity set and flags ones where the LLM would now suggest different tags, correspondents, or document types. Useful after bulk merges or entity renames to catch stale assignments.
 - **Scheduled scans** — mismatch scans run automatically on a configurable cron schedule; on-demand scan also available.
+
+### Firefly III — tidy household bookings (optional)
+
+For people who keep their finances in [Firefly III](https://www.firefly-iii.org/), an optional module keeps the bookings clean without touching the Firefly database:
+
+- **Shop orders** — upload a shop's order export and Paperless IQ splits each card payment into one categorised split per item, with review, approval and one-click revert.
+- **Counterparties** — one canonical account per merchant with its bank spellings and wildcard patterns, duplicate detection and merge, and category rules that Firefly applies to every new booking.
+- **Post-import automation** — clean up bank texts, re-run Firefly's rules on the cleaned bookings, and split payments such as loan instalments into principal and interest — every change can be undone.
+- **Import status** — last run, imported bookings and bank-consent expiry from Prometheus or a JSON document.
+
+See the [Firefly III guide](docs/Firefly.md).
 
 ### Four LLM Providers, Zero Lock-in
 
@@ -180,8 +191,18 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 - **Mismatch scan** — re-analyses approved documents against the current entity set and surfaces ones where the LLM would now suggest different metadata; runs on-demand or on a cron schedule
 - **Permission-gated** — Library page requires the `can_groom` permission flag; configured per user in Access Control
 
+### Firefly III (optional module)
+- **Shop order splitting** — order exports (first format: Amazon Order History Reporter items CSV, columns detected by name or mapped in a dialog) are matched to card payments by order number; each payment becomes one split per item; splits always add up exactly; approve, apply and revert per booking
+- **Item rules** — category by product, shop category path or keyword; corrections are learned; optional LLM fallback that only sees item titles and shop categories
+- **Counterparty rules** — category and tags per expense/revenue account, kept as a rule group in Firefly; CSV import/export
+- **Canonical counterparties** — exact spellings, wildcard patterns and exceptions stored in the account notes; rename, duplicate finder and merge that moves every booking; card prefixes; spellings for own accounts
+- **Review** — bookings without category with suggestions, and new counterparties without a rule
+- **Post-import automation** — description rules, split rules with amount placeholders (no regular expressions), automatic re-run of Firefly rule groups, dry run, per-rule test and change list with undo; scheduled in the Firefly time zone
+- **Import status** — bank import health from Prometheus metrics or a JSON document
+- **Permission-gated** — requires the `can_firefly` permission flag; every write is recorded in the audit log
+
 ### Settings
-Settings are organised into eight tabs:
+Settings are organised into ten tabs:
 
 | Tab | Contents |
 |-----|----------|
@@ -192,13 +213,15 @@ Settings are organised into eight tabs:
 | **Automation** | Enable/disable, auto-apply, poll interval, batch size, cron schedule, creation policies |
 | **Appearance** | Mantine primary colour, typography (font family and size), nav icons, UI language, colour scheme (light/dark/auto) |
 | **Memories** | Enable/disable long-term memory, list/edit/delete individual facts, clear all |
-| **Access Control** | Per-user permission flags (including `can_groom`), NG admin sync toggle, maintenance actions (reindex, reset tracking) |
+| **Access Control** | Per-user permission flags (including `can_groom`, `can_firefly`), NG admin sync toggle, maintenance actions (reindex, reset tracking) |
+| **Library & Grooming** | Enable grooming, dedup thresholds, mismatch scan schedule and limits |
+| **Firefly III** | Enable module, URL and token, time zone, schedules, rule re-run, counterparty rule group, import status source, CSV data exchange |
 
 ### UI & UX
 - **Responsive mobile layout** — sidebar slides in from the left as a drawer on small screens; a backdrop overlay and auto-close on navigation
 - **Mantine UI** — primary colour picker (all Mantine palette colours), light/dark/auto colour scheme, configurable font family and size, per-page nav icon customisation
 - **Authentication & access control** — HMAC-signed session tokens; login validated against Paperless-NGX; per-user permission flags (view queue, approve, analyze, discover, settings); Paperless-NGX admins optionally auto-granted full access; can be disabled for single-user setups
-- **Internationalisation** — UI language switchable (English, German, French, Spanish, Italian); LLM output language independently configurable
+- **Internationalisation** — UI language switchable (English, German, French, Spanish, Italian, Japanese); LLM output language independently configurable
 
 ---
 
@@ -404,6 +427,15 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 | `PIQ_BATCH_SIZE` | `10` | Documents per scheduled batch |
 | `PIQ_SCHEDULE_CRON` | — | Cron expression for batch runs |
 | `PIQ_AUDIT_RETENTION_DAYS` | `90` | Days before audit entries are pruned |
+
+#### Firefly III
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PIQ_FIREFLY_ENABLED` | `false` | Enable the Firefly III module |
+| `PIQ_FIREFLY_URL` | — | Firefly III base URL, as reachable from the Paperless IQ server |
+| `PIQ_FIREFLY_TOKEN` | — | Firefly III Personal Access Token (stored encrypted) |
+| `PIQ_FIREFLY_TIMEZONE` | `Europe/Berlin` | Time zone for booking dates and Firefly schedules |
 
 ### Docker Build Arguments
 

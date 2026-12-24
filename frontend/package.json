@@ -10,12 +10,13 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "smoke": "node scripts/smoke-render.mjs",
     "lint": "eslint src --max-warnings=0",
     "knip": "knip",
     "check:i18n": "node scripts/check-i18n.mjs"
   },
   "dependencies": {
-    "@mantine/core": "^9.7.4",
+    "@mantine/core": "^9.9.1",
     "@mantine/hooks": "^9.2.1",
     "@tabler/icons-react": "^3.55.0",
     "@tanstack/react-query": "^5.108.4",
@@ -28,12 +29,12 @@
     "react-i18next": "^17.1.7"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
+    "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.12.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "knip": "^6.43.0",
+    "knip": "^6.57.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite": "^8.3.5"

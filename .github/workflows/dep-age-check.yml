@@ -5,7 +5,7 @@ name: Dependency age check
 # community time to spot a compromised publish before it reaches our main branch.
 #
 # Security: no untrusted event input (${{ github.event.* }}) is used in any
-# run: step — the only ${{ }} interpolation is secrets.GITHUB_TOKEN (env var
+# run: step (the job condition only compares the PR author) — the only ${{ }} interpolation is secrets.GITHUB_TOKEN (env var
 # pattern) and github.base_ref (mapped to an env var before use).
 
 on:
@@ -13,8 +13,13 @@ on:
 
 jobs:
   npm-age:
+    # Covers npm and Python. Branch protection requires this exact name, so
+    # renaming the job blocks every PR until the rule is changed too.
     name: npm package age
-    if: github.actor == 'dependabot[bot]'
+    # The PR author, not github.actor: the actor is whoever pushed last. After
+    # "Update branch" that is a person, the job was skipped, and a skipped
+    # required check counts as passed.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -28,8 +33,8 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: git fetch origin "$BASE_REF" --depth=1
 
-      - name: Check npm publish ages
+      - name: Check publish ages
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
           MIN_AGE_DAYS: "3"
-        run: python3 .github/scripts/check-npm-age.py
+        run: python3 .github/scripts/check-dependency-age.py
