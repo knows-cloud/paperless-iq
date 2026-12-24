@@ -29,8 +29,8 @@ from backend.paperless_client import PaperlessNGXClient
 
 
 def _patch_session(monkeypatch, db_engine):
-    """Route main.AsyncSessionLocal (used by the embed helpers) at the test DB."""
-    import backend.main as m
+    """Route indexing.AsyncSessionLocal (used by the embed helpers) at the test DB."""
+    import backend.indexing as m
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr(m, "AsyncSessionLocal", factory)
     return factory
@@ -42,7 +42,7 @@ def _patch_session(monkeypatch, db_engine):
 
 @pytest.mark.asyncio
 async def test_record_document_embed_writes_audit_and_stamp(db_engine, monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
     factory = _patch_session(monkeypatch, db_engine)
 
     await m._record_document_embed(2440, "Invoice ACME", "webhook")
@@ -63,7 +63,7 @@ async def test_record_document_embed_writes_audit_and_stamp(db_engine, monkeypat
 @pytest.mark.asyncio
 async def test_record_document_embed_stamps_tag_snapshot(db_engine, monkeypatch) -> None:
     """Passing tag_ids stamps a sorted-JSON snapshot for the tag-drift scan."""
-    import backend.main as m
+    import backend.indexing as m
     factory = _patch_session(monkeypatch, db_engine)
 
     await m._record_document_embed(9, "Doc 9", "webhook", tag_ids=[5, 3, 3, 1])
@@ -76,7 +76,7 @@ async def test_record_document_embed_stamps_tag_snapshot(db_engine, monkeypatch)
 @pytest.mark.asyncio
 async def test_record_document_embed_double_embed_is_visible(db_engine, monkeypatch) -> None:
     """Two embeds of the same doc (e.g. webhook-on-add + approval) → two rows."""
-    import backend.main as m
+    import backend.indexing as m
     factory = _patch_session(monkeypatch, db_engine)
 
     await m._record_document_embed(7, "Doc 7", "webhook")
@@ -95,7 +95,7 @@ async def test_record_document_embed_double_embed_is_visible(db_engine, monkeypa
 
 @pytest.mark.asyncio
 async def test_schedule_reembed_immediate_records_embed(db_engine, monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
     factory = _patch_session(monkeypatch, db_engine)
     monkeypatch.setattr(m._settings_svc, "_config",
                         SimpleNamespace(embed_refresh_mode="immediate"))
@@ -111,7 +111,7 @@ async def test_schedule_reembed_immediate_records_embed(db_engine, monkeypatch) 
 
 @pytest.mark.asyncio
 async def test_schedule_reembed_deferred_records_nothing(db_engine, monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
     factory = _patch_session(monkeypatch, db_engine)
     monkeypatch.setattr(m._settings_svc, "_config",
                         SimpleNamespace(embed_refresh_mode="daily"))
@@ -137,7 +137,7 @@ async def test_schedule_reembed_deferred_records_nothing(db_engine, monkeypatch)
 # ---------------------------------------------------------------------------
 
 def test_parse_paperless_dt() -> None:
-    from backend.main import _parse_paperless_dt
+    from backend.indexing import _parse_paperless_dt
     assert _parse_paperless_dt("2026-06-11T14:25:14+00:00") == datetime(2026, 6, 11, 14, 25, 14, tzinfo=timezone.utc)
     assert _parse_paperless_dt("2026-06-11T14:25:14Z") == datetime(2026, 6, 11, 14, 25, 14, tzinfo=timezone.utc)
     # naive → assumed UTC
@@ -153,7 +153,7 @@ def test_parse_paperless_dt() -> None:
 def _drift_app(db_engine, monkeypatch, docs: list[dict]):
     """Build an app stub + mock Paperless that returns `docs` for the documents
     query and empty lists for entity lookups."""
-    import backend.main as m
+    import backend.indexing as m
     monkeypatch.setattr(m._settings_svc, "_config", SimpleNamespace(
         content_drift_reindex_days=7, embed_refresh_mode="immediate",
     ))
@@ -201,7 +201,7 @@ async def test_drift_reembeds_only_changed_docs(db_engine, monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_drift_disabled_when_days_zero(db_engine, monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
     _patch_session(monkeypatch, db_engine)
     monkeypatch.setattr(m._settings_svc, "_config", SimpleNamespace(content_drift_reindex_days=0))
     vs = SimpleNamespace(upsert=AsyncMock())
@@ -266,7 +266,7 @@ async def test_tag_drift_skips_docs_with_no_content(db_engine, monkeypatch) -> N
 
 @pytest.mark.asyncio
 async def test_tag_drift_disabled_when_days_zero(db_engine, monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
     _patch_session(monkeypatch, db_engine)
     monkeypatch.setattr(m._settings_svc, "_config", SimpleNamespace(content_drift_reindex_days=0))
     vs = SimpleNamespace(upsert=AsyncMock())

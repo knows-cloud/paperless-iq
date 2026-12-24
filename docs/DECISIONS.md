@@ -328,7 +328,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Decision:** New, optional feature areas live in their own package under `backend/<module>/` with a `router.py` exposing `make_router(get_config, require_perm) -> APIRouter`. `main.py` contains exactly one `app.include_router(...)` line per module and nothing else module-specific. Dependencies that live in `main.py` (config access, `require_perm`) are **injected** into the factory instead of imported, because the module is imported by `main.py` and importing back would create a cycle. The first module is Firefly III (`backend/firefly/`).
 
-**Rationale:** `main.py` already holds every route, both automation loops and the background tasks (~4 500 lines). An optional integration with its own client, data model and UI has no reason to grow it further, and keeping it in a package means it can be disabled, tested and reviewed on its own.
+**Rationale:** `main.py` held every route, both automation loops and the background tasks in one file. An optional integration with its own client, data model and UI has no reason to grow it further, and keeping it in a package means it can be disabled, tested and reviewed on its own.
 
 **Rule:** A module is **off by default** (`<module>_enabled = False`) and must not change behaviour for installs that don't enable it. Module routes use the same `require_perm` dependency and session rules (D-05) as core routes. Module settings stay on `PaperlessIQConfig` (one settings blob, D-13), and module secrets follow the four `settings_service.py` touchpoints from D-27. A module permission (`can_groom`, `can_firefly`) is registered in `_MODULE_PERMS` in `main.py` and is only effective while its module switch is on; module routes additionally return 404 while the module is off, so they stay closed in no-auth dev mode too. A credential that belongs to a URL is bound to that URL: changing the URL without re-entering the credential clears it. Note for debugging: since FastAPI 0.16x an included router appears in `app.routes` as a single `_IncludedRouter` entry, not as its individual paths.
 
@@ -351,3 +351,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** `getattr(request.app.state, "name", None)` repeats the name and the default at every use, and a typo silently reads as "not configured". A view instead of a separate object keeps one source of truth, so tests may keep setting `app.state.<name>` or pass a fake `app` with a plain `state` object.
 
 **Rule:** Backend code never reads or writes `app.state` directly. A new shared object gets a field with a `None` default on `AppState` first. `request.state` (per request) is not affected.
+
+---
+
+## D-31 · No background loop in `main.py`
+
+**Decision:** Background loops and cron jobs live in `backend/scheduler.py`; the indexing and re-embed functions they and the routes call live in `backend/indexing.py`. `lifespan()` in `main.py` only creates the tasks.
+
+**Rationale:** `main.py` had grown to hold routes, loops and indexing together, so unrelated changes collided in one file.
+
+**Rule:** A new loop goes into `scheduler.py`. Neither module imports `main.py` (that would be a cycle): shared code moves below them. Tests patch a name in the module that *uses* it (e.g. `backend.scheduler.AsyncSessionLocal`), not in `main.py`.

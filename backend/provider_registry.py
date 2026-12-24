@@ -343,3 +343,13 @@ def build_providers(
     Raises ValueError if credentials are required but missing.
     """
     return ProviderRegistry(config, secret_key)
+
+
+def _llm_provider(providers: Any, config: Any) -> Any | None:
+    """Resolve the chat provider from a registry or a bare name-keyed dict."""
+    if not providers:
+        return None
+    for_llm = getattr(providers, "for_llm", None)
+    if for_llm is not None:
+        return for_llm()
+    return providers.get(config.llm_provider)

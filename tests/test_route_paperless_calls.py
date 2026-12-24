@@ -10,7 +10,9 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
+import backend.indexing as indexing
 import backend.main as m
+import backend.scheduler as scheduler
 from backend.paperless_client import PaperlessNGXClient
 
 Handler = Callable[[httpx.Request], httpx.Response]
@@ -36,7 +38,7 @@ async def test_inbox_ids_follow_pagination_and_filter_by_tag() -> None:
             return _page([{"id": 2}])
         return _page([{"id": 1}], "/api/documents/?page=2")
 
-    assert await m._fetch_all_inbox_doc_ids(_paperless(handler), 5) == [1, 2]
+    assert await scheduler._fetch_all_inbox_doc_ids(_paperless(handler), 5) == [1, 2]
     assert seen[0] == "http://paperless.test/api/documents/?page_size=100&tags__id__in=5"
 
 
@@ -172,7 +174,7 @@ async def test_reindex_document_reuses_entity_maps(monkeypatch) -> None:
         return _page(tags if path == "/api/tags/" else [])
 
     schedule = AsyncMock()
-    monkeypatch.setattr(m, "schedule_reembed", schedule)
+    monkeypatch.setattr(indexing, "schedule_reembed", schedule)
     pc, vs = _paperless(handler), object()
 
     await m._reindex_document(1, vs, pc)
@@ -196,7 +198,7 @@ async def test_background_index_keeps_the_pages_read_before_an_error(monkeypatch
             return httpx.Response(500)
         return _page([{"id": 1, "content": "text", "tags": []}], "/api/documents/?page=2")
 
-    monkeypatch.setattr(m, "_record_document_embed", AsyncMock())
+    monkeypatch.setattr(indexing, "_record_document_embed", AsyncMock())
     vs = AsyncMock()
     vs.embed_concurrency = 1
     vs.get_indexed_chunk_counts.return_value = {}
