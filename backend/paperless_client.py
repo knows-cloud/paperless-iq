@@ -42,6 +42,7 @@ class PaperlessNGXClient:
         self._headers = {"Authorization": f"Token {token}"}
         self._http = httpx.AsyncClient(headers=self._headers, timeout=30, transport=transport)
         self._entity_cache: tuple[float, dict[str, dict[int, str]]] | None = None
+        self._writes = 0
 
     @property
     def base_url(self) -> str:
@@ -79,6 +80,7 @@ class PaperlessNGXClient:
             )
         finally:
             # Also on a timeout: Paperless may have applied the write.
+            self._writes += 1
             self._entity_cache = None
         resp.raise_for_status()
         return resp.json()
@@ -113,11 +115,13 @@ class PaperlessNGXClient:
         now = time.monotonic()
         if self._entity_cache and now < self._entity_cache[0]:
             return self._entity_cache[1]
+        writes = self._writes
         results = await asyncio.gather(
             *(self.list_entities_with_map(entity) for entity in _MAPPED_ENTITIES)
         )
         maps = {entity: id_map for entity, (_, id_map) in zip(_MAPPED_ENTITIES, results, strict=True)}
-        self._entity_cache = (now + ENTITY_CACHE_TTL_SECONDS, maps)
+        if writes == self._writes:  # a write during the read makes it stale
+            self._entity_cache = (now + ENTITY_CACHE_TTL_SECONDS, maps)
         return maps
 
     async def list_entities(self, entity_type: str) -> list[str]:

@@ -91,6 +91,31 @@ def _use_paperless(app: Any, get_handler: Any) -> None:
 _auth_patcher = None
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("configured", "expected"), [(False, 503), (True, 403)])
+async def test_proxy_list_maps_client_errors_to_http(configured: bool, expected: int) -> None:
+    async def handle_get(url: str, **kwargs: Any) -> httpx.Response:
+        return httpx.Response(status_code=403)
+
+    _setup_env()
+    try:
+        from backend.main import app
+
+        if configured:
+            _use_paperless(app, handle_get)
+        else:
+            app.state.paperless_client = None
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            resp = await client.get("/api/paperless/tags")
+    finally:
+        _cleanup_env()
+
+    assert resp.status_code == expected
+
+
 def _setup_env():
     """Set env vars for Paperless proxy tests and bypass auth enforcement.
 

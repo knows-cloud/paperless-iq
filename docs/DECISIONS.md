@@ -240,7 +240,7 @@ The bootstrap problem (first admin has no permissions yet) is solved by `sync_ng
 
 **Decision:** `PaperlessNGXClient` in `backend/paperless_client.py` owns the connection to Paperless: one `httpx.AsyncClient`, created in the lifespan and closed on shutdown. `list_all(entity, fields)` handles pagination of list endpoints; `_paperless_list` in `main.py` only maps its errors to HTTP responses. `entity_maps()` is cached for 60 s and dropped on writes through the client. Some older call sites (in `main.py`, `grooming.py`, `approval_queue.py`) still build their own requests and are being moved over.
 
-**Rationale:** Paperless NGX paginates list responses. Before this helper existed, the pagination loop was copy-pasted across three functions. Copy-paste pagination is a common source of subtle bugs (off-by-one page numbers, wrong `next` URL extraction).
+**Rationale:** Paperless NGX paginates list responses. Before it was centralised, the pagination loop was copy-pasted across three functions. Copy-paste pagination is a common source of subtle bugs (off-by-one page numbers, wrong `next` URL extraction).
 
 **Rule:** Do not write a new pagination loop or a new `httpx.AsyncClient` for Paperless. Add a method to `PaperlessNGXClient` (or pass extra `fields` to `list_all`). Never pass user input as `list_all`'s `entity`: it goes into the URL path.
 

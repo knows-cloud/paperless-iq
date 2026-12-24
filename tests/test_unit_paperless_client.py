@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 
 import httpx
@@ -114,6 +115,32 @@ async def test_patch_document_drops_the_entity_cache(patch_status: int) -> None:
 
     assert patched == [("/api/documents/7/", b'{"title":"x"}')]
     assert len(listed) == 16
+
+
+@pytest.mark.asyncio
+async def test_a_write_during_an_entity_maps_read_is_not_cached_over() -> None:
+    name = ["old"]
+    reading, release = asyncio.Event(), asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PATCH":
+            name[0] = "new"
+            return httpx.Response(200, json={"id": 7})
+        page = {"next": None, "results": [{"id": 1, "name": name[0]}]}  # as of the request
+        reading.set()
+        await release.wait()
+        return httpx.Response(200, json=page)
+
+    client = PaperlessNGXClient(
+        "http://dms.local:8000", "t", transport=httpx.MockTransport(handler)
+    )
+    read = asyncio.create_task(client.entity_maps())
+    await reading.wait()
+    await client.patch_document(7, {"title": "x"})
+    release.set()
+
+    assert (await read)["tags"] == {1: "old"}
+    assert (await client.entity_maps())["tags"] == {1: "new"}
 
 
 @pytest.mark.asyncio
