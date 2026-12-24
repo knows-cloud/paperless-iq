@@ -45,6 +45,7 @@ def _get_app_version() -> str:
         pyproject = Path(__file__).parent.parent / "pyproject.toml"
         with open(pyproject, "rb") as f:
             return tomllib.load(f)["project"]["version"]
+from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService, creation_policy_map
 from backend.audit_log import AuditLogService, rows_to_csv
 from backend.auth import (
@@ -132,8 +133,8 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
     """Build the ``(fetch_inbox_docs, submit_for_analysis)`` closures shared by
     the inbox poller and the scheduled (cron) batch run."""
     config = _settings_svc.config
-    paperless_client: PaperlessNGXClient | None = app.state.paperless_client
-    manual_svc: ManualAnalysisService | None = app.state.manual_analysis_svc
+    paperless_client: PaperlessNGXClient | None = get_app_state(app).paperless_client
+    manual_svc: ManualAnalysisService | None = get_app_state(app).manual_analysis_svc
     inbox_tag_id = config.inbox_tag_id
 
     async def fetch_inbox_docs() -> list[int]:
@@ -141,7 +142,7 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
 
     async def submit_for_analysis(doc_id: int) -> Any:
         try:
-            oq = getattr(app.state, "ollama_queue", None)
+            oq = get_app_state(app).ollama_queue
             if oq:
                 suggestion = await oq.submit(
                     Priority.ANALYSIS,
@@ -150,7 +151,7 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
                 )
             else:
                 suggestion = await manual_svc.analyze(doc_id)
-            queue_svc = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
+            queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
             enqueued = await queue_svc.enqueue(suggestion)
             if config.auto_apply:
                 # LLM now outputs the complete desired tag set (current state
@@ -182,8 +183,8 @@ async def _automation_loop(app: FastAPI, poll_interval: int) -> None:
     while True:
         try:
             async with AsyncSessionLocal() as session:
-                paperless_client: PaperlessNGXClient | None = app.state.paperless_client
-                manual_svc: ManualAnalysisService | None = app.state.manual_analysis_svc
+                paperless_client: PaperlessNGXClient | None = get_app_state(app).paperless_client
+                manual_svc: ManualAnalysisService | None = get_app_state(app).manual_analysis_svc
                 if paperless_client is None or manual_svc is None:
                     logger.warning("Inbox polling skipped: services not configured.")
                     await asyncio.sleep(poll_interval)
@@ -212,8 +213,8 @@ async def _automation_loop(app: FastAPI, poll_interval: int) -> None:
 async def _run_scheduler_batch(app: FastAPI) -> None:
     """One scheduled batch-analysis run (cron-driven via ``schedule_cron``)."""
     async with AsyncSessionLocal() as session:
-        paperless_client: PaperlessNGXClient | None = app.state.paperless_client
-        manual_svc: ManualAnalysisService | None = app.state.manual_analysis_svc
+        paperless_client: PaperlessNGXClient | None = get_app_state(app).paperless_client
+        manual_svc: ManualAnalysisService | None = get_app_state(app).manual_analysis_svc
         if paperless_client is None or manual_svc is None:
             logger.warning("Scheduled batch skipped: services not configured.")
             return
@@ -304,11 +305,11 @@ async def _run_scheduled_grooming_scan(app: FastAPI) -> None:
     if getattr(config, "vector_store_backend", "local") == "bedrock_kb":
         logger.info("Scheduled grooming scan skipped: unavailable on bedrock_kb backend.")
         return
-    vs = getattr(app.state, "vector_store", None)
+    vs = get_app_state(app).vector_store
     if vs is None:
         logger.info("Scheduled grooming scan skipped: vector store not configured.")
         return
-    oq = getattr(app.state, "ollama_queue", None)
+    oq = get_app_state(app).ollama_queue
     if oq is not None and oq.cached_health.get("embed") is False:
         logger.info("Scheduled grooming scan skipped: embed circuit breaker open.")
         return
@@ -321,8 +322,8 @@ async def _run_scheduled_grooming_scan(app: FastAPI) -> None:
     entity_types = getattr(
         config, "grooming_entity_types", ["tag", "correspondent", "document_type"]
     )
-    pc = getattr(app.state, "paperless_client", None)
-    providers = getattr(app.state, "providers", None)
+    pc = get_app_state(app).paperless_client
+    providers = get_app_state(app).providers
     async with AsyncSessionLocal() as session:
         svc = GroomingService(session, pc, providers, config, vector_store=vs)
         await svc.start_scan(entity_types, incremental=True)
@@ -560,7 +561,7 @@ async def _embed_health_monitor(app: FastAPI, queue: OllamaQueue) -> None:
             if queue.embed_available:
                 poll_interval = _MIN_INTERVAL  # reset when healthy
                 continue
-            vs = getattr(app.state, "vector_store", None)
+            vs = get_app_state(app).vector_store
             if vs is None:
                 continue
             ok = await asyncio.wait_for(vs.embed_probe(), timeout=10.0)
@@ -607,8 +608,8 @@ async def _session_expiry_loop(app: FastAPI) -> None:
     while True:
         try:
             config = _settings_svc.config
-            providers = getattr(app.state, "providers", None)
-            memory_store = getattr(app.state, "memory_store", None)
+            providers = get_app_state(app).providers
+            memory_store = get_app_state(app).memory_store
 
             cutoff = datetime.now(UTC) - timedelta(hours=24)
             async with AsyncSessionLocal() as db:
@@ -735,8 +736,8 @@ async def _daily_reembed_loop(app: FastAPI) -> None:
             flush_hour = getattr(config, "embed_refresh_hour", 3)
             if now_utc.hour != flush_hour or now_utc.minute != 0:
                 continue
-            vs = getattr(app.state, "vector_store", None)
-            pc = getattr(app.state, "paperless_client", None)
+            vs = get_app_state(app).vector_store
+            pc = get_app_state(app).paperless_client
             if vs and pc:
                 await _flush_dirty_reembeds(vs, pc)
         except Exception:
@@ -888,8 +889,8 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
     days = getattr(config, "content_drift_reindex_days", 0)
     if days <= 0:
         return
-    vs = getattr(app.state, "vector_store", None)
-    pc = getattr(app.state, "paperless_client", None)
+    vs = get_app_state(app).vector_store
+    pc = get_app_state(app).paperless_client
     if not vs or not pc:
         return
 
@@ -975,8 +976,8 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
     days = getattr(config, "content_drift_reindex_days", 0)
     if days <= 0:
         return
-    vs = getattr(app.state, "vector_store", None)
-    pc = getattr(app.state, "paperless_client", None)
+    vs = get_app_state(app).vector_store
+    pc = get_app_state(app).paperless_client
     if not vs or not pc:
         return
 
@@ -1089,19 +1090,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.info("Generated webhook secret (embedded in callback URL when webhook is registered).")
 
     # Initialize all app.state attributes to safe defaults
-    app.state.providers = None
-    app.state.paperless_client = None
-    app.state.manual_analysis_svc = None
-    app.state.rate_limiter = RateLimiter()
-    app.state.inbox_task = None
-    app.state.scheduler_task = None
-    app.state.grooming_scan_task = None
-    app.state.firefly_rematch_task = None
-    app.state.firefly_merge_task = None
-    app.state.session_expiry_task = None
-    app.state.vector_store = None
-    app.state.ollama_queue = None
-    app.state.memory_store = None
+    get_app_state(app).providers = None
+    get_app_state(app).paperless_client = None
+    get_app_state(app).manual_analysis_svc = None
+    get_app_state(app).rate_limiter = RateLimiter()
+    get_app_state(app).inbox_task = None
+    get_app_state(app).scheduler_task = None
+    get_app_state(app).grooming_scan_task = None
+    get_app_state(app).firefly_rematch_task = None
+    get_app_state(app).firefly_merge_task = None
+    get_app_state(app).session_expiry_task = None
+    get_app_state(app).vector_store = None
+    get_app_state(app).ollama_queue = None
+    get_app_state(app).memory_store = None
 
     config = _settings_svc.config
     secret_key = get_machine_key()
@@ -1110,7 +1111,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     providers: dict[str, Any] | None = None
     try:
         providers = build_providers(config, secret_key)
-        app.state.providers = providers
+        get_app_state(app).providers = providers
         logger.info("LLM providers initialized: %s", list(providers.keys()))
     except Exception:
         logger.warning("Could not initialize LLM providers — analysis will be unavailable.", exc_info=True)
@@ -1122,7 +1123,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         if paperless_url and paperless_token:
             paperless_client = PaperlessNGXClient(paperless_url, paperless_token)
-            app.state.paperless_client = paperless_client
+            get_app_state(app).paperless_client = paperless_client
             logger.info("Paperless NGX client initialized for %s", paperless_url)
         else:
             # Name exactly which variable is missing — the two have different
@@ -1163,7 +1164,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             vector_store = make_vector_store(
                 config, embed_provider, getattr(config, "embed_concurrency", 1), providers
             )
-            app.state.vector_store = vector_store
+            get_app_state(app).vector_store = vector_store
             if vector_store is not None:
                 logger.info(
                     "Vector store initialized (backend: %s, embed_provider: %s).",
@@ -1180,10 +1181,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         # Initialize the Ollama request queue
         ollama_queue = OllamaQueue(max_concurrency=1)
         ollama_queue.start()
-        app.state.ollama_queue = ollama_queue
+        get_app_state(app).ollama_queue = ollama_queue
 
         try:
-            app.state.manual_analysis_svc = ManualAnalysisService(
+            get_app_state(app).manual_analysis_svc = ManualAnalysisService(
                 config, providers, paperless_client, vector_store=vector_store
             )
             logger.info("ManualAnalysisService initialized.")
@@ -1194,13 +1195,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         if vector_store and paperless_client:
             await _heal_dim_mismatch(vector_store, embed_provider)
             asyncio.create_task(_background_index(paperless_client, vector_store, config, ollama_queue))
-            app.state.embed_health_monitor_task = asyncio.create_task(
+            get_app_state(app).embed_health_monitor_task = asyncio.create_task(
                 _embed_health_monitor(app, ollama_queue)
             )
 
         # Initialise long-term memory store (matches the configured vector backend)
         try:
-            app.state.memory_store = make_memory_store(config, embed_provider)
+            get_app_state(app).memory_store = make_memory_store(config, embed_provider)
             logger.info(
                 "Memory store initialised (backend: %s, embed_provider: %s).",
                 config.vector_store_backend, ep_name,
@@ -1212,14 +1213,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # toggled with it (see the settings-update handler).
     if config.automation_enabled:
         logger.info("Automation enabled — starting inbox monitor.")
-        app.state.inbox_task = asyncio.create_task(
+        get_app_state(app).inbox_task = asyncio.create_task(
             _automation_loop(app, config.poll_interval_seconds)
         )
 
     # Scheduled batch analysis — cron loop honouring schedule_cron. Always
     # running; self-gates on automation_enabled + a valid cron, and re-reads
     # config each tick so settings changes apply without a restart.
-    app.state.scheduler_task = asyncio.create_task(
+    get_app_state(app).scheduler_task = asyncio.create_task(
         _cron_loop(
             "Scheduler",
             lambda: _settings_svc.config.schedule_cron if _settings_svc.config.automation_enabled else None,
@@ -1229,7 +1230,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Scheduled grooming scan — cron loop honouring grooming_scan_cron. Always
     # running; self-gates on grooming_enabled + a valid cron.
-    app.state.grooming_scan_task = asyncio.create_task(
+    get_app_state(app).grooming_scan_task = asyncio.create_task(
         _cron_loop(
             "Grooming scan",
             lambda: _settings_svc.config.grooming_scan_cron if _settings_svc.config.grooming_enabled else None,
@@ -1239,7 +1240,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Firefly re-match — cron loop honouring firefly_rematch_cron (bank bookings
     # often arrive days after the order upload). Self-gates on firefly_enabled.
-    app.state.firefly_rematch_task = asyncio.create_task(
+    get_app_state(app).firefly_rematch_task = asyncio.create_task(
         _cron_loop(
             "Firefly re-match",
             lambda: _settings_svc.config.firefly_rematch_cron if _settings_svc.config.firefly_enabled else None,
@@ -1249,7 +1250,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
 
     # Firefly post-import automation — cron loop honouring firefly_automation_cron.
-    app.state.firefly_merge_task = asyncio.create_task(
+    get_app_state(app).firefly_merge_task = asyncio.create_task(
         _cron_loop(
             "Firefly automation",
             lambda: _settings_svc.config.firefly_automation_cron if _settings_svc.config.firefly_enabled else None,
@@ -1259,22 +1260,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
 
     # Always run the session expiry loop — extracts memories then deletes expired sessions
-    app.state.session_expiry_task = asyncio.create_task(_session_expiry_loop(app))
+    get_app_state(app).session_expiry_task = asyncio.create_task(_session_expiry_loop(app))
 
     # Audit log cleanup loop — runs daily, honours audit_retention_days setting
-    app.state.audit_cleanup_task = asyncio.create_task(_audit_cleanup_loop())
+    get_app_state(app).audit_cleanup_task = asyncio.create_task(_audit_cleanup_loop())
 
     # Daily re-embed flush loop (no-op when embed_refresh_mode != "daily")
-    app.state.daily_reembed_task = asyncio.create_task(_daily_reembed_loop(app))
+    get_app_state(app).daily_reembed_task = asyncio.create_task(_daily_reembed_loop(app))
 
     # Weekly content-drift reindex (no-op when content_drift_reindex_days <= 0)
-    app.state.content_drift_task = asyncio.create_task(_content_drift_loop(app))
+    get_app_state(app).content_drift_task = asyncio.create_task(_content_drift_loop(app))
 
     yield
 
     # Shutdown: cancel automation tasks
     for task_name in ("inbox_task", "scheduler_task", "grooming_scan_task", "firefly_rematch_task", "firefly_merge_task", "session_expiry_task", "audit_cleanup_task", "embed_health_monitor_task", "daily_reembed_task", "content_drift_task"):
-        task: asyncio.Task[Any] | None = getattr(app.state, task_name, None)
+        task: asyncio.Task[Any] | None = getattr(get_app_state(app), task_name, None)
         if task is not None and not task.done():
             task.cancel()
             try:
@@ -1284,11 +1285,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.info("Cancelled %s.", task_name)
 
     # Stop the Ollama queue
-    oq = getattr(app.state, "ollama_queue", None)
+    oq = get_app_state(app).ollama_queue
     if oq:
         oq.stop()
 
-    pc: PaperlessNGXClient | None = app.state.paperless_client
+    pc: PaperlessNGXClient | None = get_app_state(app).paperless_client
     if pc is not None:
         await pc.aclose()
 
@@ -1467,7 +1468,7 @@ async def rate_limit_middleware(request: Request, call_next):
     """Rate-limit requests to Paperless NGX proxy and document endpoints."""
     path = request.url.path
     if path.startswith("/api/paperless/") or path == "/api/documents":
-        rate_limiter: RateLimiter | None = getattr(request.app.state, "rate_limiter", None)
+        rate_limiter: RateLimiter | None = get_app_state(request.app).rate_limiter
         if rate_limiter is not None:
             client_ip = request.client.host if request.client else "unknown"
             allowed, retry_after = rate_limiter.check(client_ip)
@@ -1484,7 +1485,7 @@ async def rate_limit_middleware(request: Request, call_next):
 _firefly_router = _make_firefly_router(
     lambda: _settings_svc.config,
     require_perm,
-    get_llm=lambda: _llm_provider(getattr(app.state, "providers", None), _settings_svc.config),
+    get_llm=lambda: _llm_provider(get_app_state(app).providers, _settings_svc.config),
 )
 app.include_router(_firefly_router)
 
@@ -1585,7 +1586,7 @@ class BulkIdsBody(BaseModel):
 def _queue_service(
     request: Request, session: Annotated[AsyncSession, Depends(get_session)]
 ) -> ApprovalQueueService:
-    return ApprovalQueueService(session, getattr(request.app.state, "paperless_client", None))
+    return ApprovalQueueService(session, get_app_state(request.app).paperless_client)
 
 
 def _audit_service(session: Annotated[AsyncSession, Depends(get_session)]) -> AuditLogService:
@@ -1644,8 +1645,8 @@ async def approve_suggestion(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
     # Index the approved document into the vector store in the background
-    vs = getattr(request.app.state, "vector_store", None)
-    pc = getattr(request.app.state, "paperless_client", None)
+    vs = get_app_state(request.app).vector_store
+    pc = get_app_state(request.app).paperless_client
     if vs and pc:
         async def _index_bg() -> None:
             try:
@@ -1820,7 +1821,7 @@ async def reanalyze_queue_item(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict:
     """Re-analyze a queued document: analyze fresh first, then reject old and enqueue new."""
-    manual_svc: ManualAnalysisService | None = request.app.state.manual_analysis_svc
+    manual_svc: ManualAnalysisService | None = get_app_state(request.app).manual_analysis_svc
     if manual_svc is None:
         raise HTTPException(status_code=503, detail="Analysis service not configured.")
 
@@ -1832,7 +1833,7 @@ async def reanalyze_queue_item(
 
     # Analyze fresh FIRST — if this fails, the old suggestion stays
     try:
-        queue: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+        queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
         if queue:
             suggestion = await queue.submit(
                 Priority.ANALYSIS,
@@ -1866,14 +1867,14 @@ async def reanalyze_all_queue(
     Each item is re-analyzed individually: the old suggestion is only
     rejected after the new analysis succeeds.
     """
-    manual_svc: ManualAnalysisService | None = request.app.state.manual_analysis_svc
+    manual_svc: ManualAnalysisService | None = get_app_state(request.app).manual_analysis_svc
     if manual_svc is None:
         raise HTTPException(status_code=503, detail="Analysis service not configured.")
 
     pending, _ = await svc.list(status="pending", page=1, page_size=10000)
     items = [(s.id, s.document_id) for s in pending]
 
-    oq: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+    oq: OllamaQueue | None = get_app_state(request.app).ollama_queue
 
     async def _reanalyze_bg() -> None:
         for old_id, doc_id in items:
@@ -1887,7 +1888,7 @@ async def reanalyze_all_queue(
                 else:
                     suggestion = await manual_svc.analyze(doc_id)
                 async with AsyncSessionLocal() as session:
-                    q = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
+                    q = ApprovalQueueService(session, get_app_state(app).paperless_client)
                     # Reject old only after successful analysis — a swap, not
                     # a judgment: don't record grooming dismissals.
                     try:
@@ -1906,7 +1907,7 @@ async def reanalyze_all_queue(
 @app.get("/api/documents/{document_id}/tags", tags=["documents"])
 async def get_document_existing_tags(document_id: int, request: Request) -> list[str]:
     """Fetch the existing tag names for a document from Paperless NGX."""
-    pc = getattr(request.app.state, "paperless_client", None)
+    pc = get_app_state(request.app).paperless_client
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
     try:
@@ -1929,7 +1930,7 @@ async def proxy_document_preview(document_id: int, request: Request) -> Response
     The frontend fetches this with an Authorization header, creates a Blob URL,
     and embeds it in an iframe — avoiding any direct cross-origin auth issues.
     """
-    pc = getattr(request.app.state, "paperless_client", None)
+    pc = get_app_state(request.app).paperless_client
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
     try:
@@ -2035,7 +2036,7 @@ async def semantic_search(
     top_n: int = Query(default=5, ge=1, le=50),
 ) -> dict:
     """Search the document archive using semantic similarity."""
-    vs = getattr(request.app.state, "vector_store", None)
+    vs = get_app_state(request.app).vector_store
     if vs is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -2188,8 +2189,8 @@ class DiscoverBody(BaseModel):
 async def delete_discover_session(session_id: str, request: Request) -> dict:
     """Close a Discovery session: extract long-term memories, then delete."""
     config = _settings_svc.config
-    providers = getattr(request.app.state, "providers", None)
-    memory_store = getattr(request.app.state, "memory_store", None)
+    providers = get_app_state(request.app).providers
+    memory_store = get_app_state(request.app).memory_store
 
     async with AsyncSessionLocal() as db:
         session = await db.get(ConversationSessionORM, session_id)
@@ -2245,7 +2246,7 @@ async def update_memory(
     db: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict:
     """Edit the text of a memory and re-embed it."""
-    memory_store = getattr(request.app.state, "memory_store", None)
+    memory_store = get_app_state(request.app).memory_store
     mem = await db.get(UserMemoryORM, memory_id)
     if mem is None:
         raise HTTPException(status_code=404, detail="Memory not found.")
@@ -2271,7 +2272,7 @@ async def delete_memory(
     db: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict:
     """Delete a single memory from both the DB and the vector store."""
-    memory_store = getattr(request.app.state, "memory_store", None)
+    memory_store = get_app_state(request.app).memory_store
     await db.execute(sa_delete(UserMemoryORM).where(UserMemoryORM.id == memory_id))
     await db.commit()
     if memory_store:
@@ -2289,7 +2290,7 @@ async def clear_all_memories(
     db: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict:
     """Delete every long-term memory from both the DB and the vector store."""
-    memory_store = getattr(request.app.state, "memory_store", None)
+    memory_store = get_app_state(request.app).memory_store
     await db.execute(sa_delete(UserMemoryORM))
     await db.commit()
     if memory_store:
@@ -2319,13 +2320,13 @@ async def discover(body: DiscoverBody, request: Request) -> dict:
     if not body.question or not body.question.strip():
         raise HTTPException(status_code=400, detail="Question must not be empty.")
 
-    vs = getattr(request.app.state, "vector_store", None)
+    vs = get_app_state(request.app).vector_store
     if vs is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Vector store not available.",
         )
-    providers = getattr(request.app.state, "providers", None)
+    providers = get_app_state(request.app).providers
     if not providers:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -2338,7 +2339,7 @@ async def discover(body: DiscoverBody, request: Request) -> dict:
         raise HTTPException(status_code=503, detail="LLM provider not available.")
 
     # ── Retrieve relevant long-term memories ────────────────────────────────
-    memory_store = getattr(request.app.state, "memory_store", None)
+    memory_store = get_app_state(request.app).memory_store
     injected_memories: list[str] = []
     if memory_store and getattr(config, "memory_enabled", True):
         try:
@@ -2633,14 +2634,14 @@ async def manual_analyze(body: AnalyzeBody, request: Request) -> dict:
 
     Overrides apply to this run only and do not change global settings.
     """
-    svc: ManualAnalysisService | None = request.app.state.manual_analysis_svc
+    svc: ManualAnalysisService | None = get_app_state(request.app).manual_analysis_svc
     if svc is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Analysis service not configured. Configure an LLM provider in settings.",
         )
     try:
-        queue: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+        queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
         if queue:
             suggestion = await queue.submit(
                 Priority.ANALYSIS,
@@ -2672,7 +2673,7 @@ async def manual_analyze(body: AnalyzeBody, request: Request) -> dict:
     # Auto-enqueue into approval queue so the suggestion persists
     try:
         async with AsyncSessionLocal() as session:
-            queue_svc = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
+            queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
             enqueued = await queue_svc.enqueue(suggestion)
             suggestion = enqueued  # use the enqueued version (has DB-assigned fields)
     except Exception:
@@ -2716,19 +2717,19 @@ async def vision_analyze(body: VisionAnalyzeBody, request: Request) -> dict:
     returns it in ``extracted_content`` alongside the original OCR text for
     the diff modal.
     """
-    svc: ManualAnalysisService | None = request.app.state.manual_analysis_svc
+    svc: ManualAnalysisService | None = get_app_state(request.app).manual_analysis_svc
     if svc is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Analysis service not configured. Configure an LLM provider in settings.",
         )
 
-    pc = getattr(request.app.state, "paperless_client", None)
+    pc = get_app_state(request.app).paperless_client
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
 
     try:
-        queue: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+        queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
         if queue:
             result: VisionAnalysisResult = await queue.submit(
                 Priority.ANALYSIS,
@@ -2760,7 +2761,7 @@ async def vision_analyze(body: VisionAnalyzeBody, request: Request) -> dict:
     # Persist the suggestion to the approval queue
     try:
         async with AsyncSessionLocal() as session:
-            queue_svc = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
+            queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
             enqueued = await queue_svc.enqueue(result.suggestion)
             result = VisionAnalysisResult(
                 suggestion=enqueued,
@@ -2785,7 +2786,7 @@ async def vision_analyze(body: VisionAnalyzeBody, request: Request) -> dict:
          dependencies=[Depends(require_perm("can_analyze"))])
 async def get_document_page_count(document_id: int, request: Request) -> dict:
     """Return the number of pages in a document without rendering it."""
-    pc = getattr(request.app.state, "paperless_client", None)
+    pc = get_app_state(request.app).paperless_client
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
     try:
@@ -2805,7 +2806,7 @@ async def update_document_content(
     document_id: int, body: UpdateContentBody, request: Request
 ) -> dict:
     """Update the content (OCR text) field of a document in Paperless NGX."""
-    pc = getattr(request.app.state, "paperless_client", None)
+    pc = get_app_state(request.app).paperless_client
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
     try:
@@ -2825,7 +2826,7 @@ async def update_document_content(
 async def ollama_vision_support(request: Request) -> dict:
     """Return whether the configured Ollama model supports vision."""
     from backend.providers.ollama_provider import OllamaProvider
-    providers: dict = getattr(request.app.state, "providers", {})
+    providers: dict = get_app_state(request.app).providers or {}
     provider = providers.get("ollama")
     if not isinstance(provider, OllamaProvider):
         return {"supported": None, "reason": "Ollama not configured"}
@@ -2847,7 +2848,7 @@ async def list_documents(
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> dict:
     """List/search documents from Paperless NGX."""
-    pc: PaperlessNGXClient | None = getattr(request.app.state, "paperless_client", None)
+    pc: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
     if pc is None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Paperless NGX not configured. Set PAPERLESS_URL and PAPERLESS_TOKEN.")
@@ -2890,7 +2891,7 @@ async def _paperless_list(
     extra_fields: list[str] | None = None,
 ) -> list[dict]:
     """``PaperlessNGXClient.list_all`` with its errors mapped to HTTP responses."""
-    pc: PaperlessNGXClient | None = getattr(app.state, "paperless_client", None)
+    pc: PaperlessNGXClient | None = get_app_state(app).paperless_client
     if pc is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -2938,7 +2939,7 @@ async def list_storage_paths() -> list[dict]:
 @app.get("/api/paperless/test", tags=["paperless"])
 async def test_paperless_connection() -> JSONResponse:
     """Test connectivity to the configured Paperless NGX instance."""
-    pc: PaperlessNGXClient | None = getattr(app.state, "paperless_client", None)
+    pc: PaperlessNGXClient | None = get_app_state(app).paperless_client
     if pc is None:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -3043,16 +3044,14 @@ async def update_settings(request: Request, body: dict[str, Any] = Body(...)) ->
     # Re-build LLM providers with the updated config
     try:
         providers = build_providers(new_config, secret_key)
-        request.app.state.providers = providers
+        get_app_state(request.app).providers = providers
         logger.info("Providers re-built after settings update: %s", list(providers.keys()))
 
         # Re-create ManualAnalysisService if Paperless client is available
-        paperless_client: PaperlessNGXClient | None = getattr(
-            request.app.state, "paperless_client", None
-        )
+        paperless_client: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
         if paperless_client is not None:
-            old_vs = getattr(request.app.state, "vector_store", None)
-            old_mem = getattr(request.app.state, "memory_store", None)
+            old_vs = get_app_state(request.app).vector_store
+            old_mem = get_app_state(request.app).memory_store
             vs = old_vs
             # Rebuild the vector + memory stores so EVERY setting takes effect
             # live: backend choice, search tuning, reranker, and embed provider.
@@ -3106,12 +3105,12 @@ async def update_settings(request: Request, body: dict[str, Any] = Body(...)) ->
                         )
 
                     vs = new_vs
-                    request.app.state.vector_store = new_vs
-                    request.app.state.memory_store = new_mem
+                    get_app_state(request.app).vector_store = new_vs
+                    get_app_state(request.app).memory_store = new_mem
                     # New provider/model invalidates any prior embed failure — close
                     # the circuit so indexing retries immediately instead of waiting
                     # out the health-monitor backoff.
-                    _oq_reset: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+                    _oq_reset: OllamaQueue | None = get_app_state(request.app).ollama_queue
                     if _oq_reset is not None:
                         _oq_reset.reset_embed_circuit()
                     logger.info(
@@ -3121,13 +3120,13 @@ async def update_settings(request: Request, body: dict[str, Any] = Body(...)) ->
                     )
                 else:
                     logger.info("Provider '%s' has no embedding support; vector store disabled.", new_config.llm_provider)
-                    request.app.state.vector_store = None
-                    request.app.state.memory_store = None
+                    get_app_state(request.app).vector_store = None
+                    get_app_state(request.app).memory_store = None
                     vs = None
             except Exception:
                 logger.warning("Could not rebuild vector store after settings change.", exc_info=True)
-                vs = getattr(request.app.state, "vector_store", None)
-            request.app.state.manual_analysis_svc = ManualAnalysisService(
+                vs = get_app_state(request.app).vector_store
+            get_app_state(request.app).manual_analysis_svc = ManualAnalysisService(
                 new_config, providers, paperless_client, vector_store=vs
             )
             logger.info("ManualAnalysisService re-created after settings update.")
@@ -3136,8 +3135,8 @@ async def update_settings(request: Request, body: dict[str, Any] = Body(...)) ->
             "Could not re-build providers after settings update — analysis may be unavailable.",
             exc_info=True,
         )
-        request.app.state.providers = None
-        request.app.state.manual_analysis_svc = None
+        get_app_state(request.app).providers = None
+        get_app_state(request.app).manual_analysis_svc = None
 
     # Toggle the inbox poller when automation_enabled changes. The scheduler and
     # grooming-scan cron loops are always-running and self-gate on config (they
@@ -3146,19 +3145,19 @@ async def update_settings(request: Request, body: dict[str, Any] = Body(...)) ->
     new_automation = new_config.automation_enabled
 
     if new_automation and not old_automation:
-        inbox_task: asyncio.Task[Any] | None = getattr(request.app.state, "inbox_task", None)
+        inbox_task: asyncio.Task[Any] | None = get_app_state(request.app).inbox_task
         if inbox_task is None or inbox_task.done():
-            request.app.state.inbox_task = asyncio.create_task(
+            get_app_state(request.app).inbox_task = asyncio.create_task(
                 _automation_loop(request.app, new_config.poll_interval_seconds)
             )
             logger.info("Inbox polling started after settings update.")
 
     elif not new_automation and old_automation:
-        inbox_task = getattr(request.app.state, "inbox_task", None)
+        inbox_task = get_app_state(request.app).inbox_task
         if inbox_task is not None and not inbox_task.done():
             inbox_task.cancel()
             logger.info("Inbox polling cancelled after settings update.")
-        request.app.state.inbox_task = None
+        get_app_state(request.app).inbox_task = None
 
     # Rate limiter: currently uses default 60/60. Could be extended here
     # if rate limit fields are added to PaperlessIQConfig.
@@ -3220,7 +3219,7 @@ class TranslatePromptBody(BaseModel):
           dependencies=[Depends(require_perm("can_settings"))])
 async def translate_prompt(body: TranslatePromptBody, request: Request) -> dict:
     """Translate a prompt template to the target language using the configured LLM."""
-    providers = getattr(request.app.state, "providers", None)
+    providers = get_app_state(request.app).providers
     if not providers:
         raise HTTPException(status_code=503, detail="LLM provider not configured.")
     config = _settings_svc.config
@@ -3237,7 +3236,7 @@ async def translate_prompt(body: TranslatePromptBody, request: Request) -> dict:
         f"Text to translate:\n{body.text}"
     )
     try:
-        queue: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+        queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
         if queue:
             translated = await queue.submit(Priority.ANALYSIS, lambda: provider.complete(prompt, 4096))
         else:
@@ -3297,7 +3296,7 @@ async def get_version() -> dict:
 async def get_status(request: Request) -> dict:
     """Return system status indicators for the sidebar dashboard."""
     config = _settings_svc.config
-    queue: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+    queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
 
     # /api/status is a public path so require_auth never sets request.state.user.
     # Detect authentication by reading the token directly from the header.
@@ -3321,7 +3320,7 @@ async def get_status(request: Request) -> dict:
         rerank_online = queue.cached_health.get("rerank")
     else:
         # Cache is stale — do a real health check and refresh it
-        providers = getattr(request.app.state, "providers", None)
+        providers = get_app_state(request.app).providers
         if providers:
             provider = _llm_provider(providers, config)
             if provider:
@@ -3332,7 +3331,7 @@ async def get_status(request: Request) -> dict:
         if queue:
             queue.update_health_cache("llm", llm_online)
 
-        vs = getattr(request.app.state, "vector_store", None)
+        vs = get_app_state(request.app).vector_store
         if vs is not None:
             try:
                 embed_online = await asyncio.wait_for(vs.embed_health_check(), timeout=3.0)
@@ -3365,7 +3364,7 @@ async def get_status(request: Request) -> dict:
     # 5. Embedding progress
     embedded_count = 0
     total_eligible = 0
-    vs_store = getattr(request.app.state, "vector_store", None)
+    vs_store = get_app_state(request.app).vector_store
     if vs_store:
         try:
             embedded_count = await vs_store.count()
@@ -3374,7 +3373,7 @@ async def get_status(request: Request) -> dict:
     # Count indexable documents in Paperless NGX — excluding inbox-tagged docs,
     # which are never embedded (see _automation_loop), so the indexed/total ratio
     # reflects only curated documents eligible for smart search.
-    pc = getattr(request.app.state, "paperless_client", None)
+    pc = get_app_state(request.app).paperless_client
     if pc:
         try:
             params: dict[str, Any] = {}
@@ -3415,8 +3414,8 @@ async def trigger_reindex(
     Always resets the collection first — this is required when the embedding
     model (or its output dimension) has changed since the last index run.
     """
-    vs: VectorStore | None = getattr(request.app.state, "vector_store", None)
-    pc = getattr(request.app.state, "paperless_client", None)
+    vs: VectorStore | None = get_app_state(request.app).vector_store
+    pc = get_app_state(request.app).paperless_client
     if not vs or not pc:
         raise HTTPException(status_code=503, detail="Vector store or Paperless client not available.")
 
@@ -3432,7 +3431,7 @@ async def trigger_reindex(
     await vs.reset()
 
     config = _settings_svc.config
-    oq = getattr(request.app.state, "ollama_queue", None)
+    oq = get_app_state(request.app).ollama_queue
     asyncio.create_task(_background_index(pc, vs, config, oq))
     return {"detail": "Vector store cleared. Full reindex started in the background."}
 
@@ -3452,7 +3451,7 @@ async def migrate_vector_store(
     from backend.vector_store import ChromaVectorStore
 
     config = _settings_svc.config
-    dst = getattr(request.app.state, "vector_store", None)
+    dst = get_app_state(request.app).vector_store
     if dst is None:
         raise HTTPException(status_code=503, detail="Vector store not available.")
     if config.vector_store_backend == "local":
@@ -3461,7 +3460,7 @@ async def migrate_vector_store(
             "detail": "The local Chroma store is already the source; nothing to migrate.",
         }
 
-    providers = getattr(request.app.state, "providers", None)
+    providers = get_app_state(request.app).providers
     embed_provider = _resolve_embed_provider(config, providers)
     if embed_provider is None:
         raise HTTPException(status_code=503, detail="No embedding provider available.")
@@ -3469,7 +3468,7 @@ async def migrate_vector_store(
     # Legacy source = the local Chroma store on disk.
     src = ChromaVectorStore(embed_provider, persist_directory="/data/chroma")
     src_mem = ChromaMemoryStore(embed_provider, persist_directory="/data/chroma")
-    dst_mem = getattr(request.app.state, "memory_store", None)
+    dst_mem = get_app_state(request.app).memory_store
 
     result = await migrate_embeddings(src, dst)
     mem_result = await migrate_memories(src_mem, dst_mem)
@@ -3507,8 +3506,8 @@ async def trigger_reindex_since(
     Useful for catching up after a period without live webhook re-indexing.
     Does NOT wipe the existing vector store — only updates changed docs.
     """
-    vs: VectorStore | None = getattr(request.app.state, "vector_store", None)
-    pc: PaperlessNGXClient | None = getattr(request.app.state, "paperless_client", None)
+    vs: VectorStore | None = get_app_state(request.app).vector_store
+    pc: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
     if not vs or not pc:
         raise HTTPException(status_code=503, detail="Vector store or Paperless client not available.")
 
@@ -3534,7 +3533,7 @@ async def trigger_reindex_since(
         new_value=f"reindex-since {modified_after} ({len(doc_ids)} docs)",
     )
 
-    oq: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+    oq: OllamaQueue | None = get_app_state(request.app).ollama_queue
 
     async def _reindex_batch() -> None:
         total = len(doc_ids)
@@ -3633,7 +3632,7 @@ async def register_webhook(request: Request) -> dict:
     Idempotent: if a workflow with that exact name already exists it is updated
     with the current callback URL; otherwise a new one is created.
     """
-    pc: PaperlessNGXClient | None = getattr(request.app.state, "paperless_client", None)
+    pc: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
     if not pc:
         raise HTTPException(status_code=503, detail="Paperless NGX client not available.")
 
@@ -3751,8 +3750,8 @@ async def paperless_webhook(request: Request) -> dict:
             detail="Invalid or missing webhook secret.",
         )
 
-    vs: VectorStore | None = getattr(request.app.state, "vector_store", None)
-    pc: PaperlessNGXClient | None = getattr(request.app.state, "paperless_client", None)
+    vs: VectorStore | None = get_app_state(request.app).vector_store
+    pc: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
     if not vs or not pc:
         logger.warning("Webhook received but vector store or paperless client not available; skipped.")
         return {"detail": "Vector store not available; skipped."}
@@ -3818,7 +3817,7 @@ async def paperless_webhook(request: Request) -> dict:
         return {"detail": "No document_id; skipped."}
 
     logger.info("Webhook queuing reindex of document %s.", doc_id)
-    _oq: OllamaQueue | None = getattr(request.app.state, "ollama_queue", None)
+    _oq: OllamaQueue | None = get_app_state(request.app).ollama_queue
     asyncio.create_task(_reindex_document(doc_id, vs, pc, _oq))
 
     # Fire-and-forget audit event — uses its own session to avoid coupling with request lifecycle.
@@ -3944,7 +3943,7 @@ async def list_piq_users(
 
     # Merge with all Paperless NGX users so admins can pre-set permissions
     # before a user's first login. Gracefully skipped if NG is unavailable.
-    pc: PaperlessNGXClient | None = getattr(request.app.state, "paperless_client", None)
+    pc: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
     if pc:
         try:
             async for ng_users in pc.user_pages():
@@ -4050,8 +4049,8 @@ async def trigger_embed_refresh(request: Request) -> dict:
     """Flush all deferred re-embeds now (409 if a flush is already running)."""
     if _embed_flush_lock.locked():
         raise HTTPException(status_code=409, detail="Re-embed flush already running.")
-    vs = getattr(request.app.state, "vector_store", None)
-    pc = getattr(request.app.state, "paperless_client", None)
+    vs = get_app_state(request.app).vector_store
+    pc = get_app_state(request.app).paperless_client
     if not vs or not pc:
         raise HTTPException(status_code=503, detail="Vector store or Paperless client unavailable.")
 
@@ -4071,9 +4070,9 @@ def _grooming_svc(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> GroomingService:
-    pc = getattr(request.app.state, "paperless_client", None)
-    providers = getattr(request.app.state, "providers", None)
-    vs = getattr(request.app.state, "vector_store", None)
+    pc = get_app_state(request.app).paperless_client
+    providers = get_app_state(request.app).providers
+    vs = get_app_state(request.app).vector_store
     return GroomingService(session, pc, providers, _settings_svc.config, vector_store=vs)
 
 
@@ -4219,7 +4218,7 @@ async def grooming_merge(
     # Schedule re-embed for affected documents (handled via schedule_reembed during approval;
     # for merges we mark dirty directly since we don't have the content here)
     if result["documents_updated"] > 0:
-        vs = getattr(request.app.state, "vector_store", None)
+        vs = get_app_state(request.app).vector_store
         if vs and getattr(_settings_svc.config, "embed_refresh_mode", "immediate") != "immediate":
             # Bulk-stamp dirty: fetch all doc IDs that were reassigned
             # (already written to Paperless; stamp reembed_dirty_since)
@@ -4244,10 +4243,10 @@ def _check_scan_available(request: Request) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="Scan is unavailable on the Bedrock KB backend (no vector queries).",
         )
-    vs = getattr(request.app.state, "vector_store", None)
+    vs = get_app_state(request.app).vector_store
     if vs is None:
         raise HTTPException(status_code=503, detail="Vector store not configured.")
-    oq = getattr(request.app.state, "ollama_queue", None)
+    oq = get_app_state(request.app).ollama_queue
     if oq is not None and oq.cached_health.get("embed") is False:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

@@ -341,3 +341,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** A Firefly rule only fires for new bookings, and the merge moves bookings with `apply_rules: false`. A merge is a background job; asking afterwards shows the real number of affected bookings before anything is written. Merges done by an automation run have no result box and make no offer.
 
 **Rule:** Backfills go through `uncategorised.apply_categories`, which re-reads each split and skips it if it has a category by then. Saving a rule or merging accounts never sets a category on existing bookings without the user's confirmation. The exception is the automation's rule re-run (`firefly_rerun_mode`, `auto` by default): it triggers the active Firefly rule groups, including the counterparty group, over past days without asking.
+
+---
+
+## D-30 · Shared runtime objects are accessed through `get_app_state(app)`
+
+**Decision:** The objects and background tasks kept on `app.state` are declared in the `AppState` dataclass in `backend/app_state.py`. `get_app_state(app)` returns a typed view that reads and writes the same storage as `app.state`; a field that was never set reads as `None`, a name that is not a field raises `AttributeError`.
+
+**Rationale:** `getattr(request.app.state, "name", None)` repeats the name and the default at every use, and a typo silently reads as "not configured". A view instead of a separate object keeps one source of truth, so tests may keep setting `app.state.<name>` or pass a fake `app` with a plain `state` object.
+
+**Rule:** Backend code never reads or writes `app.state` directly. A new shared object gets a field with a `None` default on `AppState` first. `request.state` (per request) is not affected.
