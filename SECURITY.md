@@ -8,11 +8,8 @@ Only the latest release on `main` is actively maintained.
 
 **Please do not open a public GitHub issue for security vulnerabilities.**
 
-Report vulnerabilities privately using one of the following channels:
-
-- **GitHub private security advisory** — preferred. Use the
-  [Security → Advisories → New draft advisory](../../security/advisories/new) form in this repository.
-- **Email** — m@knows.cloud. Encrypt sensitive details with PGP if possible (key available on request).
+Report vulnerabilities privately through a **GitHub private security advisory**: use the
+[Security → Advisories → New draft advisory](../../security/advisories/new) form in this repository.
 
 We aim to acknowledge reports within 48 hours and to ship a fix or mitigation within 14 days for critical issues.
 

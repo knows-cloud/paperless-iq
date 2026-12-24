@@ -21,7 +21,7 @@ blocked immediately and at any severity.  Advisories that already affect main
 are handled by the scheduled sweep (.github/workflows/audit-sweep.yml), which
 catches them within a day instead of waiting for someone to open a PR.
 
-Mirrors the base-vs-head approach of check-npm-age.py.
+Mirrors the base-vs-head approach of check-dependency-age.py.
 """
 import json
 import os

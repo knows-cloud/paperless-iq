@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.firefly import mapping
 from backend.firefly.client import FireflyClient, FireflyError
 from backend.firefly.counterparties import Assignment
+from backend.firefly.counterparties import audit as audit_account
 from backend.orm_models import AuditLogORM
 
 logger = logging.getLogger(__name__)
@@ -53,26 +54,39 @@ async def list_uncategorised(client: FireflyClient, days: int, today: date | Non
     start = end - timedelta(days=days)
     rows: list[dict[str, Any]] = []
     for kind in _TYPES:
-        for g in await client.list_transactions(start.isoformat(), end.isoformat(), kind):
-            splits = (g.get("attributes") or {}).get("transactions") or []
-            for tx in splits:
-                if tx.get("type") not in _TYPES or (tx.get("category_name") or tx.get("category_id")):
-                    continue
-                aid, name = _counterparty(tx)
-                rows.append({
-                    "group_id": int(g["id"]),
-                    "journal_id": int(tx["transaction_journal_id"]),
-                    "type": tx.get("type"),
-                    "date": str(tx.get("date") or "")[:10],
-                    "amount": str(tx.get("amount") or ""),
-                    "currency": str(tx.get("currency_code") or ""),
-                    "description": str(tx.get("description") or ""),
-                    "account_id": aid,
-                    "counterparty": name,
-                    "splits": len(splits),
-                })
+        rows += _open_rows(await client.list_transactions(start.isoformat(), end.isoformat(), kind))
     rows.sort(key=lambda r: (r["date"], r["journal_id"]), reverse=True)
     return rows
+
+
+def _open_rows(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per withdrawal/deposit split without a category."""
+    rows: list[dict[str, Any]] = []
+    for g in groups:
+        splits = (g.get("attributes") or {}).get("transactions") or []
+        for tx in splits:
+            if tx.get("type") not in _TYPES or (tx.get("category_name") or tx.get("category_id")):
+                continue
+            aid, name = _counterparty(tx)
+            rows.append({
+                "group_id": int(g["id"]),
+                "journal_id": int(tx["transaction_journal_id"]),
+                "type": tx.get("type"),
+                "date": str(tx.get("date") or "")[:10],
+                "amount": str(tx.get("amount") or ""),
+                "currency": str(tx.get("currency_code") or ""),
+                "description": str(tx.get("description") or ""),
+                "account_id": aid,
+                "counterparty": name,
+                "splits": len(splits),
+            })
+    return rows
+
+
+async def account_uncategorised(client: FireflyClient, account_id: int) -> list[dict[str, Any]]:
+    """Every uncategorised booking (all time) with this account as counterparty."""
+    groups = await client.list_account_transactions(account_id)
+    return [r for r in _open_rows(groups) if r["account_id"] == account_id]
 
 
 def suggest_from_rules(rows: list[dict[str, Any]], assignments: dict[int, Assignment]) -> None:
@@ -114,20 +128,27 @@ def _audit(session: AsyncSession, actor: str, group_id: int, text: str) -> None:
 async def apply_categories(
     session: AsyncSession, client: FireflyClient, items: list[dict[str, Any]], known: set[str], actor: str,
 ) -> dict[str, Any]:
-    """Set the category of each ``{group_id, journal_id, category}`` that is still uncategorised."""
+    """Set the category of each ``{group_id, journal_id, category}`` that is still uncategorised.
+
+    An item may carry ``tags``; they are added to the split's existing tags.
+    """
     by_group: dict[int, dict[int, str]] = {}
+    tags: dict[int, tuple[str, ...]] = {}
     for it in items:
         cat = str(it.get("category") or "").strip()
         if cat not in known:
             raise CategoriseError(f"Category does not exist in Firefly: {cat}")
         by_group.setdefault(int(it["group_id"]), {})[int(it["journal_id"])] = cat
+        tags[int(it["journal_id"])] = tuple(it.get("tags") or ())
     done, skipped, failed = 0, [], []
+    dates: list[str] = []
     for gid, wanted in by_group.items():
         try:
             group = await client.get_group(gid)
             attrs = group.get("attributes") or {}
             splits = attrs.get("transactions") or []
             body_splits, changes = [], []
+            group_dates: list[str] = []
             for tx in splits:
                 jid = int(tx["transaction_journal_id"])
                 entry: dict[str, Any] = {"transaction_journal_id": jid}
@@ -136,7 +157,11 @@ async def apply_categories(
                         skipped.append({"group_id": gid, "journal_id": jid, "reason": "already_categorised"})
                     else:
                         entry["category_name"] = wanted[jid]
+                        if tags[jid]:
+                            entry["tags"] = sorted({*(tx.get("tags") or []), *tags[jid]})
                         changes.append((jid, wanted[jid], str(tx.get("description") or "")))
+                        if tx.get("date"):
+                            group_dates.append(str(tx["date"])[:10])
                 body_splits.append(entry)
             missing = set(wanted) - {int(t["transaction_journal_id"]) for t in splits}
             skipped += [{"group_id": gid, "journal_id": j, "reason": "not_found"} for j in sorted(missing)]
@@ -146,6 +171,7 @@ async def apply_categories(
             if len(splits) > 1:
                 body["group_title"] = attrs.get("group_title") or str(splits[0].get("description") or "")
             await client.put_group(gid, body)
+            dates += group_dates
             for jid, cat, desc in changes:
                 _audit(session, actor, gid, f"Category set to {cat!r} on journal {jid} ({desc[:80]})")
             await session.commit()
@@ -154,7 +180,32 @@ async def apply_categories(
             if exc.remote:
                 logger.warning("Firefly categorise #%d failed: %s (%s)", gid, exc.generic, exc.remote)
             failed.append({"group_id": gid, "error": exc.generic})
-    return {"categorised": done, "skipped": skipped, "failed": failed}
+    return {"categorised": done, "skipped": skipped, "failed": failed, "dates": dates}
+
+
+async def backfill_account(
+    session: AsyncSession, client: FireflyClient, account_id: int, rule: Assignment, known: set[str], actor: str,
+    journal_ids: list[int] | None = None,
+) -> dict[str, Any]:
+    """Apply a counterparty rule to the account's existing uncategorised bookings.
+
+    ``journal_ids`` narrows this to those bookings (the ones a merge just moved).
+    """
+    # shortcut: two Firefly calls per booking inside the request; move to the job runner
+    # if accounts with many hundred open bookings run into proxy timeouts.
+    rows = await account_uncategorised(client, account_id)
+    if journal_ids is not None:
+        only = set(journal_ids)
+        rows = [r for r in rows if r["journal_id"] in only]
+    result = await apply_categories(session, client, [
+        {"group_id": r["group_id"], "journal_id": r["journal_id"], "category": rule.category, "tags": rule.tags}
+        for r in rows
+    ], known, actor)
+    if result["categorised"]:
+        audit_account(session, actor, account_id, rows[0]["counterparty"],
+                      f"Backfill: category {rule.category!r} set on {result['categorised']} existing bookings")
+        await session.commit()
+    return result
 
 
 def new_counterparties(

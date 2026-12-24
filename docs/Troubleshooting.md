@@ -155,6 +155,25 @@ Common issues:
 
 ---
 
+## Firefly III
+
+### The Firefly III page is missing
+Turn on **Enable module** in Settings → Firefly III and save, and make sure the user has the `can_firefly` permission (Paperless-NGX admins get it with `sync_ng_admins`).
+
+### "Connection failed" although the URL works in the browser
+The URL must be reachable **from the Paperless IQ container**, not from your browser. Behind single sign-on, the reverse proxy must let `/api/v1/*` through without the login step — see the Firefly section in [[Settings]].
+
+### An order upload says columns are missing
+Pick the right column for each field in the dialog that opens; the assignment is remembered for the shop profile in this browser. If no dialog opens, the file is probably not a CSV export of order items.
+
+### A split rule matches but does not split
+The result shows why: the amounts in the text must add up to the booking exactly. Use **Try with sample text** in the rule editor with the booking text and amount to check the template.
+
+### The automation did not run at the expected time
+Firefly schedules are read in the **Firefly time zone** setting, not UTC. Check the cron expression, and that the token is set — scheduled runs fail when the token is missing.
+
+---
+
 ## Encrypted credentials unreadable after volume restore
 
 **Cause:** the `SECRET_KEY` used to encrypt stored credentials is stored at `/data/.secret_key`. If the volume was lost and a fresh key was auto-generated, old encrypted credentials from a backup database can't be decrypted.

@@ -25,19 +25,22 @@ function RuleRow({ r, categories, onError }: { r: FireflyRule; categories: strin
   const data = categories.includes(r.category) ? categories : [r.category, ...categories];
   return (
     <Table.Tr>
-      <Table.Td><Text size="xs" c="dimmed">{t(`firefly.rules.kind.${r.kind}`)}</Text></Table.Td>
-      <Table.Td><Text size="sm" ff={r.kind === "asin" ? "monospace" : undefined}>{r.pattern}</Text></Table.Td>
-      <Table.Td miw={200}>
+      <Table.Td visibleFrom="sm"><Text size="xs" c="dimmed">{t(`firefly.rules.kind.${r.kind}`)}</Text></Table.Td>
+      <Table.Td>
+        <Text size="sm" ff={r.kind === "asin" ? "monospace" : undefined} style={{ wordBreak: "break-word" }}>{r.pattern}</Text>
+        <Text size="xs" c="dimmed" hiddenFrom="sm">{t(`firefly.rules.kind.${r.kind}`)} · {r.items}</Text>
+      </Table.Td>
+      <Table.Td miw={150}>
         <Select
           size="xs" searchable data={data} value={r.category} allowDeselect={false}
           onChange={v => { if (v && v !== r.category) update.mutate(v); }}
           disabled={update.isPending}
         />
       </Table.Td>
-      <Table.Td>
+      <Table.Td visibleFrom="md">
         <Badge size="sm" variant="light" color={SOURCE_COLOR[r.source]}>{t(`firefly.proposals.source.${r.source}`)}</Badge>
       </Table.Td>
-      <Table.Td ta="right">{r.items}</Table.Td>
+      <Table.Td ta="right" visibleFrom="sm">{r.items}</Table.Td>
       <Table.Td>
         <Group gap={4} wrap="nowrap">
           {r.source === "llm" && (
@@ -130,15 +133,15 @@ export function RulesTab() {
         {rules.isLoading ? <Loader size="sm" /> : shown.length === 0 ? (
           <Text size="sm" c="dimmed">{t("firefly.rules.empty")}</Text>
         ) : (
-          <Table.ScrollContainer minWidth={720}>
+          <Table.ScrollContainer minWidth={360}>
             <Table striped highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>{t("firefly.rules.kindCol")}</Table.Th>
+                  <Table.Th visibleFrom="sm">{t("firefly.rules.kindCol")}</Table.Th>
                   <Table.Th>{t("firefly.rules.patternCol")}</Table.Th>
                   <Table.Th>{t("firefly.proposals.category")}</Table.Th>
-                  <Table.Th>{t("firefly.rules.sourceCol")}</Table.Th>
-                  <Table.Th ta="right">{t("firefly.rules.itemsCol")}</Table.Th>
+                  <Table.Th visibleFrom="md">{t("firefly.rules.sourceCol")}</Table.Th>
+                  <Table.Th ta="right" visibleFrom="sm">{t("firefly.rules.itemsCol")}</Table.Th>
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>

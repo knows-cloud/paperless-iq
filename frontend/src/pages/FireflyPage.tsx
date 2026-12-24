@@ -9,9 +9,10 @@ import { RulesTab } from "./firefly/RulesTab";
 import { CounterpartiesTab } from "./firefly/CounterpartiesTab";
 import { ReviewTab } from "./firefly/ReviewTab";
 import { AutomationTab } from "./firefly/AutomationTab";
+import { PlanningTab } from "./firefly/PlanningTab";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 
-type FireflyTab = "orders" | "proposals" | "rules" | "mapping" | "review" | "automation" | "status";
+type FireflyTab = "orders" | "proposals" | "rules" | "mapping" | "review" | "automation" | "planning" | "status";
 
 function ImporterStatus() {
   const { t, i18n } = useTranslation();
@@ -95,6 +96,7 @@ export default function FireflyPage() {
           <Tabs.Tab value="mapping">{t("firefly.tabs.mapping")}</Tabs.Tab>
           <Tabs.Tab value="review">{t("firefly.tabs.review")}</Tabs.Tab>
           <Tabs.Tab value="automation">{t("firefly.tabs.automation")}</Tabs.Tab>
+          <Tabs.Tab value="planning">{t("firefly.tabs.planning")}</Tabs.Tab>
           <Tabs.Tab value="status">{t("firefly.tabs.status")}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="orders" keepMounted={false}>
@@ -125,6 +127,11 @@ export default function FireflyPage() {
         <Tabs.Panel value="automation" keepMounted={false}>
           <ErrorBoundary>
             <AutomationTab />
+          </ErrorBoundary>
+        </Tabs.Panel>
+        <Tabs.Panel value="planning" keepMounted={false}>
+          <ErrorBoundary>
+            <PlanningTab />
           </ErrorBoundary>
         </Tabs.Panel>
         <Tabs.Panel value="status" keepMounted={false}>

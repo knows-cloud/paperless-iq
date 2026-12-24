@@ -11,7 +11,7 @@ that keep the codebase consistent.
 | File | What it covers |
 |------|---------------|
 | `docs/ARCHITECTURE.md` | System diagram, all backend modules, frontend tree, three key data flows, async patterns, security |
-| `docs/DECISIONS.md` | Design decisions (D-01–D-28) — each has Decision, Rationale, and an explicit Rule |
+| `docs/DECISIONS.md` | Design decisions — each has Decision, Rationale, and an explicit Rule |
 | `docs/SETTINGS.md` | User-facing reference for every setting + its caveats (score semantics, re-index triggers, reranker cost). Mirrored to the GitHub Wiki by `.github/workflows/wiki-sync.yml`. |
 
 
@@ -118,11 +118,26 @@ backend is ruff-clean; always run ruff yourself.
 2. `npm run lint` from `frontend/` — eslint (`eslint src --max-warnings=0`); catches React-hooks issues `tsc` structurally cannot (stale closures, missing effect deps). **Zero warnings required** — the gate fails on any warning. `exhaustive-deps` is a `warn`, and a bare `eslint src` exits 0 on warnings, so before `--max-warnings=0` the gate was advisory and a real stale-value bug sat unfixed for weeks. If a warning is a genuine false positive, suppress it with a targeted `// eslint-disable-next-line` **plus a comment saying why** — don't relax the gate
 3. `ruff check backend` — zero errors required (config in `pyproject.toml`); use `--fix` for autofixable lints
 4. `uv run bandit -rq backend --severity-level medium` — security linter; finds smells ruff's default rules don't (hardcoded secrets, `shell=True`, weak crypto). Zero medium/high findings required. (Plain `bandit -rq backend` also flags 12 intentional Low `try/except/pass` (B110) — those are accepted, hence the `medium` gate.)
-5. `uv run pytest` — must not introduce new failures (note: the property suite is currently flaky from cross-test state pollution — a different test may fail per run but each passes in isolation)
+5. `uv run pytest` — must not introduce new failures. A red test is a real defect, not a flake: an autouse fixture in `tests/conftest.py` restores process-wide state (settings singleton, `app.state`, module caches) after every test — add new module-level state there
 6. `npm run check:i18n` from `frontend/` — all 5 locale files must have identical key sets
 7. If you changed the DB schema, generate an Alembic migration (`alembic revision --autogenerate`) — never inline `ALTER`/`create_all` (see D-21)
 8. If you changed a design decision, update `docs/DECISIONS.md`
 9. If you changed the module structure, update `docs/ARCHITECTURE.md`
+10. Invent test data; never derive it from real bookings/documents; run `scripts/check-outgoing.sh`
+
+The repository is public. `scripts/check-outgoing.sh [range]` (default `origin/main..HEAD`)
+fails on a commit e-mail or `Co-authored-by` address that is not a GitHub noreply address
+(also accepted: `noreply@anthropic.com` in the trailer, `noreply@github.com` as committer
+only), a Claude session link in a commit message, or a private IPv4 address or IBAN in
+added lines. Each commit is checked on its own, so removing the value in a later commit is
+not enough — rewrite the commit that added it. Allowed placeholders: `192.168.1.x`,
+`10.0.0.x`, `192.0.2.x`, `DE00…` IBANs. It does not check IPv6 addresses, binary files,
+branch names, tag metadata or PR text — review those yourself. CI runs it on every pull
+request; enable the same check as `commit-msg` and `pre-push` hooks once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
 
 ---
 
@@ -176,7 +191,8 @@ Releases entry.
 `pyproject.toml` is the canonical version. `importlib.metadata.version("paperless-iq")`
 reads it at runtime via the installed package dist-info. `frontend/package.json` must
 be kept in sync manually — never bump one without the other.
-CI mirrors the lint/test gates (`.github/workflows/test.yml`): the backend job runs
+CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests the
+`outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
 `ruff check backend`, `bandit -rq backend --severity-level medium`, then pytest; the
 frontend job runs `tsc`, `eslint`, `npm run check:i18n`, and **last** a delta audit
 (`.github/scripts/check-npm-audit-delta.py`) that fails only on advisories the PR
