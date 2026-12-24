@@ -425,6 +425,8 @@ function DedupTab({ entityType }: { entityType: EntityType }) {
         opened={mergeClusterIdx !== null}
         onClose={() => setMergeClusterIdx(null)}
         title={t("grooming.dedup.mergeConfirmTitle", { name: mergeKeepName })}
+        // No fade-out: it would show the cleared state (count error, empty name) while closing.
+        transitionProps={{ duration: 0 }}
       >
         {mergeDocs.isFetching ? (
           <Group gap="xs" mb="md" role="status">
