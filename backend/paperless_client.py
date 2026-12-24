@@ -33,8 +33,30 @@ def next_page_url(current_url: str, data: Any) -> str | None:
     return urljoin(current_url, nxt)
 
 
+async def request_token(base_url: str, username: str, password: str) -> httpx.Response:
+    """POST a user's credentials to ``/api/token/``. The caller judges the status."""
+    async with httpx.AsyncClient(timeout=10) as client:
+        return await client.post(
+            f"{base_url.rstrip('/')}/api/token/",
+            json={"username": username, "password": password},
+        )
+
+
+async def find_users_as(base_url: str, user_token: str, username: str) -> httpx.Response:
+    """GET ``/api/users/`` with a user's own token, never the service token.
+
+    Paperless answers 403 to non-admins. The caller judges the status.
+    """
+    async with httpx.AsyncClient(timeout=5) as client:
+        return await client.get(
+            f"{base_url.rstrip('/')}/api/users/",
+            params={"username": username},
+            headers={"Authorization": f"Token {user_token}"},
+        )
+
+
 class PaperlessNGXClient:
-    """Async client for the Paperless NGX REST API.
+    """Async client for the Paperless NGX REST API, using the service token.
 
     Holds one connection pool for its whole life: create it once and ``aclose()``
     it on shutdown. Non-2xx responses raise ``httpx.HTTPStatusError``.
@@ -110,6 +132,14 @@ class PaperlessNGXClient:
         """Yield the Paperless users, one page at a time."""
         return self._pages("users", {"page_size": 200}, 10)
 
+    def entity_pages(self, entity: str) -> AsyncIterator[list[dict[str, Any]]]:
+        """Yield the raw items of ``/api/<entity>/``, one page at a time.
+
+        For callers that keep the pages already read when a later one fails;
+        others use ``list_all``. ``entity`` must never come from user input.
+        """
+        return self._pages(entity, {"page_size": 100}, 30)
+
     async def _pages(
         self, entity: str, params: Mapping[str, Any], timeout: float
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -160,11 +190,49 @@ class PaperlessNGXClient:
                 f"{self._base_url}/api/documents/{document_id}/", json=dict(patch)
             )
         finally:
-            # Also on a timeout: Paperless may have applied the write.
-            self._writes += 1
-            self._entity_cache = None
+            self._drop_entity_cache()
         resp.raise_for_status()
         return resp.json()
+
+    async def bulk_edit_documents(
+        self, document_ids: Sequence[int], method: str, parameters: Mapping[str, Any]
+    ) -> None:
+        """Apply one ``/api/documents/bulk_edit/`` method to many documents."""
+        try:
+            resp = await self._http.post(
+                f"{self._base_url}/api/documents/bulk_edit/",
+                json={
+                    "documents": list(document_ids),
+                    "method": method,
+                    "parameters": dict(parameters),
+                },
+                timeout=60,
+            )
+        finally:
+            self._drop_entity_cache()
+        resp.raise_for_status()
+
+    async def create_entity(self, entity: str, data: Mapping[str, Any]) -> dict[str, Any]:
+        """Create an item of ``/api/<entity>/``. ``entity`` must never come from user input."""
+        try:
+            resp = await self._http.post(f"{self._base_url}/api/{entity}/", json=dict(data))
+        finally:
+            self._drop_entity_cache()
+        resp.raise_for_status()
+        return resp.json()
+
+    async def delete_entity(self, entity: str, entity_id: int) -> None:
+        """Delete an item of ``/api/<entity>/``. ``entity`` must never come from user input."""
+        try:
+            resp = await self._http.delete(f"{self._base_url}/api/{entity}/{entity_id}/")
+        finally:
+            self._drop_entity_cache()
+        resp.raise_for_status()
+
+    def _drop_entity_cache(self) -> None:
+        # Callers run this in ``finally``: after a timeout Paperless may still have written.
+        self._writes += 1
+        self._entity_cache = None
 
     async def list_all(self, entity: str, fields: Sequence[str] = ()) -> list[dict[str, Any]]:
         """Fetch every item of ``/api/<entity>/`` across all pages.

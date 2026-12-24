@@ -249,10 +249,10 @@ class SettingsService:
 
             # No saved settings — seed from env vars
             self._config = _default_config()
-            await self._persist(session)
+            await self.persist(session)
             logger.info("Settings seeded from environment variables and saved to database.")
 
-    async def _persist(self, session: Any | None = None) -> None:
+    async def persist(self, session: Any | None = None) -> None:
         """Write current config to the database (credentials encrypted at rest)."""
         from backend.database import AsyncSessionLocal
         from backend.orm_models import SettingsORM
@@ -396,7 +396,7 @@ class SettingsService:
     async def update_and_persist(self, values: dict[str, Any]) -> PaperlessIQConfig:
         """Validate, apply, and persist settings to the database."""
         self.update(values)
-        await self._persist()
+        await self.persist()
         return self._config
 
     def export_config(self) -> dict[str, Any]:

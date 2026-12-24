@@ -150,7 +150,7 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
                 )
             else:
                 suggestion = await manual_svc.analyze(doc_id)
-            queue_svc = ApprovalQueueService(session)
+            queue_svc = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
             enqueued = await queue_svc.enqueue(suggestion)
             if config.auto_apply:
                 # LLM now outputs the complete desired tag set (current state
@@ -1582,8 +1582,10 @@ class BulkIdsBody(BaseModel):
     ids: list[UUID]
 
 
-def _queue_service(session: Annotated[AsyncSession, Depends(get_session)]) -> ApprovalQueueService:
-    return ApprovalQueueService(session)
+def _queue_service(
+    request: Request, session: Annotated[AsyncSession, Depends(get_session)]
+) -> ApprovalQueueService:
+    return ApprovalQueueService(session, getattr(request.app.state, "paperless_client", None))
 
 
 def _audit_service(session: Annotated[AsyncSession, Depends(get_session)]) -> AuditLogService:
@@ -1815,6 +1817,7 @@ async def reanalyze_queue_item(
     body: ReanalyzeBody,
     request: Request,
     svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict:
     """Re-analyze a queued document: analyze fresh first, then reject old and enqueue new."""
     manual_svc: ManualAnalysisService | None = request.app.state.manual_analysis_svc
@@ -1822,7 +1825,7 @@ async def reanalyze_queue_item(
         raise HTTPException(status_code=503, detail="Analysis service not configured.")
 
     # Get the old suggestion to find the document ID
-    row = await svc._session.get(SuggestionORM, str(body.suggestion_id))
+    row = await session.get(SuggestionORM, str(body.suggestion_id))
     if row is None:
         raise HTTPException(status_code=404, detail="Suggestion not found.")
     doc_id = row.document_id
@@ -1884,7 +1887,7 @@ async def reanalyze_all_queue(
                 else:
                     suggestion = await manual_svc.analyze(doc_id)
                 async with AsyncSessionLocal() as session:
-                    q = ApprovalQueueService(session)
+                    q = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
                     # Reject old only after successful analysis — a swap, not
                     # a judgment: don't record grooming dismissals.
                     try:
@@ -2669,7 +2672,7 @@ async def manual_analyze(body: AnalyzeBody, request: Request) -> dict:
     # Auto-enqueue into approval queue so the suggestion persists
     try:
         async with AsyncSessionLocal() as session:
-            queue_svc = ApprovalQueueService(session)
+            queue_svc = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
             enqueued = await queue_svc.enqueue(suggestion)
             suggestion = enqueued  # use the enqueued version (has DB-assigned fields)
     except Exception:
@@ -2757,7 +2760,7 @@ async def vision_analyze(body: VisionAnalyzeBody, request: Request) -> dict:
     # Persist the suggestion to the approval queue
     try:
         async with AsyncSessionLocal() as session:
-            queue_svc = ApprovalQueueService(session)
+            queue_svc = ApprovalQueueService(session, getattr(app.state, "paperless_client", None))
             enqueued = await queue_svc.enqueue(result.suggestion)
             result = VisionAnalysisResult(
                 suggestion=enqueued,
@@ -3204,7 +3207,7 @@ async def export_config() -> dict:
 async def import_config(body: dict[str, Any] = Body(...)) -> dict:
     """Import configuration, skipping unknown/invalid fields."""
     summary = _settings_svc.import_config(body)
-    await _settings_svc._persist()
+    await _settings_svc.persist()
     return summary
 
 
@@ -3259,7 +3262,8 @@ async def _fetch_latest_release() -> str | None:
     if _version_cache.get("latest_version") and now - _version_cache.get("fetched_at", 0) < 3600:
         return _version_cache["latest_version"]
     try:
-        async with httpx.AsyncClient(timeout=5, headers={"User-Agent": "paperless-iq"}) as client:
+        # GitHub release check, not a Paperless call.
+        async with httpx.AsyncClient(timeout=5, headers={"User-Agent": "paperless-iq"}) as client:  # noqa: TID251
             resp = await client.get(_GITHUB_RELEASES_URL)
         if resp.status_code == 200:
             tag = resp.json().get("tag_name", "")

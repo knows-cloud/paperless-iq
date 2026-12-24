@@ -61,6 +61,7 @@ target-version = "py312"
 extend-exclude = ["backend/alembic", ".venv"]
 
 [tool.ruff.lint]
+extend-select = ["TID", "SLF001"]
 # BLE001/S110: this codebase's established resilience pattern is a broad
 # `except Exception` around network calls, best-effort cleanup and provider
 # adapters, so one document/request failure doesn't take down a batch job or
@@ -76,7 +77,15 @@ ignore = ["BLE001", "S110"]
 # registration, not the mutable-default-argument footgun B008 exists to catch.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Body", "fastapi.Header", "fastapi.Cookie", "fastapi.Path"]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"httpx.AsyncClient".msg = "Talk to Paperless through backend/paperless_client.py (D-15)."
+
 [tool.ruff.lint.per-file-ignores]
+# The modules that own an HTTP client of their own (D-15).
+"backend/paperless_client.py" = ["TID251"]
+"backend/firefly/client.py" = ["TID251"]
+"backend/providers/*" = ["TID251"]
+"backend/rerankers.py" = ["TID251"]
 # logging.basicConfig() must run before backend modules are imported so their
 # module-level loggers inherit the config — this intentionally puts statements
 # between imports (E402). See the comment at the top of main.py.

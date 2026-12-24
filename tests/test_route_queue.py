@@ -3,8 +3,8 @@
 Uses the app_client + db_engine fixtures from conftest.py:
 - ASGITransport (no lifespan), PAPERLESS_URL absent (open-auth / dev mode)
 - In-memory SQLite DB, get_session overridden
-- PAPERLESS_TOKEN absent → ApprovalQueueService._patch_paperless() returns early
-  without making any HTTP calls, so no mock of Paperless NGX is needed.
+- No Paperless client on app.state → ApprovalQueueService._patch_paperless()
+  returns early without any HTTP call, so no mock of Paperless NGX is needed.
 """
 
 from __future__ import annotations
@@ -12,10 +12,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import httpx
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from backend.main import app
 from backend.orm_models import SuggestionORM
+from backend.paperless_client import PaperlessNGXClient
 
 
 def _make_suggestion_orm(**overrides) -> SuggestionORM:
@@ -139,20 +142,25 @@ async def test_reject_pending_suggestion(app_client, db_engine) -> None:
 
 @pytest.mark.asyncio
 async def test_reject_leaves_paperless_untouched(app_client, db_engine, monkeypatch) -> None:
-    """Reject must not write to Paperless NGX — verify by asserting _patch_paperless
-    is never called (it would only be called if PAPERLESS_TOKEN were set, but we
-    also confirm directly that no HTTP call happens).
-    """
-    from unittest.mock import AsyncMock, patch
+    """Reject must not send any request to Paperless NGX."""
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={})
+
+    client = PaperlessNGXClient(
+        "http://paperless.test", "tok", transport=httpx.MockTransport(handler)
+    )
+    monkeypatch.setattr(app.state, "paperless_client", client, raising=False)
 
     row = _make_suggestion_orm()
     await _insert(db_engine, row)
 
-    with patch("backend.approval_queue.httpx.AsyncClient") as mock_http:
-        resp = await app_client.post(f"/api/queue/{row.id}/reject")
+    resp = await app_client.post(f"/api/queue/{row.id}/reject")
 
     assert resp.status_code == 200
-    mock_http.assert_not_called()
+    assert requests == []
 
 
 # ---------------------------------------------------------------------------

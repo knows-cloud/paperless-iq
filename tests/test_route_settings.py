@@ -21,10 +21,10 @@ import pytest
 
 @asynccontextmanager
 async def _no_persist():
-    """Patch _settings_svc._persist to a no-op for tests that PUT settings."""
+    """Patch _settings_svc.persist to a no-op for tests that PUT settings."""
     async def _noop(self=None):
         pass
-    with patch("backend.settings_service.SettingsService._persist", new=_noop):
+    with patch("backend.settings_service.SettingsService.persist", new=_noop):
         yield
 
 

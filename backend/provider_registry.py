@@ -211,7 +211,7 @@ def resolve_embed_provider(
         if not own_creds:
             provider = providers.get("bedrock") if providers else None
             if provider is not None:
-                provider._embed_model = embed_model
+                provider.set_embed_model(embed_model)
                 return provider
 
         raw = own_creds or _as_text(getattr(config, "llm_credentials", None))

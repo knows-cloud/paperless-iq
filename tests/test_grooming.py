@@ -37,6 +37,7 @@ from backend.grooming import (
     classify_tag_entity,
     compute_cohort_percentiles,
 )
+from backend.paperless_client import PaperlessNGXClient
 from backend.orm_models import (
     AuditLogORM,
     EntityDescriptionORM,
@@ -374,7 +375,7 @@ def _entity_row(entity_type: str, entity_id: int, name: str) -> EntityDescriptio
 
 
 def _make_scan_service(session, vs, config) -> GroomingService:
-    pc = SimpleNamespace(_base_url="http://paperless.test", _headers={})
+    pc = PaperlessNGXClient("http://paperless.test", "tok")
     return GroomingService(session, pc, None, config, vector_store=vs)
 
 
@@ -611,7 +612,7 @@ async def test_reject_grooming_suggestion_writes_dismissals(db_engine) -> None:
         session.add(row)
         await session.commit()
 
-        svc = ApprovalQueueService(session)
+        svc = ApprovalQueueService(session, None)
         await svc.reject(UUID(row.id))
 
         dismissals = (await session.execute(select(GroomingDismissalORM))).scalars().all()
@@ -632,7 +633,7 @@ async def test_reject_without_record_dismissals_writes_none(db_engine) -> None:
         session.add(row)
         await session.commit()
 
-        svc = ApprovalQueueService(session)
+        svc = ApprovalQueueService(session, None)
         await svc.reject(UUID(row.id), record_dismissals=False)
 
         dismissals = (await session.execute(select(GroomingDismissalORM))).scalars().all()
@@ -650,7 +651,7 @@ async def test_reject_non_grooming_suggestion_writes_no_dismissals(db_engine) ->
         session.add(row)
         await session.commit()
 
-        svc = ApprovalQueueService(session)
+        svc = ApprovalQueueService(session, None)
         await svc.reject(UUID(row.id))
 
         dismissals = (await session.execute(select(GroomingDismissalORM))).scalars().all()
@@ -662,7 +663,7 @@ async def test_reject_non_grooming_suggestion_writes_no_dismissals(db_engine) ->
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_merge_writes_audit_rows_and_deletes_losers(db_engine, monkeypatch) -> None:
+async def test_merge_writes_audit_rows_and_deletes_losers(db_engine) -> None:
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
 
     calls: list[tuple[str, str]] = []
@@ -680,21 +681,12 @@ async def test_merge_writes_audit_rows_and_deletes_losers(db_engine, monkeypatch
             return httpx.Response(204)
         return httpx.Response(404)
 
-    transport = httpx.MockTransport(handler)
-    real_client = httpx.AsyncClient
-
-    def patched_client(**kwargs):
-        kwargs.pop("transport", None)
-        return real_client(transport=transport, base_url="", **kwargs)
-
-    monkeypatch.setattr("backend.grooming.httpx.AsyncClient", patched_client)
-
     async with factory() as session:
         session.add(_entity_row("tag", 1, "Insurance"))
         session.add(_entity_row("tag", 2, "Insurances"))
         await session.commit()
 
-        pc = SimpleNamespace(_base_url="http://paperless.test", _headers={})
+        pc = PaperlessNGXClient("http://paperless.test", "tok", transport=httpx.MockTransport(handler))
         svc = GroomingService(session, pc, None, _config())
 
         result = await svc.merge_entities("tag", keep_id=1, remove_ids=[2], actor="tester")

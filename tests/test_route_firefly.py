@@ -14,7 +14,7 @@ from backend.firefly.client import FireflyError
 def no_persist():
     async def _noop(self=None):
         pass
-    with patch("backend.settings_service.SettingsService._persist", new=_noop):
+    with patch("backend.settings_service.SettingsService.persist", new=_noop):
         yield
 
 

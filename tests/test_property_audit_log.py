@@ -322,7 +322,7 @@ async def test_property_26_audit_log_failure_isolation(
         from backend.approval_queue import ApprovalQueueService
         from backend.models import MetadataSuggestion
 
-        svc = ApprovalQueueService(session)
+        svc = ApprovalQueueService(session, None)
 
         suggestion = MetadataSuggestion(
             id=uuid4(),
