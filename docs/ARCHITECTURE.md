@@ -54,7 +54,7 @@ The FastAPI application entry-point. Contains:
 - Never use `AsyncSessionLocal()` inside a route handler and never use `Depends(get_session)` in a background task.
 
 ### `backend/paperless_client.py`
-`PaperlessNGXClient` — the Paperless NGX REST client (D-15). One connection pool, created in `lifespan()` and closed on shutdown. `get_document`, `get_document_ocr_text`, `get_document_bytes`, `patch_document`, `list_all(entity, fields)` (follows pagination), `list_entities` / `list_entities_with_map` / `list_custom_field_definitions` (uncached), `entity_maps()` (cached 60 s). Non-2xx responses raise `httpx.HTTPStatusError`. `next_page_url` is still imported by the loops in `main.py`, `grooming.py` and `approval_queue.py` that have not moved onto the client.
+`PaperlessNGXClient` — the Paperless NGX REST client (D-15). One connection pool, created in `lifespan()` and closed on shutdown. `get_document`, `get_document_ocr_text`, `get_document_bytes`, `get_document_preview`, `get_documents_page` / `count_documents` / `document_pages` (document queries), `user_pages`, `ping`, `list_workflows` / `save_workflow`, `patch_document`, `list_all(entity, fields)` (follows pagination), `list_entities` / `list_entities_with_map` / `list_custom_field_definitions` (uncached), `entity_maps()` (`id → name` including custom fields, cached 60 s; `refresh=True` skips the cache), `entity_maps_for(document)` (reloads them when the document uses an unknown ID). Non-2xx responses raise `httpx.HTTPStatusError`. `next_page_url` is still imported by the loops in `grooming.py` and `approval_queue.py` that have not moved onto the client.
 
 ### `backend/analyzer.py`
 `DocumentAnalyzer` — the core intelligence pipeline.

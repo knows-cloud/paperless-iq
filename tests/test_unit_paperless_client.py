@@ -80,15 +80,16 @@ async def test_entity_maps_are_cached_until_the_ttl_expires(monkeypatch) -> None
 
     maps = await client.entity_maps()
     assert maps == dict.fromkeys(
-        ("tags", "correspondents", "document_types", "storage_paths"), {1: "A", 2: "B"}
+        ("tags", "correspondents", "document_types", "storage_paths", "custom_fields"),
+        {1: "A", 2: "B"},
     )
     now[0] += paperless_client.ENTITY_CACHE_TTL_SECONDS - 1
     assert await client.entity_maps() is maps
-    assert len(seen) == 8  # four entities, two pages each, fetched once
+    assert len(seen) == 10  # five entities, two pages each, fetched once
 
     now[0] += 1
     await client.entity_maps()
-    assert len(seen) == 16
+    assert len(seen) == 20
 
 
 @pytest.mark.asyncio
@@ -114,7 +115,7 @@ async def test_patch_document_drops_the_entity_cache(patch_status: int) -> None:
     await client.entity_maps()
 
     assert patched == [("/api/documents/7/", b'{"title":"x"}')]
-    assert len(listed) == 16
+    assert len(listed) == 20
 
 
 @pytest.mark.asyncio
@@ -150,3 +151,83 @@ async def test_aclose_closes_the_shared_connection_pool() -> None:
     await client.aclose()
     with pytest.raises(RuntimeError):
         await client.get_document(1)
+
+
+@pytest.mark.asyncio
+async def test_entity_maps_refresh_skips_the_cache() -> None:
+    seen: list[httpx.Request] = []
+    client = _client(_two_pages(seen))
+    await client.entity_maps()
+    await client.entity_maps(refresh=True)
+    assert len(seen) == 20
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "lists_read"), [(403, 5), (502, 10)])
+async def test_entity_maps_returns_a_refused_list_empty(status: int, lists_read: int) -> None:
+    """A permanent 4xx is cached like any result; a 5xx is read again next time."""
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if request.url.path == "/api/custom_fields/":
+            return httpx.Response(status)
+        return httpx.Response(200, json={"next": None, "results": [{"id": 1, "name": "A"}]})
+
+    client = _client(handler)
+    maps = await client.entity_maps()
+    assert maps["custom_fields"] == {}
+    assert maps["tags"] == {1: "A"}
+    await client.entity_maps()
+    assert len(seen) == lists_read
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("document", "reloads"), [
+    ({"tags": [1], "correspondent": 1, "document_type": None, "custom_fields": []}, False),
+    ({"tags": [1, 9]}, True),
+    ({"correspondent": 9}, True),
+    ({"document_type": 9}, True),
+    ({"storage_path": 9}, True),
+    ({"custom_fields": [{"field": 9, "value": "x"}]}, True),
+])
+async def test_entity_maps_for_reloads_on_an_unknown_id(document, reloads: bool) -> None:
+    seen: list[httpx.Request] = []
+    client = _client(_two_pages(seen))
+    await client.entity_maps()
+    await client.entity_maps_for(document)
+    assert len(seen) == (20 if reloads else 10)
+
+
+@pytest.mark.asyncio
+async def test_document_pages_keeps_the_filters_and_follows_next() -> None:
+    seen: list[httpx.Request] = []
+    pages = [page async for page in _client(_two_pages(seen)).document_pages({"page_size": 5})]
+    assert [[d["id"] for d in page] for page in pages] == [[1], [2]]
+    assert [str(r.url) for r in seen] == [
+        "http://dms.local:8000/api/documents/?page_size=5",
+        "http://dms.local:8000/api/documents/?page=2",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_count_documents_sends_the_filters() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert dict(request.url.params) == {"page_size": "1", "tags__id__none": "3"}
+        return httpx.Response(200, json={"count": 42, "results": []})
+
+    assert await _client(handler).count_documents({"tags__id__none": 3}) == 42
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("workflow_id", "method", "path"), [
+    (None, "POST", "/api/workflows/"),
+    (4, "PUT", "/api/workflows/4/"),
+])
+async def test_save_workflow_creates_or_replaces(workflow_id, method: str, path: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert (request.method, request.url.path) == (method, path)
+        assert request.headers["Content-Type"] == "application/json"
+        return httpx.Response(201, json={"id": 4})
+
+    assert await _client(handler).save_workflow({"name": "w"}, workflow_id) == {"id": 4}

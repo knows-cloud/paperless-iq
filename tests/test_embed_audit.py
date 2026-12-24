@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.orm_models import AuditLogORM, DocumentTrackingORM
+from backend.paperless_client import PaperlessNGXClient
 
 
 def _patch_session(monkeypatch, db_engine):
@@ -164,16 +165,9 @@ def _drift_app(db_engine, monkeypatch, docs: list[dict]):
         # tags / correspondents / document_types / custom_fields lookups
         return httpx.Response(200, json={"results": [], "next": None})
 
-    transport = httpx.MockTransport(handler)
-    real_client = httpx.AsyncClient
-
-    def patched(**kwargs):
-        kwargs.pop("transport", None)
-        return real_client(transport=transport, **kwargs)
-
-    monkeypatch.setattr("backend.main.httpx.AsyncClient", patched)
-
-    pc = SimpleNamespace(_base_url="http://paperless.test", _headers={})
+    pc = PaperlessNGXClient(
+        "http://paperless.test", "test-token", transport=httpx.MockTransport(handler)
+    )
     vs = SimpleNamespace(upsert=AsyncMock())
     app = SimpleNamespace(state=SimpleNamespace(vector_store=vs, paperless_client=pc))
     return m, app, vs

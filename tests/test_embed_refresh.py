@@ -9,11 +9,19 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.orm_models import DocumentTrackingORM
+from backend.paperless_client import PaperlessNGXClient
+
+
+def _paperless(handler) -> PaperlessNGXClient:
+    return PaperlessNGXClient(
+        "http://paperless.test", "test-token", transport=httpx.MockTransport(handler)
+    )
 
 
 class SpyVectorStore:
@@ -95,8 +103,6 @@ async def test_schedule_reembed_repeated_stamps_collapse(db_engine, monkeypatch)
 
 @pytest.mark.asyncio
 async def test_flush_dirty_reembeds_upserts_and_clears_marker(db_engine, monkeypatch) -> None:
-    import httpx
-
     import backend.main as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
@@ -112,32 +118,15 @@ async def test_flush_dirty_reembeds_upserts_and_clears_marker(db_engine, monkeyp
         path = request.url.path
         if path == "/api/tags/":
             return httpx.Response(200, json={"results": [{"id": 1, "name": "Invoice"}], "next": None})
-        if path in ("/api/correspondents/", "/api/document_types/", "/api/custom_fields/"):
+        if path != "/api/documents/7/":
             return httpx.Response(200, json={"results": [], "next": None})
-        assert path == "/api/documents/7/"
         return httpx.Response(200, json={
             "title": "Doc 7", "tags": [1], "correspondent": None,
-            "document_type": None,
+            "document_type": None, "content": "ocr content",
         })
 
-    transport = httpx.MockTransport(handler)
-    real_client = httpx.AsyncClient
-
-    def patched_client(**kwargs):
-        kwargs.pop("transport", None)
-        return real_client(transport=transport, **kwargs)
-
-    monkeypatch.setattr("backend.main.httpx.AsyncClient", patched_client)
-
-    class FakePC:
-        _base_url = "http://paperless.test"
-        _headers: dict = {}
-
-        async def get_document_ocr_text(self, doc_id: int) -> str:
-            return "ocr content"
-
     vs = SpyVectorStore()
-    await m._flush_dirty_reembeds(vs, FakePC())
+    await m._flush_dirty_reembeds(vs, _paperless(handler))
 
     assert len(vs.upserts) == 1
     assert vs.upserts[0][0] == 7
@@ -155,8 +144,6 @@ async def test_flush_dirty_reembeds_upserts_and_clears_marker(db_engine, monkeyp
 async def test_flush_dirty_reembeds_purges_deleted_document(db_engine, monkeypatch) -> None:
     """A dirty doc that 404s (deleted in Paperless) has its tracking row and
     vector dropped, so it is not retried on every future flush."""
-    import httpx
-
     import backend.main as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
@@ -169,31 +156,12 @@ async def test_flush_dirty_reembeds_purges_deleted_document(db_engine, monkeypat
         await session.commit()
 
     def handler(request: httpx.Request) -> httpx.Response:
-        # Only the entity-lookup calls reach the mock transport; the per-doc
-        # fetch 404s from FakePC below before any metadata request is made.
+        if request.url.path == "/api/documents/7/":
+            return httpx.Response(404)
         return httpx.Response(200, json={"results": [], "next": None})
 
-    transport = httpx.MockTransport(handler)
-    real_client = httpx.AsyncClient
-
-    def patched_client(**kwargs):
-        kwargs.pop("transport", None)
-        return real_client(transport=transport, **kwargs)
-
-    monkeypatch.setattr("backend.main.httpx.AsyncClient", patched_client)
-
-    class DeletedPC:
-        _base_url = "http://paperless.test"
-        _headers: dict = {}
-
-        async def get_document_ocr_text(self, doc_id: int) -> str:
-            request = httpx.Request("GET", f"{self._base_url}/api/documents/{doc_id}/")
-            raise httpx.HTTPStatusError(
-                "Not Found", request=request, response=httpx.Response(404, request=request)
-            )
-
     vs = SpyVectorStore()
-    await m._flush_dirty_reembeds(vs, DeletedPC())
+    await m._flush_dirty_reembeds(vs, _paperless(handler))
 
     assert vs.upserts == []           # nothing re-embedded
     assert vs.deletes == [7]          # vector purged
@@ -205,8 +173,6 @@ async def test_flush_dirty_reembeds_purges_deleted_document(db_engine, monkeypat
 async def test_flush_dirty_reembeds_keeps_row_on_transient_error(db_engine, monkeypatch) -> None:
     """A transient outage (ConnectError) leaves the dirty row intact for retry —
     it must NOT be purged like a 404."""
-    import httpx
-
     import backend.main as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
@@ -219,24 +185,12 @@ async def test_flush_dirty_reembeds_keeps_row_on_transient_error(db_engine, monk
         await session.commit()
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/documents/7/":
+            raise httpx.ConnectError("All connection attempts failed")
         return httpx.Response(200, json={"results": [], "next": None})
 
-    transport = httpx.MockTransport(handler)
-    real_client = httpx.AsyncClient
-    monkeypatch.setattr(
-        "backend.main.httpx.AsyncClient",
-        lambda **kw: real_client(transport=transport, **{k: v for k, v in kw.items() if k != "transport"}),
-    )
-
-    class DownPC:
-        _base_url = "http://paperless.test"
-        _headers: dict = {}
-
-        async def get_document_ocr_text(self, doc_id: int) -> str:
-            raise httpx.ConnectError("All connection attempts failed")
-
     vs = SpyVectorStore()
-    await m._flush_dirty_reembeds(vs, DownPC())
+    await m._flush_dirty_reembeds(vs, _paperless(handler))
 
     assert vs.deletes == []  # NOT purged — outage is transient
     async with factory() as session:
