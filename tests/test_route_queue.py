@@ -10,13 +10,15 @@ Uses the app_client + db_engine fixtures from conftest.py:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from backend.main import app
+from backend.main import _make_analysis_callbacks, _settings_svc, app
+from backend.models import MetadataSuggestion
 from backend.orm_models import SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
 
@@ -161,6 +163,65 @@ async def test_reject_leaves_paperless_untouched(app_client, db_engine, monkeypa
 
     assert resp.status_code == 200
     assert requests == []
+
+
+# ---------------------------------------------------------------------------
+# Approvals reach Paperless through the client on app.state
+# ---------------------------------------------------------------------------
+
+def _record_paperless(monkeypatch) -> list[tuple[str, str]]:
+    """Put a fake Paperless client on app.state and return the requests it sends."""
+    sent: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append((request.method, request.url.path))
+        return httpx.Response(200, json={"id": 1, "next": None, "results": [], "tags": []})
+
+    client = PaperlessNGXClient(
+        "http://paperless.test", "tok", transport=httpx.MockTransport(handler)
+    )
+    monkeypatch.setattr(app.state, "paperless_client", client, raising=False)
+    return sent
+
+
+@pytest.mark.asyncio
+async def test_approve_writes_to_paperless(app_client, db_engine, monkeypatch) -> None:
+    sent = _record_paperless(monkeypatch)
+    row = _make_suggestion_orm()
+    await _insert(db_engine, row)
+
+    resp = await app_client.post(f"/api/queue/{row.id}/approve")
+
+    assert resp.status_code == 200
+    assert ("PATCH", "/api/documents/42/") in sent
+
+
+@pytest.mark.asyncio
+async def test_auto_apply_writes_to_paperless(app_client, db_engine, monkeypatch) -> None:
+    sent = _record_paperless(monkeypatch)
+    suggestion = MetadataSuggestion(
+        id=uuid4(),
+        document_id=42,
+        status="pending",
+        created_at=datetime.now(timezone.utc),
+        title="Test Invoice",
+        llm_provider="openai",
+        llm_model="gpt-4o",
+        analysis_mode="ocr",
+        prompt_used="",
+        raw_llm_response="",
+    )
+    manual_svc = AsyncMock()
+    manual_svc.analyze.return_value = suggestion
+    monkeypatch.setattr(app.state, "manual_analysis_svc", manual_svc, raising=False)
+    monkeypatch.setattr(_settings_svc.config, "auto_apply", True)
+
+    factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
+    async with factory() as session:
+        _, submit_for_analysis = _make_analysis_callbacks(app, session, "Test")
+        await submit_for_analysis(42)
+
+    assert ("PATCH", "/api/documents/42/") in sent
 
 
 # ---------------------------------------------------------------------------

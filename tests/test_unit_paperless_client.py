@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from backend import paperless_client
+from backend.auth import check_ng_admin_status
 from backend.paperless_client import PaperlessNGXClient, next_page_url
 
 BASE = "http://dms.local:8000/api/tags/?page_size=100"
@@ -116,6 +117,52 @@ async def test_patch_document_drops_the_entity_cache(patch_status: int) -> None:
 
     assert patched == [("/api/documents/7/", b'{"title":"x"}')]
     assert len(listed) == 20
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("write", [
+    lambda c: c.create_entity("tags", {"name": "A"}),
+    lambda c: c.delete_entity("tags", 1),
+    lambda c: c.bulk_edit_documents([7], "add_tag", {"tag": 1}),
+], ids=["create_entity", "delete_entity", "bulk_edit_documents"])
+async def test_other_writes_drop_the_entity_cache(write) -> None:
+    listed: list[httpx.Request] = []
+    pages = _two_pages(listed)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return pages(request)
+        return httpx.Response(200, json={"id": 1})
+
+    client = _client(handler)
+    await client.entity_maps()
+    await write(client)
+    await client.entity_maps()
+
+    assert len(listed) == 20
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "is_admin"), [(200, True), (403, False)])
+async def test_admin_check_uses_the_users_own_token(
+    monkeypatch, status: int, is_admin: bool
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        user = {"username": "alice", "is_staff": True}
+        return httpx.Response(status, json={"results": [user]})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+
+    assert await check_ng_admin_status("http://dms.local:8000", "user-tok", "alice") is is_admin
+    assert [r.headers["Authorization"] for r in seen] == ["Token user-tok"]
 
 
 @pytest.mark.asyncio
