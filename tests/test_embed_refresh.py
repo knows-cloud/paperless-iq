@@ -45,7 +45,7 @@ def _tracking_row(doc_id: int = 7) -> DocumentTrackingORM:
 
 @pytest.mark.asyncio
 async def test_schedule_reembed_immediate_upserts_right_away(monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
 
     monkeypatch.setattr(m._settings_svc.config, "embed_refresh_mode", "immediate")
     vs = SpyVectorStore()
@@ -55,7 +55,7 @@ async def test_schedule_reembed_immediate_upserts_right_away(monkeypatch) -> Non
 
 @pytest.mark.asyncio
 async def test_schedule_reembed_deferred_stamps_marker_only(db_engine, monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr(m, "AsyncSessionLocal", factory)
@@ -78,7 +78,7 @@ async def test_schedule_reembed_deferred_stamps_marker_only(db_engine, monkeypat
 async def test_schedule_reembed_repeated_stamps_collapse(db_engine, monkeypatch) -> None:
     """Two metadata changes before the flush produce ONE dirty marker —
     the original timestamp is preserved (one flush, not two)."""
-    import backend.main as m
+    import backend.indexing as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr(m, "AsyncSessionLocal", factory)
@@ -103,7 +103,7 @@ async def test_schedule_reembed_repeated_stamps_collapse(db_engine, monkeypatch)
 
 @pytest.mark.asyncio
 async def test_flush_dirty_reembeds_upserts_and_clears_marker(db_engine, monkeypatch) -> None:
-    import backend.main as m
+    import backend.indexing as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr(m, "AsyncSessionLocal", factory)
@@ -144,7 +144,7 @@ async def test_flush_dirty_reembeds_upserts_and_clears_marker(db_engine, monkeyp
 async def test_flush_dirty_reembeds_purges_deleted_document(db_engine, monkeypatch) -> None:
     """A dirty doc that 404s (deleted in Paperless) has its tracking row and
     vector dropped, so it is not retried on every future flush."""
-    import backend.main as m
+    import backend.indexing as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr(m, "AsyncSessionLocal", factory)
@@ -173,7 +173,7 @@ async def test_flush_dirty_reembeds_purges_deleted_document(db_engine, monkeypat
 async def test_flush_dirty_reembeds_keeps_row_on_transient_error(db_engine, monkeypatch) -> None:
     """A transient outage (ConnectError) leaves the dirty row intact for retry —
     it must NOT be purged like a 404."""
-    import backend.main as m
+    import backend.indexing as m
 
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr(m, "AsyncSessionLocal", factory)

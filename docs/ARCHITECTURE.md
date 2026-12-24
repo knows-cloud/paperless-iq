@@ -34,19 +34,30 @@ graph TD
 
 ## 2. Backend Modules
 
-### `backend/main.py` (~2 200 lines)
+### `backend/main.py`
 The FastAPI application entry-point. Contains:
 - All HTTP route handlers (`@app.get/post/put/delete`)
-- `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, background task launch, settings seed
+- `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, settings seed, launch of the background tasks
+- Helper utilities such as `_paperless_list()` (HTTP error mapping around `PaperlessNGXClient.list_all`) and the auth middleware
+
+The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `indexing.py` and `scheduler.py` share it.
+
+### `backend/indexing.py`
+- `_background_index(paperless_client, vector_store, config, queue)` — embeds every processed document that is not in the store yet; `_heal_dim_mismatch()` resets the store first when the embedding dimension changed
+- `_reindex_document(doc_id, vs, pc, queue)` — single-document re-index (webhook, reindex-since)
+- `schedule_reembed()` / `_flush_dirty_reembeds` — deferred re-embedding chokepoint and flush (D-22); `_record_document_embed()` stamps `last_embedded_at` + writes an `embedded` audit event at every embed
+- `_run_content_drift_reindex` / `_run_tag_drift_reindex` — weekly safety net (same `content_drift_reindex_days` setting): the first re-embeds documents whose Paperless `modified` is newer than `last_embedded_at`; the second re-embeds documents whose *current tags* no longer match `last_tag_ids_json` — bulk tag removals/deletions fire neither the webhook nor a `modified` bump, so they need their own full-scan check (D-22)
+
+### `backend/scheduler.py`
+All background loops; `lifespan()` creates the tasks.
 - `_automation_loop(app, poll_interval)` — the **inbox poller** (continuous; processes every inbox-tagged document each poll)
-- `_cron_loop(name, get_expr, run_job)` — generic **cron-driven** loop (croniter); re-reads its expression each tick so settings changes apply without a restart (D-02). Drives `_run_scheduler_batch` (`schedule_cron`) and `_run_scheduled_grooming_scan` (`grooming_scan_cron`, incremental)
+- `_cron_loop(name, get_expr, run_job)` — generic **cron-driven** loop (croniter); re-reads its expression each tick so settings changes apply without a restart (D-02). Drives `_run_scheduler_batch` (`schedule_cron`), `_run_scheduled_grooming_scan` (`grooming_scan_cron`, incremental) and the Firefly jobs
 - `_make_analysis_callbacks(app, session, label)` — the per-document analyse→enqueue→(auto-approve) closures shared by the poller and the batch job
-- `schedule_reembed()` / `_daily_reembed_loop` / `_flush_dirty_reembeds` — deferred re-embedding chokepoint and flush (D-22); `_record_document_embed()` stamps `last_embedded_at` + writes an `embedded` audit event at every embed
-- `_content_drift_loop` / `_run_content_drift_reindex` / `_run_tag_drift_reindex` — weekly safety net (same loop, same `content_drift_reindex_days` setting): the first re-embeds documents whose Paperless `modified` is newer than `last_embedded_at`; the second re-embeds documents whose *current tags* no longer match `last_tag_ids_json` — bulk tag removals/deletions fire neither the webhook nor a `modified` bump, so they need their own full-scan check (D-22)
-- `_session_expiry_loop(app)` — hourly background task: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
-- `_background_index(doc_id)` — background task to embed a document after it is processed
-- `_extract_memories_from_session(session, ...)` — extracts and deduplicates memories; called from explicit session close and from `_session_expiry_loop`
-- Helper utilities: `_paperless_list()` (HTTP error mapping around `PaperlessNGXClient.list_all`), `_apply_settings()`, `_run_alembic_migrations()`, auth middleware
+- `_daily_reembed_loop`, `_content_drift_loop`, `_embed_health_monitor`, `_audit_cleanup_loop`
+- `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
+
+### `backend/discovery/service.py`
+`_extract_memories_from_session(session, ...)` — extracts and deduplicates memories; called from explicit session close (`main.py`) and from `_session_expiry_loop`.
 
 **Session management rule:**
 - HTTP route handlers receive `session: AsyncSession = Depends(get_session)` — the session lifecycle is managed by FastAPI's dependency injection.

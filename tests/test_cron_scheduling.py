@@ -30,7 +30,7 @@ from tests.test_grooming import FakeVectorStore, _chunk, _config, _entity_row
 # ---------------------------------------------------------------------------
 
 def test_cron_next_returns_following_fire_time() -> None:
-    from backend.main import _cron_next
+    from backend.scheduler import _cron_next
 
     base = datetime(2026, 6, 11, 10, 0, tzinfo=timezone.utc)
     assert _cron_next("0 3 * * *", base) == datetime(2026, 6, 12, 3, 0, tzinfo=timezone.utc)
@@ -38,7 +38,7 @@ def test_cron_next_returns_following_fire_time() -> None:
 
 
 def test_cron_next_invalid_returns_none() -> None:
-    from backend.main import _cron_next
+    from backend.scheduler import _cron_next
 
     base = datetime(2026, 6, 11, 10, 0, tzinfo=timezone.utc)
     assert _cron_next("not a cron", base) is None
@@ -51,7 +51,7 @@ def test_cron_next_invalid_returns_none() -> None:
 
 @pytest.mark.asyncio
 async def test_cron_loop_fires_job_when_due(monkeypatch) -> None:
-    from backend import main as m
+    from backend import scheduler as m
 
     calls: list[int] = []
 
@@ -70,7 +70,7 @@ async def test_cron_loop_fires_job_when_due(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_cron_loop_idle_when_expr_none(monkeypatch) -> None:
-    from backend import main as m
+    from backend import scheduler as m
 
     calls: list[int] = []
 
@@ -197,7 +197,7 @@ def _scan_app(config, vector_store=MagicMock(), embed_ok=True) -> SimpleNamespac
 
 @pytest.mark.asyncio
 async def test_scheduled_scan_skipped_when_grooming_disabled(monkeypatch) -> None:
-    from backend import main as m
+    from backend import scheduler as m
 
     monkeypatch.setattr(m._settings_svc, "_config",
                         SimpleNamespace(grooming_enabled=False, vector_store_backend="local"))
@@ -208,7 +208,7 @@ async def test_scheduled_scan_skipped_when_grooming_disabled(monkeypatch) -> Non
 
 @pytest.mark.asyncio
 async def test_scheduled_scan_skipped_on_bedrock_kb(monkeypatch) -> None:
-    from backend import main as m
+    from backend import scheduler as m
 
     cfg = SimpleNamespace(grooming_enabled=True, vector_store_backend="bedrock_kb")
     monkeypatch.setattr(m._settings_svc, "_config", cfg)
@@ -219,7 +219,7 @@ async def test_scheduled_scan_skipped_on_bedrock_kb(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_scheduled_scan_skipped_when_embed_circuit_open(monkeypatch) -> None:
-    from backend import main as m
+    from backend import scheduler as m
 
     cfg = SimpleNamespace(
         grooming_enabled=True, vector_store_backend="local",

@@ -17,7 +17,8 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from backend.main import _make_analysis_callbacks, _settings_svc, app
+from backend.main import _settings_svc, app
+from backend.scheduler import _make_analysis_callbacks
 from backend.models import MetadataSuggestion
 from backend.orm_models import SuggestionORM
 from backend.paperless_client import PaperlessNGXClient

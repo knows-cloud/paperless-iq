@@ -3,7 +3,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from backend.main import _cron_next
+from backend.scheduler import _cron_next
 
 
 def test_cron_next_keeps_local_time_across_dst() -> None:

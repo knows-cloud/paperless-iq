@@ -452,3 +452,7 @@ class SettingsService:
                 pass
 
         return {"applied": applied, "skipped": skipped}
+
+
+# Global settings service instance
+_settings_svc = SettingsService()
