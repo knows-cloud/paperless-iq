@@ -110,14 +110,15 @@ frontend/src/
 
 ## Before You Commit / Push
 
-Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub** and fix
-every `FAIL` — do not rely on CI to catch it. It runs ruff, bandit, pytest, the
-outgoing-data check, `tsc`, ESLint and the i18n check (`check-backend` / `check-frontend`
-run one side), prints one line per gate and names the log of a failed one. It needs `uv`
-and `npm` on PATH and `npm ci` run once in `frontend/`. A green run does not guarantee a
-green CI: CI also runs the dependency audits, the frontend build with a browser smoke test
-(`npm run build`, `npm run smoke`) and, when Python dependencies change, a smoke test of
-the optional extras.
+Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub** and
+fix every `FAIL` — do not rely on CI to catch it. It checks that `uv.lock` matches
+`pyproject.toml` (fix: `uv lock`), runs ruff, bandit, pytest, the outgoing-data check,
+`tsc`, ESLint and the i18n check (`check-backend` / `check-frontend` run one side),
+prints one line per gate and names the log of a failed one. It needs `uv` and `npm` on
+PATH and `npm ci` run once in `frontend/`. A green run does not guarantee a green CI: CI
+also runs the dependency audits, the frontend build with a browser smoke test (`npm run
+build`, `npm run smoke`) and, when Python dependencies change, a smoke test of the
+optional extras.
 
 What the script cannot check:
 

@@ -38,9 +38,11 @@ in_frontend() (
 )
 
 if [[ $target != frontend ]]; then
-  gate ruff uv run ruff check backend
-  gate bandit uv run bandit -rq backend --severity-level medium
-  gate pytest uv run pytest -q
+  gate uv-lock uv lock --check
+  # --frozen: a plain uv run would silently rewrite an outdated uv.lock.
+  gate ruff uv run --frozen ruff check backend
+  gate bandit uv run --frozen bandit -rq backend --severity-level medium
+  gate pytest uv run --frozen pytest -q
 fi
 # Repository-wide, so it runs for every target.
 gate outgoing scripts/check-outgoing.sh
