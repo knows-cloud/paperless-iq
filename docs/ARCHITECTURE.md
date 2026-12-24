@@ -46,14 +46,17 @@ The FastAPI application entry-point. Contains:
 - `_session_expiry_loop(app)` — hourly background task: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 - `_background_index(doc_id)` — background task to embed a document after it is processed
 - `_extract_memories_from_session(session, ...)` — extracts and deduplicates memories; called from explicit session close and from `_session_expiry_loop`
-- Helper utilities: `_paperless_list()`, `_apply_settings()`, `_run_alembic_migrations()`, auth middleware
+- Helper utilities: `_paperless_list()` (HTTP error mapping around `PaperlessNGXClient.list_all`), `_apply_settings()`, `_run_alembic_migrations()`, auth middleware
 
 **Session management rule:**
 - HTTP route handlers receive `session: AsyncSession = Depends(get_session)` — the session lifecycle is managed by FastAPI's dependency injection.
 - Background tasks and lifespan code use `async with AsyncSessionLocal() as db` — they run outside a request context.
 - Never use `AsyncSessionLocal()` inside a route handler and never use `Depends(get_session)` in a background task.
 
-### `backend/analyzer.py` (~590 lines)
+### `backend/paperless_client.py`
+`PaperlessNGXClient` — the Paperless NGX REST client (D-15). One connection pool, created in `lifespan()` and closed on shutdown. `get_document`, `get_document_ocr_text`, `get_document_bytes`, `patch_document`, `list_all(entity, fields)` (follows pagination), `list_entities` / `list_entities_with_map` / `list_custom_field_definitions` (uncached), `entity_maps()` (cached 60 s). Non-2xx responses raise `httpx.HTTPStatusError`. `next_page_url` is still imported by the loops in `main.py`, `grooming.py` and `approval_queue.py` that have not moved onto the client.
+
+### `backend/analyzer.py`
 `DocumentAnalyzer` — the core intelligence pipeline.
 
 Key responsibilities:

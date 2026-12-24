@@ -35,8 +35,6 @@ from sqlalchemy import func, select
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.analyzer import PaperlessNGXClient
-
 
 def _get_app_version() -> str:
     """Read the package version from installed metadata or pyproject.toml fallback."""
@@ -76,7 +74,7 @@ from backend.orm_models import (
     UserMemoryORM,
     UserPermissionsORM,
 )
-from backend.paperless_paging import next_page_url
+from backend.paperless_client import PaperlessNGXClient, next_page_url
 from backend.pdf_utils import get_page_count
 from backend.protocols import VectorStore
 from backend.provider_registry import (
@@ -1399,6 +1397,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     oq = getattr(app.state, "ollama_queue", None)
     if oq:
         oq.stop()
+
+    pc: PaperlessNGXClient | None = app.state.paperless_client
+    if pc is not None:
+        await pc.aclose()
 
     logger.info("Paperless IQ shutting down")
 
@@ -3010,38 +3012,20 @@ async def _paperless_list(
     entity: str,
     extra_fields: list[str] | None = None,
 ) -> list[dict]:
-    """Fetch all entities of a given type from Paperless NGX with pagination.
-
-    ``extra_fields`` names additional JSON keys to include alongside ``id``
-    and ``name`` (e.g. ``["data_type"]`` for custom fields).
-    """
-    paperless_url = os.getenv("PAPERLESS_URL", "")
-    paperless_token = os.getenv("PAPERLESS_TOKEN", "")
-    if not paperless_url or not paperless_token:
+    """``PaperlessNGXClient.list_all`` with its errors mapped to HTTP responses."""
+    pc: PaperlessNGXClient | None = getattr(app.state, "paperless_client", None)
+    if pc is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Paperless NGX not configured. Set PAPERLESS_URL and PAPERLESS_TOKEN.",
         )
-    items: list[dict] = []
-    url: str | None = f"{paperless_url.rstrip('/')}/api/{entity}/?page_size=100"
-    async with httpx.AsyncClient(
-        headers={"Authorization": f"Token {paperless_token}"}, timeout=30
-    ) as client:
-        while url:
-            resp = await client.get(url)
-            if resp.status_code != 200:
-                raise HTTPException(
-                    status_code=resp.status_code,
-                    detail=f"Paperless NGX {entity} request failed",
-                )
-            data = resp.json()
-            for item in data.get("results", []):
-                entry: dict = {"id": item["id"], "name": item.get("name", "")}
-                for field in (extra_fields or []):
-                    entry[field] = item.get(field, "")
-                items.append(entry)
-            url = next_page_url(url, data)
-    return items
+    try:
+        return await pc.list_all(entity, extra_fields or ())
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code,
+            detail=f"Paperless NGX {entity} request failed",
+        ) from exc
 
 
 @app.get("/api/paperless/tags", tags=["paperless"])
@@ -4021,7 +4005,7 @@ async def paperless_webhook(request: Request) -> dict:
         try:
             doc_title: str | None = None
             try:
-                doc_meta = await pc.get_document_metadata(doc_id)
+                doc_meta = await pc.get_document(doc_id)
                 doc_title = doc_meta.get("title") or None
             except Exception:
                 pass

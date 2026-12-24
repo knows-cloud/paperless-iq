@@ -9,10 +9,8 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-import httpx
-
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
-from backend.paperless_paging import next_page_url
+from backend.paperless_client import PaperlessNGXClient
 from backend.pdf_utils import get_page_count, render_pages
 from backend.protocols import LLMProvider
 
@@ -122,113 +120,6 @@ def _build_output_schema(
         "additionalProperties": False,
     }
 
-class PaperlessNGXClient:
-    """Minimal async client for the Paperless NGX REST API."""
-
-    def __init__(self, base_url: str, token: str) -> None:
-        self._base_url = base_url.rstrip("/")
-        self._headers = {"Authorization": f"Token {token}"}
-
-    async def get_document_ocr_text(self, document_id: int) -> str:
-        """Fetch the OCR-extracted text for a document."""
-        async with httpx.AsyncClient(headers=self._headers, timeout=30) as client:
-            resp = await client.get(
-                f"{self._base_url}/api/documents/{document_id}/",
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            return data.get("content", "") or ""
-
-    async def get_document_bytes(self, document_id: int) -> bytes:
-        """Download the original document file bytes."""
-        async with httpx.AsyncClient(headers=self._headers, timeout=60) as client:
-            resp = await client.get(
-                f"{self._base_url}/api/documents/{document_id}/download/",
-            )
-            resp.raise_for_status()
-            return resp.content
-
-    async def get_document_metadata(self, document_id: int) -> dict[str, Any]:
-        """Fetch full document metadata from Paperless NGX."""
-        async with httpx.AsyncClient(headers=self._headers, timeout=30) as client:
-            resp = await client.get(
-                f"{self._base_url}/api/documents/{document_id}/",
-            )
-            resp.raise_for_status()
-            return resp.json()
-
-    async def list_entities(self, entity_type: str) -> list[str]:
-        """
-        Fetch all existing entity names from Paperless NGX.
-
-        entity_type must be one of: "tags", "correspondents", "document_types".
-        Returns a list of name strings.
-
-        Validates: Requirements 2.6, 2.8
-        """
-        names, _ = await self.list_entities_with_map(entity_type)
-        return names
-
-    async def list_entities_with_map(
-        self, entity_type: str
-    ) -> tuple[list[str], dict[int, str]]:
-        """
-        Fetch all existing entity names from Paperless NGX.
-
-        entity_type must be one of: "tags", "correspondents", "document_types", "storage_paths".
-        Returns ``(names, id_to_name)`` so callers can resolve integer IDs
-        from document metadata to display names without a second API round-trip.
-
-        Validates: Requirements 2.6, 2.8
-        """
-        endpoint_map = {
-            "tags": "tags",
-            "correspondents": "correspondents",
-            "document_types": "document_types",
-            "storage_paths": "storage_paths",
-        }
-        endpoint = endpoint_map[entity_type]
-        names: list[str] = []
-        id_to_name: dict[int, str] = {}
-        url: str | None = f"{self._base_url}/api/{endpoint}/"
-        async with httpx.AsyncClient(headers=self._headers, timeout=30) as client:
-            while url:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                data = resp.json()
-                for item in data.get("results", []):
-                    name = item.get("name")
-                    if name:
-                        names.append(name)
-                        id_to_name[item["id"]] = name
-                url = next_page_url(url, data)  # follow pagination
-        return names, id_to_name
-
-    async def list_custom_field_definitions(self) -> list[dict[str, Any]]:
-        """
-        Fetch all custom field definitions from Paperless NGX.
-
-        Returns a list of dicts with ``id``, ``name``, and ``data_type`` per field.
-        Follows pagination (``next`` links) to retrieve the complete set.
-
-        Validates: Requirements 12.4
-        """
-        fields: list[dict[str, Any]] = []
-        url: str | None = f"{self._base_url}/api/custom_fields/"
-        async with httpx.AsyncClient(headers=self._headers, timeout=30) as client:
-            while url:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                data = resp.json()
-                for item in data.get("results", []):
-                    fields.append({
-                        "id": item["id"],
-                        "name": item["name"],
-                        "data_type": item.get("data_type", ""),
-                        "extra_data": item.get("extra_data") or {},
-                    })
-                url = next_page_url(url, data)
-        return fields
 
 def resolve_prompt_template(
     config: PaperlessIQConfig,
@@ -785,7 +676,7 @@ class DocumentAnalyzer:
         OCR-text analysis; full-document (vision) analysis is on-demand only via
         analyze_vision() / the /api/analyze/vision endpoint.
         """
-        doc_meta = await self._paperless.get_document_metadata(document_id)
+        doc_meta = await self._paperless.get_document(document_id)
         # OCR text is already in the metadata response — avoids a second API call.
         content = doc_meta.get("content", "") or ""
         return await self._analyze_text(document_id, doc_meta, content, analysis_mode="ocr")
@@ -909,7 +800,7 @@ class DocumentAnalyzer:
         OCR text at analysis time, for the side-by-side diff.
         """
         # 1. Fetch metadata + render pages at the configured DPI
-        doc_meta = await self._paperless.get_document_metadata(document_id)
+        doc_meta = await self._paperless.get_document(document_id)
         original_ocr_content: str = doc_meta.get("content", "") or ""
         pdf_bytes = await self._paperless.get_document_bytes(document_id)
         page_count = get_page_count(pdf_bytes)

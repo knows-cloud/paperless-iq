@@ -30,7 +30,7 @@ from backend.orm_models import (
     EntityDescriptionORM,
     GroomingDismissalORM,
 )
-from backend.paperless_paging import next_page_url
+from backend.paperless_client import next_page_url
 
 logger = logging.getLogger(__name__)
 

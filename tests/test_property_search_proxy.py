@@ -20,6 +20,8 @@ from httpx import ASGITransport, AsyncClient
 from hypothesis import given
 from hypothesis import strategies as st
 
+from backend.paperless_client import PaperlessNGXClient
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -73,6 +75,17 @@ def _mock_httpx_client(get_handler):
             pass
 
     return _FakeClient
+
+
+def _use_paperless(app: Any, get_handler: Any) -> None:
+    """Give the app a Paperless client whose requests are answered by get_handler."""
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return await get_handler(str(request.url))
+
+    app.state.paperless_client = PaperlessNGXClient(
+        "http://paperless.test", "test-token", transport=httpx.MockTransport(handler)
+    )
 
 
 _auth_patcher = None
@@ -289,13 +302,12 @@ async def test_proxy_entities_have_required_fields(
     try:
         from backend.main import app
 
-        fake_client_cls = _mock_httpx_client(handle_get)
+        _use_paperless(app, handle_get)
 
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
-            with patch("httpx.AsyncClient", fake_client_cls):
-                resp = await client.get(f"/api/paperless/{entity_type}")
+            resp = await client.get(f"/api/paperless/{entity_type}")
     finally:
         _cleanup_env()
 
@@ -342,13 +354,12 @@ async def test_proxy_custom_fields_have_required_fields(
     try:
         from backend.main import app
 
-        fake_client_cls = _mock_httpx_client(handle_get)
+        _use_paperless(app, handle_get)
 
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
-            with patch("httpx.AsyncClient", fake_client_cls):
-                resp = await client.get("/api/paperless/custom_fields")
+            resp = await client.get("/api/paperless/custom_fields")
     finally:
         _cleanup_env()
 
@@ -420,13 +431,12 @@ async def test_proxy_pagination_completeness(
     try:
         from backend.main import app
 
-        fake_client_cls = _mock_httpx_client(handle_get)
+        _use_paperless(app, handle_get)
 
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
-            with patch("httpx.AsyncClient", fake_client_cls):
-                resp = await client.get(f"/api/paperless/{entity_type}")
+            resp = await client.get(f"/api/paperless/{entity_type}")
     finally:
         _cleanup_env()
 

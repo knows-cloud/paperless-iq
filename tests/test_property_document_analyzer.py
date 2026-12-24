@@ -25,7 +25,6 @@ from hypothesis import strategies as st
 
 from backend.analyzer import (
     DocumentAnalyzer,
-    PaperlessNGXClient,
     _apply_creation_policy,
     _build_suggestion,
     _parse_llm_response,
@@ -33,6 +32,7 @@ from backend.analyzer import (
     truncate_to_context_window,
 )
 from backend.models import MetadataSuggestion, PaperlessIQConfig
+from backend.paperless_client import PaperlessNGXClient
 
 # ---------------------------------------------------------------------------
 # Strategies
@@ -99,7 +99,8 @@ def _make_mock_paperless(ocr_text: str = "ocr content", doc_bytes: bytes = b"pdf
     client.get_document_bytes = AsyncMock(return_value=doc_bytes)
     # OCR text is embedded in the metadata response so analyze() does not need a
     # second API call in OCR mode.
-    client.get_document_metadata = AsyncMock(return_value={"document_type": None, "content": ocr_text})
+    client.get_document = AsyncMock(return_value={"document_type": None, "content": ocr_text})
+    del client.patch_document  # analyze-time code must never write (D-25)
     return client
 
 
@@ -593,9 +594,11 @@ def _make_mock_paperless_with_entities(
     ``spec=`` matters here: PaperlessNGXClient has no entity-creation method at
     all (D-25 — creation lives in the approval queue), so any attempt to call
     one from analyze-time code raises AttributeError rather than silently
-    recording on a permissive mock.
+    recording on a permissive mock. ``patch_document`` is removed for the same
+    reason: analyze-time code never writes.
     """
     client = AsyncMock(spec=PaperlessNGXClient)
+    del client.patch_document
 
     async def _list_entities(entity_type: str) -> list[str]:
         if entity_type == "tags":
