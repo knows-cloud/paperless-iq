@@ -81,9 +81,6 @@ class BedrockProvider:
         """Drop the cached client so the next call builds a fresh one."""
         self._cached_runtime = None
 
-    def _bedrock_client(self) -> Any:
-        return boto3.client("bedrock", **self._boto_kwargs())
-
     @property
     def region(self) -> str:
         """The configured AWS region (used to build Rerank model ARNs)."""

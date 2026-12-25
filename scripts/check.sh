@@ -43,6 +43,8 @@ if [[ $target != frontend ]]; then
   gate ruff uv run --frozen ruff check backend
   gate pyright uv run --frozen pyright
   gate config-getattr scripts/check-config-getattr.sh
+  # Paths, ignores and the allowlist: [tool.vulture] in pyproject.toml.
+  gate vulture uv run --frozen vulture
   gate bandit uv run --frozen bandit -rq backend --severity-level medium
   gate pytest uv run --frozen pytest -q
 fi

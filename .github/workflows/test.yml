@@ -61,6 +61,9 @@ jobs:
       - name: No getattr() on the config
         run: scripts/check-config-getattr.sh
 
+      - name: Dead code check (vulture)
+        run: uv run vulture
+
       - name: Security scan backend (bandit)
         run: uv run bandit -rq backend --severity-level medium
 

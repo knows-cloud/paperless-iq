@@ -12,7 +12,6 @@ class TokenBucket:
     tokens: float
     last_refill: float
     max_tokens: int
-    refill_rate: float  # tokens per second
 
 
 class RateLimiter:
@@ -24,7 +23,6 @@ class RateLimiter:
 
     def __init__(self, max_requests: int = 60, window_seconds: int = 60) -> None:
         self._max_requests = max_requests
-        self._window_seconds = window_seconds
         self._refill_rate = max_requests / window_seconds
         self._buckets: dict[str, TokenBucket] = {}
 
@@ -45,7 +43,6 @@ class RateLimiter:
                 tokens=float(self._max_requests),
                 last_refill=now,
                 max_tokens=self._max_requests,
-                refill_rate=self._refill_rate,
             )
             self._buckets[client_key] = bucket
 
@@ -71,17 +68,14 @@ class RateLimiter:
         """Reconfigure limits at runtime.
 
         Existing buckets will adapt on their next :meth:`check` call because
-        we update the shared ``max_tokens`` and ``refill_rate`` values stored
-        on each bucket lazily.
+        the shared refill rate and each bucket's ``max_tokens`` are updated here.
         """
         self._max_requests = max_requests
-        self._window_seconds = window_seconds
         self._refill_rate = max_requests / window_seconds
 
         # Update existing buckets so the next check uses the new limits
         for bucket in self._buckets.values():
             bucket.max_tokens = max_requests
-            bucket.refill_rate = self._refill_rate
             # Clamp current tokens to new max
             if bucket.tokens > max_requests:
                 bucket.tokens = float(max_requests)

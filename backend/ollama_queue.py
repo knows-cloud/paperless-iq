@@ -23,7 +23,6 @@ class Priority(IntEnum):
     """Lower number = higher priority."""
     ANALYSIS = 0
     EMBEDDING = 1
-    HEALTH_CHECK = 2
 
 
 class OllamaQueue:
@@ -32,7 +31,6 @@ class OllamaQueue:
     - Only one request runs at a time (configurable concurrency).
     - High-priority requests (analysis) preempt low-priority ones (embedding)
       by pausing the background indexer after its current request finishes.
-    - Health checks only run when nothing else is queued.
     """
 
     def __init__(self, max_concurrency: int = 1) -> None:
@@ -52,7 +50,6 @@ class OllamaQueue:
         self._embedding_active: bool = False
         self._embedding_total: int = 0
         self._embedding_done: int = 0
-        self._analysis_queue_labels: list[str] = []  # waiting analysis tasks
         # Embed circuit-breaker: cleared when the embed service is unreachable;
         # all embed callers await this event so they pause rather than fail-loop.
         self._embed_available = asyncio.Event()
@@ -94,10 +91,6 @@ class OllamaQueue:
     def resume_background(self) -> None:
         """Resume background processing (called when analysis queue is empty)."""
         self._pause_event.set()
-
-    @property
-    def is_busy(self) -> bool:
-        return self._active_priority is not None
 
     @property
     def cached_health(self) -> dict[str, bool | None]:
@@ -167,10 +160,6 @@ class OllamaQueue:
     @property
     def embed_available(self) -> bool:
         return self._embed_available.is_set()
-
-    @property
-    def last_embed_error(self) -> str | None:
-        return self._last_embed_error
 
     def set_embedding_progress(self, total: int, done: int) -> None:
         self._embedding_total = total

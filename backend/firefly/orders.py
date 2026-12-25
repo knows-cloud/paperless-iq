@@ -111,7 +111,6 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "category": ("category", "kategorie"),
 }
 REQUIRED_FIELDS = ("order_id", "order_date", "quantity", "description")  # + unit_price or total_price
-FIELDS = tuple(COLUMN_ALIASES)
 
 
 def detect_columns(header: list[str], column_map: dict[str, str] | None = None) -> dict[str, str]:
