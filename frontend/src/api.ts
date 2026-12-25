@@ -730,6 +730,10 @@ export const api = {
       headers: { "Content-Type": "application/json", ...(getStoredToken() ? { Authorization: `Bearer ${getStoredToken()}` } : {}) },
       body: JSON.stringify({ entity_id: entityId, other_entity_id: otherEntityId }),
     }).then(() => undefined),
+  groomingMergeCount: (entityType: string, removeIds: number[]) =>
+    request<{ documents: number }>(
+      `/grooming/${entityType}/merge/count?${new URLSearchParams(removeIds.map(id => ["remove_ids", String(id)]))}`,
+    ),
   groomingMerge: (entityType: string, keepId: number, removeIds: number[]) =>
     request<{ documents_updated: number; entities_deleted: number }>(`/grooming/${entityType}/merge`, {
       method: "POST",

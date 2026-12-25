@@ -531,6 +531,8 @@
   "grooming.dedup.signal.embedding": "similarité sémantique",
   "grooming.dedup.mergeConfirmTitle": "Fusionner dans « {name} » ?",
   "grooming.dedup.mergeConfirmBody": "Réattribue {docs} document(s). Cette action est irréversible.",
+  "grooming.dedup.mergeCounting": "Comptage des documents concernés…",
+  "grooming.dedup.mergeConfirmBodyUnknown": "Le nombre de documents concernés n’a pas pu être déterminé. Cette action est irréversible.",
   "grooming.dedup.mergeConfirmBtn": "Fusionner {count} entité(s) dans « {name} »",
   "grooming.dedup.merging": "Fusion…",
   "grooming.dedup.mergeDone": "Fusionné — {docs} document(s) mis à jour.",

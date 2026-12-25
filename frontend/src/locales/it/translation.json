@@ -531,6 +531,8 @@
   "grooming.dedup.signal.embedding": "similarità semantica",
   "grooming.dedup.mergeConfirmTitle": "Unire in «{name}»?",
   "grooming.dedup.mergeConfirmBody": "Riassegna {docs} documento/i. Questa operazione non può essere annullata.",
+  "grooming.dedup.mergeCounting": "Conteggio dei documenti interessati…",
+  "grooming.dedup.mergeConfirmBodyUnknown": "Non è stato possibile determinare il numero di documenti interessati. Questa operazione non può essere annullata.",
   "grooming.dedup.mergeConfirmBtn": "Unisci {count} entità in «{name}»",
   "grooming.dedup.merging": "Unione…",
   "grooming.dedup.mergeDone": "Unito — {docs} documento/i aggiornati.",

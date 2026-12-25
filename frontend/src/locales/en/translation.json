@@ -531,6 +531,8 @@
   "grooming.dedup.signal.embedding": "semantic similarity",
   "grooming.dedup.mergeConfirmTitle": "Merge into \"{name}\"?",
   "grooming.dedup.mergeConfirmBody": "Reassigns {docs} document(s). This cannot be undone.",
+  "grooming.dedup.mergeCounting": "Counting affected documents…",
+  "grooming.dedup.mergeConfirmBodyUnknown": "The number of affected documents could not be determined. This cannot be undone.",
   "grooming.dedup.mergeConfirmBtn": "Merge {count} duplicate(s) into \"{name}\"",
   "grooming.dedup.merging": "Merging…",
   "grooming.dedup.mergeDone": "Merged — {docs} document(s) updated.",

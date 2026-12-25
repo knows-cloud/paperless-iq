@@ -706,6 +706,79 @@ async def test_merge_writes_audit_rows_and_deletes_losers(db_engine) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Merge preview: document count
+# ---------------------------------------------------------------------------
+
+def _count_client(handler) -> PaperlessNGXClient:
+    return PaperlessNGXClient(
+        "http://paperless.test", "test-token", transport=httpx.MockTransport(handler)
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("entity_type", "filter_name"),
+    [
+        ("tag", "tags__id__in"),
+        ("correspondent", "correspondent__id__in"),
+        ("document_type", "document_type__id__in"),
+    ],
+)
+async def test_merge_count_route_counts_with_id_filter(
+    app_client, entity_type: str, filter_name: str
+) -> None:
+    import backend.main as m
+
+    seen: list[tuple[str, str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, request.url.path, dict(request.url.params)))
+        return httpx.Response(200, json={"count": 7, "results": []})
+
+    m.app.state.paperless_client = _count_client(handler)
+    resp = await app_client.get(
+        f"/api/grooming/{entity_type}/merge/count?remove_ids=2&remove_ids=3"
+    )
+
+    assert (resp.status_code, resp.json()) == (200, {"documents": 7})
+    assert seen == [("GET", "/api/documents/", {"page_size": "1", filter_name: "2,3"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/api/grooming/bogus/merge/count?remove_ids=2",
+        "/api/grooming/tag/merge/count",
+    ],
+)
+async def test_merge_count_route_rejects_bad_input(app_client, url: str) -> None:
+    resp = await app_client.get(url)
+    assert resp.status_code == 400
+
+
+def _refuse(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("refused", request=request)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("handler", [lambda _: httpx.Response(401), _refuse])
+async def test_merge_count_route_reports_paperless_errors_as_502(app_client, handler) -> None:
+    """A Paperless 401 must not reach the UI as 401: that would log the user out."""
+    import backend.main as m
+
+    m.app.state.paperless_client = _count_client(handler)
+    resp = await app_client.get("/api/grooming/tag/merge/count?remove_ids=2")
+    assert resp.status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_merge_count_route_503_without_paperless(app_client) -> None:
+    resp = await app_client.get("/api/grooming/tag/merge/count?remove_ids=2")
+    assert resp.status_code == 503
+
+
+# ---------------------------------------------------------------------------
 # Route guards
 # ---------------------------------------------------------------------------
 
@@ -752,6 +825,7 @@ _GROOMING_ROUTES = [
     ("GET", "/api/grooming/tag/dedup", None),
     ("POST", "/api/grooming/tag/dedup/dismiss", {"entity_id": 1, "other_entity_id": 2}),
     ("POST", "/api/grooming/tag/merge", {"keep_id": 1, "remove_ids": [2]}),
+    ("GET", "/api/grooming/tag/merge/count?remove_ids=2", None),
     ("POST", "/api/grooming/scan", {"entity_types": ["tag"], "dry_run": True}),
     ("GET", "/api/grooming/scan/status", None),
 ]

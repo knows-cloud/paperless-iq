@@ -48,7 +48,7 @@ Embedding-based dedup only works for entities that have a generated description 
 
 ### Merging duplicates
 
-Select a cluster of duplicates, choose the **canonical** entity (the one to keep), and click **Merge**. Paperless IQ:
+Select a cluster of duplicates, choose the **canonical** entity (the one to keep), and click **Merge**. The confirmation dialog shows how many documents carry at least one of the entities to be removed; if that number cannot be determined, it says so and you can still merge. A document with two of the removed tags counts once in the dialog, but twice in the "documents updated" message after the merge. Once confirmed, Paperless IQ:
 
 1. Calls the Paperless-NGX bulk edit API to replace every occurrence of the "loser" entities with the canonical one
 2. Records audit entries for every affected document
