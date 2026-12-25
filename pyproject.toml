@@ -57,11 +57,14 @@ include = ["backend*"]
 
 [tool.ruff]
 target-version = "py312"
+# Matches how the existing code is written; ruff's default is 88.
+line-length = 120
 # Alembic-generated files have their own conventions; don't lint them.
 extend-exclude = ["backend/alembic", ".venv"]
 
 [tool.ruff.lint]
-extend-select = ["B009", "TID", "SLF001"]
+# extend-select, not select: ruff's default rules stay on as well.
+extend-select = ["E", "F", "I", "B", "UP", "SIM", "C90", "PL", "RUF", "SLF", "TID", "ARG", "ERA"]
 # BLE001/S110: this codebase's established resilience pattern is a broad
 # `except Exception` around network calls, best-effort cleanup and provider
 # adapters, so one document/request failure doesn't take down a batch job or
@@ -77,16 +80,85 @@ ignore = ["BLE001", "S110"]
 # registration, not the mutable-default-argument footgun B008 exists to catch.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Body", "fastapi.Header", "fastapi.Cookie", "fastapi.Path"]
 
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pylint]
+max-statements = 60
+
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "httpx.AsyncClient".msg = "Talk to Paperless through backend/paperless_client.py (D-15)."
 
 [tool.ruff.lint.per-file-ignores]
 # The modules that own an HTTP client of their own (D-15).
-"backend/paperless_client.py" = ["TID251"]
-"backend/firefly/client.py" = ["TID251"]
+"backend/paperless_client.py" = ["TID251", "PLR2004"]
+"backend/firefly/client.py" = ["TID251", "E501", "PLR2004", "RUF003"]
 "backend/providers/*" = ["TID251"]
-"backend/rerankers.py" = ["TID251"]
+"backend/rerankers.py" = ["TID251", "PLC0415", "PLR0911"]
 # logging.basicConfig() must run before backend modules are imported so their
 # module-level loggers inherit the config — this intentionally puts statements
 # between imports (E402). See the comment at the top of main.py.
-"backend/main.py" = ["E402"]
+"backend/main.py" = ["E402", "C901", "E501", "PLC0415", "PLR0912", "PLR0915", "PLW0108", "RUF006", "SIM105"]
+#
+# Legacy, reduce over time: what these files violated when the rule set was extended.
+# Only ever remove entries. New files get every rule; a deliberate exception in new
+# code (lazy optional import, unused protocol argument) takes a `# noqa` with a reason.
+# Four files with a permanent exemption above carry their legacy codes on that line,
+# after the first code.
+"backend/analyzer.py" = ["C901", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "RUF005"]
+"backend/approval_queue.py" = ["C901", "PLC0415", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLW2901", "SIM105", "SIM108"]
+"backend/audit_log.py" = ["PLR0913", "PLR0917"]
+"backend/auth.py" = ["PLR2004"]
+"backend/db_migrate.py" = ["E501"]
+"backend/discovery/router.py" = ["B904", "C901", "PLR0912", "PLR0915", "PLR2004"]
+"backend/discovery/service.py" = ["PLR0911", "PLR2004"]
+"backend/firefly/aliases.py" = ["E501", "PLC0415", "PLR0912", "PLR2004", "PLW2901", "RUF001"]
+"backend/firefly/automation.py" = ["C901", "E501", "PLR0912", "PLR0913", "PLR0917", "PLR2004", "RUF001"]
+"backend/firefly/counterparties.py" = ["E501"]
+"backend/firefly/importer_status.py" = ["E501", "PLR2004"]
+"backend/firefly/mapping.py" = ["PLR2004", "RUF001", "RUF002"]
+"backend/firefly/orders.py" = ["RUF001", "RUF003", "SIM108"]
+"backend/firefly/planning.py" = ["E501", "PLR0913", "PLR0917", "PLR2004", "RUF001", "RUF002"]
+"backend/firefly/proposals.py" = ["C901", "E501", "PLR0912", "PLR0915", "PLR2004", "RUF001"]
+"backend/firefly/review.py" = ["ARG001", "E501", "PLR0913", "PLR0917", "PLR2004", "RUF001"]
+"backend/firefly/routes/automation.py" = ["C901", "E501", "PLR0912", "PLR0915"]
+"backend/firefly/routes/category_rules.py" = ["E501"]
+"backend/firefly/routes/connection.py" = ["E501"]
+"backend/firefly/routes/context.py" = ["RUF002"]
+"backend/firefly/routes/counterparty_csv.py" = ["C901", "E501", "PLC0415", "PLR0915"]
+"backend/firefly/routes/counterparty_merge.py" = ["C901", "E501", "E731", "PLR0915"]
+"backend/firefly/routes/counterparty_rules.py" = ["C901", "PLR0915", "PLR2004"]
+"backend/firefly/routes/counterparty_spellings.py" = ["C901", "E501", "PLR0915"]
+"backend/firefly/routes/importer.py" = ["E501"]
+"backend/firefly/routes/matching.py" = ["C901", "E501", "PLR0915"]
+"backend/firefly/routes/orders.py" = ["E501"]
+"backend/firefly/routes/planning.py" = ["C901", "E501", "PLR0915", "RUF001"]
+"backend/firefly/routes/review_lists.py" = ["C901", "PLR0915"]
+"backend/firefly/service.py" = ["E501", "PLR0913", "PLR0917", "PLR2004", "RUF001"]
+"backend/firefly/splitter.py" = ["PLR0911", "RUF002"]
+"backend/firefly/uncategorised.py" = ["PLR0912", "PLR0913", "PLR0917"]
+"backend/grooming.py" = ["ARG001", "B905", "C901", "E501", "PLC0415", "PLR0912", "PLR0913", "PLR0915", "PLR2004", "PLW0603", "RUF002", "RUF006"]
+"backend/indexing.py" = ["C901", "E501", "ERA001", "PLR0912", "PLR0915", "PLR2004"]
+"backend/keystore.py" = ["PLC0415", "PLW0603"]
+"backend/memory_store.py" = ["B905", "PLC0415"]
+"backend/models.py" = ["PLC0415", "PLR2004", "RUF001", "RUF003"]
+"backend/ollama_queue.py" = ["E501"]
+"backend/orm_models.py" = ["E501", "RUF002"]
+"backend/permissions.py" = ["E501"]
+"backend/provider_registry.py" = ["PLC0415", "PLR0912"]
+"backend/providers/bedrock.py" = ["PLR0913", "PLR0917", "PLR2004"]
+"backend/providers/ollama_provider.py" = ["ARG002"]
+"backend/providers/openai_provider.py" = ["ARG002"]
+"backend/routers/audit.py" = ["PLC0415", "PLR0913", "PLR0917"]
+"backend/routers/documents.py" = ["B904", "C901", "E501", "PLC0415", "PLR0913", "PLR0915", "PLR0917", "RUF006"]
+"backend/routers/grooming.py" = ["C901", "PLC0415", "PLR0915"]
+"backend/routers/queue.py" = ["B904", "C901", "E501", "PLR0915", "RUF006", "SIM105"]
+"backend/routers/settings.py" = ["B904", "C901", "E501", "PLR0912", "PLR0915"]
+"backend/routers/system.py" = ["C901", "E501", "PLC0415", "PLR0912", "PLR0915", "PLR2004", "RUF006", "SIM105"]
+"backend/routers/users.py" = ["B904", "C901", "PLR0915"]
+"backend/scheduler.py" = ["PLC0415"]
+"backend/settings_service.py" = ["E501", "ERA001", "PLC0415", "SIM105"]
+"backend/vectors/bedrock_kb.py" = ["ARG002", "PLC0415"]
+"backend/vectors/chroma.py" = ["B905", "PLR0913", "PLR0917", "SIM105"]
+"backend/vectors/qdrant.py" = ["B905", "PLC0415", "PLR0913", "PLR0917", "PLR2004"]
+"backend/version.py" = ["PLC0415"]

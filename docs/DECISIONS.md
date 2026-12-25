@@ -401,3 +401,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** Defaults repeated at call sites drifted from the model (`embed_batch_size`, `content_drift_reindex_days`), and a misspelled field name silently returned the default.
 
 **Rule:** A new setting gets its type and default in `PaperlessIQConfig` and nowhere else. A test double for the config is a real `PaperlessIQConfig` or sets every field the code under test reads.
+
+---
+
+## D-36 · Extended ruff rule set; legacy violations are ignored per file
+
+**Decision:** `pyproject.toml` adds the groups `E F I B UP SIM C90 PL RUF SLF TID ARG ERA` with `extend-select`, so ruff's default rules stay on. Limits: line length 120, McCabe complexity 15, 60 statements per function. What existing files violated is listed in `per-file-ignores`.
+
+**Rationale:** New code gets the full rule set without a large clean-up first. `select` would have switched off the default rules outside those groups.
+
+**Rule:** The legacy entries only shrink. Do not add a file or a code to them, and do not add a global `ignore` for a new violation. A deliberate exception in new code (lazy optional import, unused protocol argument) takes a `# noqa: <code>` with a reason.

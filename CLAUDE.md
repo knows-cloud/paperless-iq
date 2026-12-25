@@ -130,6 +130,9 @@ also runs the dependency audits, the frontend build with a browser smoke test (`
 build`, `npm run smoke`) and, when Python dependencies change, a smoke test of the
 optional extras.
 
+Ruff runs an extended rule set (D-36): the legacy `per-file-ignores` in `pyproject.toml`
+only shrink — fix a finding or add a `# noqa` with a reason, never a new entry.
+
 What the script cannot check:
 
 1. ESLint fails on any warning. If one is a false positive, use a targeted `// eslint-disable-next-line` **plus a comment saying why** — don't relax the gate
