@@ -515,6 +515,7 @@ async def test_refund_account_is_renamed_once_and_audited(app_client, ff) -> Non
 @pytest.mark.asyncio
 async def test_failed_rename_blocks_the_dependent_merge(app_client, ff) -> None:
     _refund_fixture(with_revenue_twin=False)
+    FakeFirefly.prefs[al.PREFIX_PREFERENCE] = ["VISA "]
     FakeFirefly.accounts["23"] = _acc(23, "VISA Examplestore", "revenue")
     FakeFirefly.tx["10"] = {"id": "10", "attributes": {
         "group_title": None, "transactions": [_tx(1000, "deposit", 23)]}}
@@ -522,6 +523,8 @@ async def test_failed_rename_blocks_the_dependent_merge(app_client, ff) -> None:
     async def refuse(self, aid, body):
         raise FireflyError("Firefly III returned HTTP 422", 422)
 
+    d = (await app_client.get("/api/firefly/counterparties/duplicates")).json()
+    assert [m["action"] for m in d["pattern_matches"]] == ["rename", "merge"]
     with patch.object(FakeFirefly, "update_account", refuse):
         await app_client.post("/api/firefly/counterparties/auto-merge")
         st = await _job(app_client)
