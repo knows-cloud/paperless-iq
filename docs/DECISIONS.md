@@ -326,7 +326,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-28 · Feature modules ship as an `APIRouter` package; `main.py` only includes it
 
-**Decision:** New, optional feature areas live in their own package under `backend/<module>/` with a `router.py` exposing `make_router(get_config, require_perm) -> APIRouter`. `main.py` contains exactly one `app.include_router(...)` line per module and nothing else module-specific. Dependencies that live in `main.py` (config access, `require_perm`) are **injected** into the factory instead of imported, because the module is imported by `main.py` and importing back would create a cycle. The first module is Firefly III (`backend/firefly/`).
+**Decision:** New, optional feature areas live in their own package under `backend/<module>/` with a `router.py` exposing `make_router(get_config, require_perm) -> APIRouter`. `main.py` contains exactly one `app.include_router(...)` line per module and nothing else module-specific. `main.py` passes config access and `require_perm` into the factory; the module never imports `main.py` (that would be a cycle). The first module is Firefly III (`backend/firefly/`).
 
 **Rationale:** `main.py` held every route, both automation loops and the background tasks in one file. An optional integration with its own client, data model and UI has no reason to grow it further, and keeping it in a package means it can be disabled, tested and reviewed on its own.
 

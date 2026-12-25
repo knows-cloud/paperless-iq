@@ -53,6 +53,8 @@ Do not reorder steps 2 and 3.
 backend/
   main.py            — logging setup, lifespan (starts the background tasks), middleware, include_router (D-33)
   permissions.py     — require_perm, base access check, module permission gates
+  frontend_static.py — mount_frontend(app): serves the built SPA, registered last
+  version.py         — _get_app_version(): installed package version
   indexing.py        — vector indexing, schedule_reembed(), drift re-index (D-22)
   scheduler.py       — every background loop + cron loop (D-02, D-31)
   discovery/         — router.py (make_router: search, chat, sessions, memories), service.py, prompts.py
