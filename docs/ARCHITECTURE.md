@@ -36,11 +36,16 @@ graph TD
 
 ### `backend/main.py`
 The FastAPI application entry-point. Contains:
-- HTTP route handlers (`@app.get/post/put/delete`), except those in a router package (`discovery/`, `firefly/`)
+- HTTP route handlers (`@app.get/post/put/delete`), except those in a router package (`discovery/`, `firefly/`, `routers/`)
 - `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, settings seed, launch of the background tasks
 - Helper utilities such as `_paperless_list()` (HTTP error mapping around `PaperlessNGXClient.list_all`) and the auth middleware
 
-The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `indexing.py` and `scheduler.py` share it.
+The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `indexing.py`, `scheduler.py`, `discovery/router.py` and `routers/grooming.py` share it.
+
+### `backend/routers/`
+Each module exposes `make_router(require_perm)`; `main.py` includes the router.
+- `queue.py` — `/api/queue*` (enqueue, list, approve/reject, bulk, empty, re-analyze) and `/api/tracking/*`
+- `grooming.py` — `/api/grooming/*` (entities, description generation, dedup, merge, mismatch scan), all behind `can_groom`
 
 ### `backend/indexing.py`
 - `_background_index(paperless_client, vector_store, config, queue)` — embeds every processed document that is not in the store yet; `_heal_dim_mismatch()` resets the store first when the embedding dimension changed
