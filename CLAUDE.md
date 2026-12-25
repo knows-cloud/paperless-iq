@@ -51,10 +51,10 @@ Do not reorder steps 2 and 3.
 
 ```
 backend/
-  main.py            — all HTTP routes + lifespan (starts the background tasks)
+  main.py            — HTTP routes (except router packages) + lifespan (starts the background tasks)
   indexing.py        — vector indexing, schedule_reembed(), drift re-index (D-22)
   scheduler.py       — every background loop + cron loop (D-02, D-31)
-  discovery/         — service.py: memory extraction from sessions
+  discovery/         — router.py (make_router: search, chat, sessions, memories), service.py, prompts.py
   app_state.py       — AppState + get_app_state(app): the only way to reach app.state (D-30)
   analyzer.py        — DocumentAnalyzer pipeline (fetch → prompt → LLM → persist)
   paperless_client.py — PaperlessNGXClient: the one way to talk to Paperless (D-15)
