@@ -296,7 +296,9 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 for key in ("correspondent", "document_type")
                 if key in entity_filter
             )
-        must_not = [] if exclude_tag_id is None else [match("tag_ids", exclude_tag_id)]
+        must_not: list[models.Condition] = []
+        if exclude_tag_id is not None:
+            must_not.append(match("tag_ids", exclude_tag_id))
         if not must and not must_not:
             return None
         return models.Filter(must=must or None, must_not=must_not or None)
