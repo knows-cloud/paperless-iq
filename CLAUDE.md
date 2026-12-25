@@ -124,7 +124,8 @@ Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub
 fix every `FAIL` — do not rely on CI to catch it. It checks that `uv.lock` matches
 `pyproject.toml` (fix: `uv lock`), runs ruff, pyright, the config-access check
 (`scripts/check-config-getattr.sh`, D-35), vulture (unused backend code, D-39), bandit, pytest, the outgoing-data check,
-`tsc`, ESLint, knip (unused frontend code), the i18n check, jscpd (duplicate code in
+`tsc`, ESLint, knip (unused frontend code), the i18n check, the frontend tests (`npm test`),
+jscpd (duplicate code in
 `backend/` and `frontend/src/`, D-38) and the file-size guard (Python max. 600 lines, TSX
 max. 400, D-40). `check-backend` / `check-frontend` run one side; the
 outgoing-data check, the file-size guard and jscpd run for both. It prints one line per gate and names the log of
@@ -132,6 +133,11 @@ a failed one. It needs `uv`, `node` and `npm` on PATH and `npm ci` run once in `
 A green run does not guarantee a green CI: CI also runs the dependency audits, the frontend
 build with a browser smoke test (`npm run build`, `npm run smoke`) and, when Python
 dependencies change, a smoke test of the optional extras.
+
+Frontend tests (vitest + Testing Library, jsdom) sit next to the code as `*.test.tsx` and
+cover logic, not looks (no snapshots). Render pages with `src/test/render.tsx` and mock
+`../api`. Do not use `MantineProvider env="test"`: it unmounts inactive tabs, the app
+keeps visited ones in the DOM, which the settings save depends on (D-13).
 
 Ruff runs an extended rule set (D-36): the legacy `per-file-ignores` in `pyproject.toml`
 only shrink — fix a finding or add a `# noqa` with a reason, never a new entry.
@@ -218,7 +224,7 @@ CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests 
 `outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
 `pip-audit`, `ruff check backend`, `pyright`, `scripts/check-config-getattr.sh`,
 `vulture`, `scripts/check-file-size.py`, `bandit -rq backend --severity-level medium`, then pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
-the frontend job runs `tsc`, `eslint`, `npm run check:i18n`, `npm run build`,
+the frontend job runs `tsc`, `eslint`, `npm run check:i18n`, `npm test`, `npm run build`,
 `npm run smoke` (the built app in headless Chrome), `npm run knip`, `npm run jscpd`, and **last** a delta audit
 (`.github/scripts/check-npm-audit-delta.py`) that fails only on advisories the PR
 *introduces*. Advisories already on `main` are caught by the daily

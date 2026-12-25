@@ -59,6 +59,7 @@ if [[ $target != backend ]]; then
   gate eslint in_frontend npm run lint
   gate knip in_frontend npm run knip
   gate i18n in_frontend npm run check:i18n
+  gate vitest in_frontend npm test
 fi
 
 echo "logs: $log_dir"

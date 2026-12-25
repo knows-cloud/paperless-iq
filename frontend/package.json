@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test": "vitest run",
     "smoke": "node scripts/smoke-render.mjs",
     "lint": "eslint src --max-warnings=0",
     "knip": "knip",
@@ -30,16 +31,20 @@
     "react-i18next": "^18.0.4"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.12.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jscpd": "^5.4.4",
+    "jsdom": "^31.3.0",
     "knip": "^6.57.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "brace-expansion": "^5.0.7"

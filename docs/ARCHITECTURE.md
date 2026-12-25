@@ -197,6 +197,7 @@ Firefly III integration, off unless `firefly_enabled`. `client.py` — async Fir
 ```
 frontend/src/
 ├── api.ts                   # All API calls (single module, typed return values)
+├── test/                    # vitest setup + render helper; tests are *.test.tsx next to the code
 ├── i18n.ts                  # react-i18next init (LanguageDetector → localStorage "piq_lang")
 ├── locales/{en,de,fr,es,it}/translation.json  # Translation resources (single namespace)
 ├── App.tsx                  # Router, layout, nav sidebar; fetches + applies permissions

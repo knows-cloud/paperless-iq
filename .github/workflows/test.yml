@@ -113,6 +113,9 @@ jobs:
       - name: i18n completeness check
         run: npm run check:i18n
 
+      - name: Unit tests (vitest)
+        run: npm test
+
       - name: Build
         run: npm run build
 
