@@ -28,6 +28,7 @@ from backend.discovery.service import _extract_memories_from_session
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
 from backend.provider_registry import _llm_provider
 from backend.settings_service import _settings_svc
+from backend.vectors import Candidate
 
 logger = logging.getLogger(__name__)
 
@@ -272,7 +273,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         context_for_rewrite = history or stored_turns
         _MIN_SCORE = float(getattr(config, "search_min_score", 0.0))
 
-        async def _search(q: str) -> list[dict]:
+        async def _search(q: str) -> list[Candidate]:
             try:
                 raw = await vs.query_chunks(q, body.top_n * 4)
             except Exception as exc:
@@ -289,7 +290,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                         ),
                     )
                 raise HTTPException(status_code=500, detail=f"Vector search failed: {exc}")
-            return [c for c in raw if c["score"] >= _MIN_SCORE]
+            return [c for c in raw if c.score >= _MIN_SCORE]
 
         chunks = await _search(search_question)
 
@@ -327,7 +328,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         logger.info("Discovery: %d chunks after score filter %.2f", len(chunks), _MIN_SCORE)
         for c in chunks[:body.top_n]:
-            logger.info("  chunk: doc_id=%s score=%.3f title=%r", c.get("document_id"), c.get("score", 0), c.get("title", ""))
+            logger.info("  chunk: doc_id=%s score=%.3f title=%r", c.document_id, c.score, c.title)
 
         if not chunks:
             lang = (config.target_language or "").strip()
@@ -359,19 +360,19 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         context_parts: list[str] = []
         seen_doc_ids: list[int] = []
         # Best chunk per document (for snippet and score in the sources panel)
-        best_chunk_per_doc: dict[int, dict] = {}
+        best_chunk_per_doc: dict[int, Candidate] = {}
         for chunk in chunks[:body.top_n * 2]:
-            doc_id = chunk["document_id"]
-            passage = chunk["passage"] or ""
+            doc_id = chunk.document_id
+            passage = chunk.passage
             if not passage:
                 continue
             if doc_id not in seen_doc_ids:
                 seen_doc_ids.append(doc_id)
             # Keep the highest-scoring chunk per doc for the sources panel
-            if doc_id not in best_chunk_per_doc or chunk["score"] > best_chunk_per_doc[doc_id]["score"]:
+            if doc_id not in best_chunk_per_doc or chunk.score > best_chunk_per_doc[doc_id].score:
                 best_chunk_per_doc[doc_id] = chunk
             cite_n = seen_doc_ids.index(doc_id) + 1
-            context_parts.append(f"[{cite_n}] {chunk['title']} (ID {doc_id})\n{passage}")
+            context_parts.append(f"[{cite_n}] {chunk.title} (ID {doc_id})\n{passage}")
 
         # Build source list in citation order so [1] → sources[0], [2] → sources[1], etc.
         # This guarantees the panel always has exactly as many entries as the highest citation number.
@@ -380,10 +381,10 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             info = best_chunk_per_doc[doc_id]
             sources.append({
                 "document_id": doc_id,
-                "title": info.get("title", ""),
-                "score": round(info.get("score", 0.0), 3),
-                "deeplink_url": _public_deeplink(info.get("deeplink_url", "")),
-                "snippet": (info.get("passage", ""))[:1500],
+                "title": info.title,
+                "score": round(info.score, 3),
+                "deeplink_url": _public_deeplink(info.deeplink_url),
+                "snippet": info.passage[:1500],
             })
 
         context = "\n\n".join(context_parts)

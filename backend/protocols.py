@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from backend.models import SearchResult
+    from backend.vectors import Candidate
 
 
 @runtime_checkable
@@ -83,11 +84,10 @@ class VectorStore(Protocol):
         """Re-index all documents (used when switching backends)."""
         ...
 
-    async def query_chunks(self, text: str, top_n_chunks: int) -> list[dict[str, Any]]:
+    async def query_chunks(self, text: str, top_n_chunks: int) -> list[Candidate]:
         """Return the top-N most relevant chunks (not grouped by document).
 
-        Each result carries ``document_id``, ``title``, ``passage``, ``score``,
-        ``deeplink_url`` and ``chunk_index``. Used by Discovery.
+        Used by Discovery.
         """
         ...
 
@@ -107,12 +107,10 @@ class VectorStore(Protocol):
         vector: list[float],
         top_n_chunks: int,
         entity_filter: dict | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[Candidate]:
         """Like query_chunks() but takes a precomputed vector — no embed call.
 
-        Each result carries ``document_id``, ``title``, ``passage``, ``score``
-        and chunk metadata (``tags_json``, ``correspondent``,
-        ``document_type``). ``entity_filter`` restricts results to chunks
+        No rerank and no min score. ``entity_filter`` restricts results to chunks
         carrying a given entity (cohort scoring for the grooming scan), e.g.
         ``{"correspondent": "Telekom"}`` or ``{"tag_id": 12}``. Backends that
         cannot express a given filter raise ``NotImplementedError`` for that

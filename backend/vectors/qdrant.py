@@ -8,16 +8,12 @@ import logging
 import uuid
 from typing import Any
 
-from backend.models import SearchResult
 from backend.protocols import LLMProvider, Reranker
 from backend.vectors.base import (
-    _assemble_chunk_results,
-    _assemble_doc_results,
+    Candidate,
     _build_base_meta,
     _build_embed_prefix,
-    _deeplink,
     _EmbeddingBackedStore,
-    _maybe_rerank,
 )
 from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk
 
@@ -123,33 +119,6 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             return out
 
         return await loop.run_in_executor(None, _encode)
-
-    async def _search_points(self, text: str, limit: int, query_filter=None):
-        """Run dense (or hybrid dense+sparse RRF) retrieval, returning points."""
-        from qdrant_client import models
-
-        dense = await self._embed(text, is_query=True)
-        if self._hybrid_search:
-            sparse = (await self._sparse_vectors([text]))[0]
-            res = await self._client.query_points(
-                collection_name=self._collection,
-                prefetch=[
-                    models.Prefetch(query=dense, using="dense", limit=limit, filter=query_filter),
-                    models.Prefetch(query=sparse, using="sparse", limit=limit, filter=query_filter),
-                ],
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                limit=limit,
-                with_payload=True,
-            )
-        else:
-            res = await self._client.query_points(
-                collection_name=self._collection,
-                query=dense,
-                limit=limit,
-                query_filter=query_filter,
-                with_payload=True,
-            )
-        return res.points
 
     def _quantization_config(self):
         from qdrant_client import models
@@ -292,22 +261,17 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         except Exception:
             logger.debug("Qdrant delete failed for doc %d", doc_id, exc_info=True)
 
-    def _candidate_count(self, top_n: int) -> int:
-        if self._reranker is not None:
-            return max(self._rerank_top_k, top_n)
-        return top_n * self._overfetch_multiplier
-
     @staticmethod
     def _norm_score(similarity: float) -> float:
         """Qdrant returns cosine similarity in [-1,1]; map to the same [0,1]
         SearchResult.score convention Chroma uses ((cos+1)/2)."""
         return max(0.0, min(1.0, (similarity + 1.0) / 2.0))
 
-    def _point_scores(self, points) -> list[float]:
+    def _point_scores(self, points, *, fused: bool) -> list[float]:
         """Normalised [0,1] score per point. Dense: (cos+1)/2. Hybrid: RRF fused
         scores aren't similarities, so min-max normalise them across the result
         set (best→1.0); ordering is preserved either way."""
-        if not self._hybrid_search:
+        if not fused:
             return [self._norm_score(p.score) for p in points]
         raw = [p.score for p in points]
         if not raw:
@@ -317,178 +281,80 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             return [1.0 for _ in raw]
         return [(s - lo) / (hi - lo) for s in raw]
 
-    async def query(self, text: str, top_n: int) -> list[SearchResult]:
-        if not await self._collection_present():
-            return []
-        points = await self._search_points(text, self._candidate_count(top_n))
-        scores = self._point_scores(points)
-        candidates: list[dict[str, Any]] = []
-        for p, sc in zip(points, scores):
-            payload = p.payload or {}
-            candidates.append({
-                "document_id": payload.get("document_id", 0),
-                "title": payload.get("title", ""),
-                "passage": payload.get("passage", ""),
-                "score": sc,
-            })
-        rerank_scores = await _maybe_rerank(
-            self._reranker, text, [c["passage"] for c in candidates]
-        )
-        return _assemble_doc_results(candidates, rerank_scores, self._min_score, top_n)
+    def _query_filter(self, exclude_tag_id: int | None, entity_filter: dict | None):
+        from qdrant_client import models
 
-    async def query_chunks(self, text: str, top_n_chunks: int) -> list[dict[str, Any]]:
-        if not await self._collection_present():
-            return []
-        points = await self._search_points(text, top_n_chunks)
-        scores = self._point_scores(points)
-        candidates: list[dict[str, Any]] = []
-        for p, sc in zip(points, scores):
-            payload = p.payload or {}
-            doc_id = payload.get("document_id", 0)
-            candidates.append({
-                "document_id": doc_id,
-                "title": payload.get("title", ""),
-                "passage": payload.get("passage", ""),
-                "score": sc,
-                "deeplink_url": _deeplink(doc_id),
-                "chunk_index": payload.get("chunk_index", 0),
-            })
-        rerank_scores = await _maybe_rerank(
-            self._reranker, text, [c["passage"] for c in candidates]
-        )
-        return _assemble_chunk_results(candidates, rerank_scores, self._min_score)
+        def match(key: str, value: Any):
+            return models.FieldCondition(key=key, match=models.MatchValue(value=value))
 
-    async def query_chunks_by_vector(
+        must: list[models.Condition] = []
+        if entity_filter:
+            if "tag_id" in entity_filter:
+                must.append(match("tag_ids", int(entity_filter["tag_id"])))
+            must.extend(
+                match(key, entity_filter[key])
+                for key in ("correspondent", "document_type")
+                if key in entity_filter
+            )
+        must_not = [] if exclude_tag_id is None else [match("tag_ids", exclude_tag_id)]
+        if not must and not must_not:
+            return None
+        return models.Filter(must=must or None, must_not=must_not or None)
+
+    async def _search(
         self,
-        vector: list[float],
-        top_n_chunks: int,
+        query: str | list[float],
+        limit: int,
+        *,
+        exclude_tag_id: int | None = None,
         entity_filter: dict | None = None,
-    ) -> list[dict[str, Any]]:
-        """Vector-input chunk query for the grooming scan — no embed, no rerank
-        (scan thresholds need raw cosine-derived scores).
+    ) -> list[Candidate]:
+        """Dense retrieval, or dense+sparse RRF for a text query with hybrid on.
 
-        Always queries the dense vector even when hybrid search is enabled:
-        RRF-fused scores are not similarities and would not be comparable to
-        the scan thresholds. ``tag_id`` filters work here (``tag_ids`` is a
-        real integer array in the payload).
+        A vector query always uses the dense vector only: RRF-fused scores are
+        not similarities and would not be comparable to the scan thresholds.
+        Filters are applied server-side (``tag_ids`` is a real integer array).
         """
         if not await self._collection_present():
             return []
         from qdrant_client import models
 
-        query_filter = None
-        if entity_filter:
-            conditions = []
-            if "tag_id" in entity_filter:
-                conditions.append(models.FieldCondition(
-                    key="tag_ids", match=models.MatchValue(value=int(entity_filter["tag_id"]))
-                ))
-            for key in ("correspondent", "document_type"):
-                if key in entity_filter:
-                    conditions.append(models.FieldCondition(
-                        key=key, match=models.MatchValue(value=entity_filter[key])
-                    ))
-            if conditions:
-                query_filter = models.Filter(must=conditions)
-
-        kwargs: dict[str, Any] = {
-            "collection_name": self._collection,
-            "query": vector,
-            "limit": top_n_chunks,
-            "query_filter": query_filter,
-            "with_payload": True,
-        }
-        if self._hybrid_search:
-            kwargs["using"] = "dense"
-        res = await self._client.query_points(**kwargs)
-
-        out: list[dict[str, Any]] = []
-        for p in res.points:
-            payload = p.payload or {}
-            out.append({
-                "document_id": payload.get("document_id", 0),
-                "title": payload.get("title", ""),
-                "passage": payload.get("passage", ""),
-                "score": self._norm_score(p.score),
-                "tags_json": payload.get("tags_json", "[]"),
-                "tag_ids_json": payload.get("tag_ids_json", "[]"),
-                "correspondent": payload.get("correspondent", ""),
-                "document_type": payload.get("document_type", ""),
-            })
-        return out
-
-    async def query_similar_metadata(
-        self,
-        text: str,
-        top_n: int,
-        exclude_tag_id: int | None = None,
-    ) -> dict[str, set[str]]:
-        empty = {
-            "tags": set(),
-            "correspondents": set(),
-            "document_types": set(),
-            "custom_fields": {},
-        }
-        if not await self._collection_present():
-            return empty
-        from qdrant_client import models
-
-        # Exclude documents carrying the given tag (e.g. the inbox tag) server-side
-        # so suggestions don't come from un-reviewed documents.
-        query_filter = None
-        if exclude_tag_id is not None:
-            query_filter = models.Filter(
-                must_not=[
-                    models.FieldCondition(
-                        key="tag_ids", match=models.MatchValue(value=exclude_tag_id)
-                    )
-                ]
+        query_filter = self._query_filter(exclude_tag_id, entity_filter)
+        dense = await self._embed(query, is_query=True) if isinstance(query, str) else query
+        fused_text = query if self._hybrid_search and isinstance(query, str) else None
+        if fused_text is not None:
+            sparse = (await self._sparse_vectors([fused_text]))[0]
+            res = await self._client.query_points(
+                collection_name=self._collection,
+                prefetch=[
+                    models.Prefetch(query=dense, using="dense", limit=limit, filter=query_filter),
+                    models.Prefetch(query=sparse, using="sparse", limit=limit, filter=query_filter),
+                ],
+                query=models.FusionQuery(fusion=models.Fusion.RRF),
+                limit=limit,
+                with_payload=True,
             )
-        points = await self._search_points(
-            text, top_n * self._overfetch_multiplier, query_filter=query_filter
-        )
+        else:
+            res = await self._client.query_points(
+                collection_name=self._collection,
+                query=dense,
+                using="dense" if self._hybrid_search else None,
+                limit=limit,
+                query_filter=query_filter,
+                with_payload=True,
+            )
 
-        all_tags: set[str] = set()
-        all_correspondents: set[str] = set()
-        all_document_types: set[str] = set()
-        all_custom_fields: dict[str, set[str]] = {}
-        seen_doc_ids: set[int] = set()
-
-        for p in points:
+        candidates: list[Candidate] = []
+        scores = self._point_scores(res.points, fused=fused_text is not None)
+        for p, score in zip(res.points, scores):
             payload = p.payload or {}
-            doc_id = payload.get("document_id", 0)
-            if doc_id in seen_doc_ids:
-                continue
-            seen_doc_ids.add(doc_id)
-            if len(seen_doc_ids) > top_n:
-                break
-            try:
-                tag_list = json.loads(payload.get("tags_json") or "[]")
-            except (json.JSONDecodeError, TypeError):
-                tag_list = []
-            for t in tag_list:
-                if t:
-                    all_tags.add(t)
-            corr = payload.get("correspondent", "")
-            if corr:
-                all_correspondents.add(corr)
-            dt = payload.get("document_type", "")
-            if dt:
-                all_document_types.add(dt)
-            try:
-                cf_dict = json.loads(payload.get("custom_fields_json") or "{}")
-            except (json.JSONDecodeError, TypeError):
-                cf_dict = {}
-            for cf_name, cf_value in cf_dict.items():
-                if cf_value is not None and str(cf_value).strip():
-                    all_custom_fields.setdefault(cf_name, set()).add(str(cf_value))
-
-        return {
-            "tags": all_tags,
-            "correspondents": all_correspondents,
-            "document_types": all_document_types,
-            "custom_fields": all_custom_fields,
-        }
+            candidates.append(Candidate.from_payload(
+                payload,
+                document_id=payload.get("document_id", 0),
+                passage=payload.get("passage", ""),
+                score=score,
+            ))
+        return candidates
 
     async def get_collection_dim(self) -> int | None:
         """Return the dense-vector dimension stored in the Qdrant collection, or None."""

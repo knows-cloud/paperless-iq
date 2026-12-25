@@ -123,7 +123,7 @@ Three `VectorStore` implementations, one module each; the package exports the cl
 | `QdrantVectorStore` | Qdrant (self-hosted or Qdrant Cloud) | Async client (D-06); lazy collection bootstrap; `location=":memory:"` for tests |
 | `BedrockKnowledgeBaseStore` | Amazon Bedrock Knowledge Base | Delegates embedding storage to managed KB; read-only query |
 
-Shared helpers in `base.py` (with the `_EmbeddingBackedStore` base class of the Chroma and Qdrant stores): `_build_embed_prefix`, `_build_base_meta`, `_maybe_rerank`, `_assemble_doc_results`, `_assemble_chunk_results`.
+The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document, metadata aggregation). `Candidate` is one chunk hit with a score in [0,1]; `query_chunks` and `query_chunks_by_vector` return it. `base.py` also holds the shared write helpers `_build_embed_prefix` and `_build_base_meta`.
 
 Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_chunk_text_sentences` (sentence-aware packing).
 

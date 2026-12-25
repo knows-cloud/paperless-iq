@@ -67,7 +67,7 @@ backend/
   protocols.py       — LLMProvider + VectorStore + Reranker as typing.Protocol
   orm_models.py      — SQLAlchemy 2 ORM (9 tables; + entity_descriptions, grooming_dismissals)
   models.py          — Pydantic v2 API models (separate from ORM)
-  vectors/           — vector stores: chroma.py, qdrant.py, bedrock_kb.py; base.py (shared helpers), chunking.py; import the store classes from backend.vectors
+  vectors/           — vector stores: chroma.py, qdrant.py, bedrock_kb.py; base.py (Candidate + shared retrieval pipeline, D-34), chunking.py; import the store classes from backend.vectors
   vector_factory.py  — make_vector_store() — single construction point (see D-20)
   vector_migrate.py  — migrate_embeddings/memories without re-embedding
   db_migrate.py      — run_migrations() at startup: Alembic upgrade + auto-adopt pre-Alembic DBs (see D-21)
