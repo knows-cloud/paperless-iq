@@ -513,6 +513,24 @@ async def test_refund_account_is_renamed_once_and_audited(app_client, ff) -> Non
 
 
 @pytest.mark.asyncio
+async def test_failed_rename_blocks_the_dependent_merge(app_client, ff) -> None:
+    _refund_fixture(with_revenue_twin=False)
+    FakeFirefly.accounts["23"] = _acc(23, "VISA Examplestore", "revenue")
+    FakeFirefly.tx["10"] = {"id": "10", "attributes": {
+        "group_title": None, "transactions": [_tx(1000, "deposit", 23)]}}
+
+    async def refuse(self, aid, body):
+        raise FireflyError("Firefly III returned HTTP 422", 422)
+
+    with patch.object(FakeFirefly, "update_account", refuse):
+        await app_client.post("/api/firefly/counterparties/auto-merge")
+        st = await _job(app_client)
+    assert [(e["source"], e["target"]) for e in st["errors"]] == [(22, 22)]
+    assert st["merged"] == 0 and st["renamed"] == []
+    assert FakeFirefly.calls == []  # no booking moved, nothing deleted
+
+
+@pytest.mark.asyncio
 async def test_automation_dry_run_lists_renames_without_writing(app_client, ff) -> None:
     from backend.main import _settings_svc
     _refund_fixture(with_revenue_twin=False)

@@ -44,7 +44,8 @@ Give a counterparty a category (and tags) and Paperless IQ maintains one Firefly
 Banks spell the same merchant in many ways (`VISA CORNER BAKERY 0815 MAIN ST`, `Corner Bakery`, …). Expand a row to manage its **canonical name** and the spellings that belong to it:
 
 - **Exact spellings** — strings exactly as they appear in bank texts.
-- **Wildcard patterns** with optional **exceptions**, for example `*Deliverio*` except `*Deliverio Tools*`. Patterns need at least three fixed characters.
+- **Wildcard patterns**, for example `*Deliverio*`. Patterns need at least three fixed characters.
+- **Exceptions**, for example `*Deliverio Tools*`: matching names are never merged or renamed, whether they match by exact spelling, card prefix or pattern.
 - **Rename** keeps the old name as a spelling. Typing a name that already exists offers to **merge** into that account instead.
 - **Card prefixes** (for example `VISA `) are set once at the top; spellings with the prefix are implied and shown in grey.
 - **Own accounts** (asset and liability accounts, filter *Own accounts*) can get exact spellings too, for example the name a transfer to your savings account shows up under.

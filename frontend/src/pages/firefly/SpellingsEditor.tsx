@@ -72,7 +72,7 @@ export function SpellingsEditor({ a }: { a: FireflyCounterparty }) {
       )}
       {!a.own && <TagsInput size="xs" label={t("firefly.spellings.patterns")} description={t("firefly.spellings.patternsHint")}
         value={patterns} onChange={v => { setPatterns(v); setSaved(false); }} placeholder="*Deliverio*" />}
-      {!a.own && (patterns.length > 0 || excludes.length > 0) && (
+      {!a.own && (
         <TagsInput size="xs" label={t("firefly.spellings.excludes")} description={t("firefly.spellings.excludesHint")}
           value={excludes} onChange={v => { setExcludes(v); setSaved(false); }} placeholder="*Northgas Tools*" />
       )}
