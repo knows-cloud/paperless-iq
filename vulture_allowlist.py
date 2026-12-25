@@ -1,0 +1,53 @@
+# ruff: noqa
+"""Names vulture reports although they have to stay (D-39). Never imported.
+
+Entries match by name anywhere in backend/, so keep the list short. Route handlers,
+validators and Alembic are covered by ``[tool.vulture]`` in pyproject.toml.
+"""
+
+# --- False positives -----------------------------------------------------------------
+
+# AppState tasks: the shutdown loop in main.py reads them with getattr() by name.
+_.scheduler_task
+_.grooming_scan_task
+_.firefly_rematch_task
+_.firefly_merge_task
+_.session_expiry_task
+_.audit_cleanup_task
+_.embed_health_monitor_task
+_.daily_reembed_task
+_.content_drift_task
+
+# ORM columns.
+_.embed_dim
+_.first_seen_at
+_.account_name
+
+# Dataclass field filled from the vector payload; tests read it.
+_.tag_ids_json
+
+# Setting that only the frontend reads.
+_.vision_max_pages_warning
+
+# --- Not called by backend/ ------------------------------------------------------------
+# Real findings, kept until someone decides to wire them up or remove them.
+
+# Only tests call these.
+_.record_changes  # AuditLogService
+_.normkey  # firefly/aliases.py
+_.line_total  # firefly OrderItem
+_.reindex_all  # VectorStore protocol and its three stores
+_.update_config  # RateLimiter
+
+# translation.py as a whole: only tests use TranslationService.
+_.TranslationService
+_.load_cache
+_.retranslate
+_.get_string
+_.get_prompt
+_.strings
+
+# Look like missing calls rather than leftovers.
+_.mark_analyzed  # InboxMonitor.poll() never records last_analyzed_at
+_.submit_background  # nothing queues background work, so OllamaQueue never pauses any
+_.resume_background

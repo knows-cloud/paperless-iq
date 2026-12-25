@@ -34,7 +34,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.firefly.client import FireflyClient, FireflyError
+from backend.firefly.client import FireflyClient
 
 OWN_TYPES = ("asset", "liabilities")
 PREFIX = {"alias": "piq:alias ", "pattern": "piq:pattern ", "exclude": "piq:exclude "}
@@ -542,12 +542,3 @@ def plan_import(
     targets = set(merges.values())
     merges = {s: t for s, t in merges.items() if s not in targets}
     return new, errors, merges
-
-
-async def safe_get(client: FireflyClient, account_id: int) -> dict[str, Any] | None:
-    try:
-        return await client.get_account(account_id)
-    except FireflyError as exc:
-        if exc.status == 404:
-            return None
-        raise

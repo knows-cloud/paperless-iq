@@ -142,10 +142,6 @@ class FireflyClient:
         params = {"start": start, "end": end, "type": tx_type}
         return [g async for g in self._paged("/transactions", params, page_size=500)]
 
-    async def search_transactions(self, query: str) -> list[dict[str, Any]]:
-        """Firefly search syntax, e.g. ``description_contains:"AMZN" date_after:2026-01-01``."""
-        return [g async for g in self._paged("/search/transactions", {"query": query})]
-
     async def get_group(self, group_id: int | str) -> dict[str, Any]:
         return (await self._request("GET", f"/transactions/{group_id}")).get("data") or {}
 

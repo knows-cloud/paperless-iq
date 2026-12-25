@@ -80,31 +80,6 @@ class SearchResult(BaseModel):
     deeplink_url: str     # URL to document in Paperless NGX
 
 
-class UserPermissions(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    username: str
-    ng_admin: bool = False
-    can_access: bool = False
-    can_view_queue: bool = False
-    can_approve: bool = False
-    can_analyze: bool = False
-    can_discover: bool = False
-    can_settings: bool = False
-    can_groom: bool = False
-    updated_at: datetime | None = None
-
-
-class DocumentTrackingRecord(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    document_id: int
-    first_seen_at: datetime
-    last_analyzed_at: datetime | None = None
-    embedding_stored: bool = False
-    reembed_dirty_since: datetime | None = None
-
-
 class PaperlessIQConfig(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

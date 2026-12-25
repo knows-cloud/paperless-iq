@@ -433,3 +433,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** Copy-pasted and leftover code is a typical drift of AI-written changes. The existing clones are not worth a refactor of their own, so the gate only stops the share from growing.
 
 **Rule:** Do not raise `threshold`; merge the duplicate, and lower the value when clones are removed. The share is relative, so deleting a lot of unique code can also trip the gate — only then may it be re-measured, and the pull request has to say so.
+
+---
+
+## D-39 · Unused backend code is a CI gate (vulture)
+
+**Decision:** `uv run vulture` is a gate in `scripts/check.sh` and in the CI backend job. `[tool.vulture]` in `pyproject.toml` scans `backend/` (without the Alembic revisions) and skips route and middleware decorators, Pydantic validators and `model_config`. Every other name that has to stay is listed, with the reason, in `vulture_allowlist.py`.
+
+**Rationale:** Leftover code is a typical drift of AI-written changes. Tests are not scanned, so code that only a test calls is reported as well.
+
+**Rule:** Delete what vulture reports. Add an allowlist entry only when a framework or `getattr()` reaches the name, or when keeping it is a deliberate choice — and write down which. An entry matches by name across `backend/`, so it can hide a second unused definition with the same name.
