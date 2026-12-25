@@ -312,7 +312,7 @@ class PaperlessIQConfig(BaseModel):
     # only firefly_rerun_groups, "off" = never.
     firefly_rerun_mode: str = "auto"
     firefly_rerun_groups: list[str] = []          # used with firefly_rerun_mode "selected"
-    firefly_auto_merge: bool = False              # merge pattern matches as part of the run
+    firefly_auto_merge: bool = False              # merge/rename spelling and pattern matches in the run
     # Firefly rule group holding one "counterparty → category" rule per category.
     # PIQ owns this group: it reads and rewrites its rules, nothing else.
     firefly_counterparty_group: str = "PIQ – counterparty categories"

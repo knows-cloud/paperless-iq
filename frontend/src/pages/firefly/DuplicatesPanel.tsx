@@ -10,6 +10,7 @@ import { cleanestName, findByName, useCounterparties } from "./counterpartyNames
 interface MergeStats {
   merged: number;
   errors: Array<{ source: number; target: number; error: string }>;
+  renamed?: Array<{ id: number; name: string }>;
   backfill?: FireflyBackfillOffer[];
 }
 
@@ -124,6 +125,7 @@ export function DuplicatesPanel() {
       {lastMerge && (
         <Alert color={lastMerge.errors?.length ? "yellow" : "teal"} variant="light" mb="sm">
           {t("firefly.duplicates.done", { n: lastMerge.merged, failed: lastMerge.errors?.length ?? 0 })}
+          {!!lastMerge.renamed?.length && <Text size="sm">{t("firefly.duplicates.renamed", { n: lastMerge.renamed.length })}</Text>}
           {(lastMerge.errors ?? []).map(e => <Text key={`${e.source}`} size="xs">#{e.source} → #{e.target}: {e.error}</Text>)}
           <BackfillOffers offers={lastMerge.backfill ?? []} onError={setError} />
         </Alert>
@@ -150,7 +152,9 @@ export function DuplicatesPanel() {
                       <Table.Tr key={m.account.id}>
                         <Table.Td><Text size="sm">{m.account.name}</Text></Table.Td>
                         <Table.Td><Text size="xs" c="dimmed">→</Text></Table.Td>
-                        <Table.Td><Text size="sm" fw={500}>{m.owner.name}</Text></Table.Td>
+                        <Table.Td><Text size="sm" fw={500}>
+                          {m.action === "rename" ? t("firefly.duplicates.renameTo", { name: m.target_name }) : m.target_name}
+                        </Text></Table.Td>
                         <Table.Td><Text size="xs" c="dimmed" ff="monospace">{m.owner.patterns.join(", ")}</Text></Table.Td>
                       </Table.Tr>
                     ))}
