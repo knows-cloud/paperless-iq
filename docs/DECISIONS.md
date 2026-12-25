@@ -425,3 +425,11 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Known gaps** that an ignore only hides:
 - `BedrockKnowledgeBaseStore` implements only part of the `VectorStore` protocol (no `count`, `query_chunks`, `reset`, health probes and more), so callers of those fail with this backend (`vector_factory.py`).
 - With an LLM provider that cannot embed, `main.py` still builds the memory store, with `None` as its provider.
+
+## D-38 · Duplicate and dead code are CI gates; the duplication level is frozen
+
+**Decision:** `npm run jscpd` and `npm run knip` (both in `frontend/`) are gates in `scripts/check.sh` and in the CI frontend job. `frontend/.jscpd.json` scans `backend/` (without the Alembic revisions) and `frontend/src/` and fails when the share of duplicated lines exceeds `threshold`, which is set just above the level measured when the gate was added.
+
+**Rationale:** Copy-pasted and leftover code is a typical drift of AI-written changes. The existing clones are not worth a refactor of their own, so the gate only stops the share from growing.
+
+**Rule:** Do not raise `threshold`; merge the duplicate, and lower the value when clones are removed. The share is relative, so deleting a lot of unique code can also trip the gate — only then may it be re-measured, and the pull request has to say so.

@@ -1,0 +1,8 @@
+{
+  "path": ["../backend", "src"],
+  "format": ["python", "typescript", "tsx", "javascript", "jsx", "css"],
+  "ignore": ["**/alembic/versions/**"],
+  "reporters": ["console"],
+  "threshold": 1.24,
+  "failOnEmpty": true
+}
