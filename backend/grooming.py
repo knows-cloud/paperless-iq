@@ -119,10 +119,10 @@ def _entity_needs_rescan(
         return True
     last = _as_utc(row.last_scanned_at)
     updated = _as_utc(row.description_updated_at)
-    if updated is not None and updated > last:
+    if updated is not None and updated > last:  # pyright: ignore[reportOperatorIssue]  # last_scanned_at is set, see above
         return True  # description edited since last scan
     embed = _as_utc(latest_doc_embed)
-    return embed is not None and embed > last  # a document was re-embedded since last scan
+    return embed is not None and embed > last  # a document was re-embedded since last scan  # pyright: ignore[reportOperatorIssue]  # as above
 
 
 def _cosine(v1: list[float], v2: list[float]) -> float:
@@ -346,7 +346,7 @@ class GroomingService:
             item["document_count"] = item["document_count"] or 0
         return entities
 
-    async def sync_and_list_entities(self, entity_type: str) -> list[dict]:
+    async def sync_and_list_entities(self, entity_type: str) -> list[dict[str, Any]]:
         """Fetch entities from Paperless, sync to DB, return enriched list.
 
         ``entity_type`` is one of ``"tag"``, ``"correspondent"``, ``"document_type"``.
@@ -413,7 +413,7 @@ class GroomingService:
             })
         return out
 
-    async def update_entity(self, entity_type: str, entity_id: int, description: str | None, excluded: bool | None) -> dict:
+    async def update_entity(self, entity_type: str, entity_id: int, description: str | None, excluded: bool | None) -> dict[str, Any]:
         """PATCH an entity description row; re-embeds immediately on description change."""
         row = await self._db.get(EntityDescriptionORM, (entity_type, entity_id))
         if row is None:
@@ -584,7 +584,7 @@ class GroomingService:
         _generate_status["cancelled"] = True
 
     @staticmethod
-    def get_generate_status() -> dict:
+    def get_generate_status() -> dict[str, Any]:
         return dict(_generate_status)
 
     async def count_pending_generate(self, entity_type: str | None, overwrite: bool) -> int:
@@ -619,7 +619,7 @@ class GroomingService:
 
     # ── Deduplication ──────────────────────────────────────────────────────
 
-    async def get_dedup_candidates(self, entity_type: str) -> list[dict]:
+    async def get_dedup_candidates(self, entity_type: str) -> list[dict[str, Any]]:
         """Return duplicate clusters for the given entity type.
 
         Each cluster is ``{entities: [...], signal: "name"|"embedding", similarity: float}``.
@@ -628,7 +628,7 @@ class GroomingService:
         result = await self._db.execute(
             select(EntityDescriptionORM).where(EntityDescriptionORM.entity_type == entity_type)
         )
-        rows: list[EntityDescriptionORM] = result.scalars().all()
+        rows: list[EntityDescriptionORM] = list(result.scalars().all())
 
         dismissals = await self._db.execute(
             select(GroomingDismissalORM).where(
@@ -734,7 +734,7 @@ class GroomingService:
         keep_id: int,
         remove_ids: list[int],
         actor: str,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Merge remove_ids into keep_id in Paperless, delete losers, audit.
 
         Returns ``{"documents_updated": N, "entities_deleted": M}``.
@@ -946,7 +946,7 @@ class GroomingService:
             for row in rows:
                 if _scan_lock.locked():  # progress only for the real scan, not dry-run
                     _scan_status["current_entity"] = f"{entity_type}:{row.name_snapshot}"
-                vector = json.loads(row.embedding_json)
+                vector = json.loads(row.embedding_json)  # pyright: ignore[reportArgumentType]  # rows are filtered on it above
                 results = await self._vs.query_chunks_by_vector(vector, top_k)
 
                 doc_scores: dict[int, float] = {}
@@ -1077,7 +1077,7 @@ class GroomingService:
 
         return candidates, stats
 
-    async def run_scan_dry(self, entity_types: list[str]) -> list[dict]:
+    async def run_scan_dry(self, entity_types: list[str]) -> list[dict[str, Any]]:
         """Full scan without enqueueing — the threshold-calibration preview."""
         candidates, _stats = await self.collect_scan_candidates(entity_types)
         candidates.sort(key=lambda c: -c["distance"])
@@ -1295,7 +1295,7 @@ class GroomingService:
         return enqueued
 
     @staticmethod
-    def get_scan_status() -> dict:
+    def get_scan_status() -> dict[str, Any]:
         return dict(_scan_status)
 
     # ── Provider helpers ───────────────────────────────────────────────────

@@ -65,7 +65,7 @@ def _may_create(create_missing: CreateMissing, entity_type: str) -> bool:
     return bool(create_missing.get(entity_type, False))
 
 # Simple TTL cache for entity name→ID lookups (avoids re-fetching on every approve)
-_entity_cache: dict[str, tuple[float, dict[str, int]]] = {}
+_entity_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _CACHE_TTL = 60.0  # seconds
 
 
@@ -232,7 +232,7 @@ class ApprovalQueueService:
     async def approve(
         self,
         suggestion_id: UUID,
-        edits: dict | None = None,
+        edits: dict[str, Any] | None = None,
         change_source: str = "human",
         merge_tags: bool = False,
         create_missing: CreateMissing = False,

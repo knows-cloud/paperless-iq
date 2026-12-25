@@ -12,10 +12,10 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.firefly import mapping, splitter
@@ -161,7 +161,7 @@ async def run_matching(
     }
     if not rows:
         removed = await session.execute(delete(FireflyProposalORM).where(FireflyProposalORM.status == "pending"))
-        stats["proposals_removed"] = removed.rowcount or 0
+        stats["proposals_removed"] = cast(CursorResult[Any], removed).rowcount or 0
         return stats
 
     by_order: dict[str, list[FireflyOrderItemORM]] = defaultdict(list)
@@ -279,7 +279,7 @@ async def run_matching(
     stale = delete(FireflyProposalORM).where(FireflyProposalORM.status == "pending")
     if touched:
         stale = stale.where(FireflyProposalORM.tx_group_id.not_in(touched))
-    stats["proposals_removed"] = (await session.execute(stale)).rowcount or 0
+    stats["proposals_removed"] = cast(CursorResult[Any], await session.execute(stale)).rowcount or 0
     await session.flush()
     return stats
 

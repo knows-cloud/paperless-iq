@@ -75,8 +75,8 @@ def parse_group(group: dict[str, Any], pattern: re.Pattern[str], tz: ZoneInfo) -
     tx_type = str(first.get("type") or "")
     try:
         amount = sum((abs(Decimal(str(s.get("amount") or "0"))) for s in splits), Decimal(0)).quantize(CENT)
-        group_id = int(group.get("id"))
-        journal_id = int(first.get("transaction_journal_id"))
+        group_id = int(group.get("id"))  # pyright: ignore[reportArgumentType]  # None raises, caught
+        journal_id = int(first.get("transaction_journal_id"))  # pyright: ignore[reportArgumentType]  # None raises, caught
     except (InvalidOperation, TypeError, ValueError):
         return None
     d = local_date(str(first.get("date") or ""), tz)

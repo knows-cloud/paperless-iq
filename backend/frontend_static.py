@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 _FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
@@ -26,7 +26,7 @@ def mount_frontend(app: FastAPI) -> None:
         }
 
         @app.get("/{full_path:path}", include_in_schema=False)
-        async def serve_spa(full_path: str) -> HTMLResponse:
+        async def serve_spa(full_path: str) -> Response:
             """Serve the SPA index.html for any non-API route.
 
             index.html is served with Cache-Control: no-store so browsers (Safari,

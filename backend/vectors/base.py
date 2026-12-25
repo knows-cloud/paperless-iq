@@ -6,9 +6,9 @@ import asyncio
 import json
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, cast
 
 from backend.models import SearchResult
 from backend.protocols import LLMProvider, Reranker
@@ -61,7 +61,7 @@ class Candidate:
         return _deeplink(self.document_id)
 
 
-def _build_embed_prefix(metadata: dict) -> str:
+def _build_embed_prefix(metadata: dict[str, Any]) -> str:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
     """Build the metadata prefix prepended to every chunk before embedding.
 
     Captures WHO/WHAT the document is (title, type, correspondent, tags,
@@ -75,36 +75,38 @@ def _build_embed_prefix(metadata: dict) -> str:
         prefix_parts.append(f"Type: {metadata['document_type']}")
     if metadata.get("correspondent"):
         prefix_parts.append(f"From: {metadata['correspondent']}")
-    tags = metadata.get("tags") or []
+    tags: list[Any] | str = metadata.get("tags") or []
     if isinstance(tags, list) and any(tags):
         # Coerce defensively: callers should pass tag names, but a stray ID
         # (int) must not crash embedding for the whole document.
         prefix_parts.append(f"Tags: {', '.join(str(t) for t in tags if t)}")
-    for cf_name, cf_value in (metadata.get("custom_fields") or {}).items():
+    cf_values: dict[str, Any] = metadata.get("custom_fields") or {}
+    for cf_name, cf_value in cf_values.items():
         if cf_value is not None and str(cf_value).strip():
             prefix_parts.append(f"{cf_name}: {cf_value}")
     return "\n".join(prefix_parts) + "\n\n" if prefix_parts else ""
 
 
-def _build_base_meta(doc_id: int, metadata: dict) -> dict[str, Any]:
+def _build_base_meta(doc_id: int, metadata: dict[str, Any]) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
     """Per-chunk payload fields stored by every backend (shared shape).
 
     ``tag_ids_json`` is the canonical, migration-safe form of the document's
     tag IDs (Chroma metadata can't hold lists). Backends that can filter on
     arrays (Qdrant) derive a list from it; it powers ``exclude_tag_id``.
     """
+    tag_ids: list[Any] = metadata.get("tag_ids") or []
     return {
         "document_id": doc_id,
         "title": metadata.get("title", ""),
         "tags_json": json.dumps(metadata.get("tags", [])),
-        "tag_ids_json": json.dumps([int(t) for t in (metadata.get("tag_ids") or [])]),
+        "tag_ids_json": json.dumps([int(t) for t in tag_ids]),
         "correspondent": metadata.get("correspondent") or "",
         "document_type": metadata.get("document_type") or "",
         "custom_fields_json": json.dumps(metadata.get("custom_fields") or {}),
     }
 
 
-def _meta_has_tag(meta: dict, tag_id: int) -> bool:
+def _meta_has_tag(meta: Mapping[str, Any], tag_id: int) -> bool:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
     """True if the chunk's stored tag_ids_json contains ``tag_id``."""
     try:
         ids = json.loads(meta.get("tag_ids_json") or "[]")
@@ -190,6 +192,7 @@ def _aggregate_metadata(candidates: list[Candidate], top_n: int) -> dict[str, An
         seen_doc_ids.add(c.document_id)
         if len(seen_doc_ids) > top_n:
             break
+        tag_list: list[Any]
         try:
             tag_list = json.loads(c.tags_json)
         except (json.JSONDecodeError, TypeError):
@@ -199,6 +202,7 @@ def _aggregate_metadata(candidates: list[Candidate], top_n: int) -> dict[str, An
             correspondents.add(c.correspondent)
         if c.document_type:
             document_types.add(c.document_type)
+        cf_dict: dict[str, Any]
         try:
             cf_dict = json.loads(c.custom_fields_json)
         except (json.JSONDecodeError, TypeError):
@@ -215,7 +219,7 @@ def _aggregate_metadata(candidates: list[Candidate], top_n: int) -> dict[str, An
     }
 
 
-class _EmbeddingBackedStore:
+class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by sibling modules
     """Shared embedding and retrieval pipeline for stores that embed via an
     ``LLMProvider``.
 
@@ -241,7 +245,7 @@ class _EmbeddingBackedStore:
         limit: int,
         *,
         exclude_tag_id: int | None = None,
-        entity_filter: dict | None = None,
+        entity_filter: dict[str, Any] | None = None,
     ) -> list[Candidate]:
         """Up to ``limit`` chunks nearest to ``query`` (text or vector), best first."""
         raise NotImplementedError
@@ -279,7 +283,7 @@ class _EmbeddingBackedStore:
         self,
         vector: list[float],
         top_n_chunks: int,
-        entity_filter: dict | None = None,
+        entity_filter: dict[str, Any] | None = None,
     ) -> list[Candidate]:
         """Vector-input chunk query for the grooming scan — no embed, no rerank,
         no min score (scan thresholds need raw cosine-derived scores)."""
@@ -335,7 +339,10 @@ class _EmbeddingBackedStore:
             await asyncio.gather(*[_one(i, t) for i, t in enumerate(texts)])
             return results
 
-        batch_fn = self._llm.embed_batch  # type: ignore[attr-defined]
+        batch_fn = cast(
+            "Callable[[list[str]], Awaitable[list[list[float]]]]",
+            self._llm.embed_batch,  # type: ignore[attr-defined]
+        )
 
         async def _batch(start: int, group: list[str]) -> None:
             async with self._embed_sem:

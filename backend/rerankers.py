@@ -120,7 +120,7 @@ class LocalCrossEncoderReranker:
             if self._model is not None:  # another thread loaded it while we waited
                 return
             try:
-                from sentence_transformers import CrossEncoder
+                from sentence_transformers import CrossEncoder  # pyright: ignore[reportMissingImports]  # optional extra rerank-local
             except ImportError as exc:  # pragma: no cover - exercised via build_reranker
                 raise RuntimeError(
                     "The 'local' reranker needs optional dependencies. Install them with "

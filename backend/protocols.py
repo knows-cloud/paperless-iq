@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from backend.models import SearchResult
@@ -35,7 +35,7 @@ class LLMProvider(Protocol):
         self,
         prompt: str,
         max_tokens: int,
-        output_schema: dict | None = None,
+        output_schema: dict[str, Any] | None = None,
         images: list[bytes] | None = None,
     ) -> str:
         """Single-turn convenience wrapper — equivalent to chat([user_msg])."""

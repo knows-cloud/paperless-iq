@@ -277,7 +277,7 @@ def resolve_embed_provider(
     return None
 
 
-class ProviderRegistry(dict):
+class ProviderRegistry(dict[str, LLMProvider]):
     """Per-role provider resolution for one config snapshot.
 
     Subclasses ``dict`` and carries the ``{llm_provider_name: instance}`` entry

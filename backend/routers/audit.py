@@ -37,7 +37,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         document_title: str | None = Query(default=None, description="Substring match on document title"),
         page: int = Query(default=1, ge=1),
         page_size: int = Query(default=50, ge=1, le=200),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Query audit log entries with optional filters."""
         items, total = await svc.query(
             document_id=document_id,

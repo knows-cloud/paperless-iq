@@ -8,14 +8,19 @@ from datetime import UTC, datetime
 from sqlalchemy import update as sa_update
 
 from backend.database import AsyncSessionLocal
+from backend.memory_store import MemoryStore
 from backend.models import PaperlessIQConfig
-from backend.orm_models import UserMemoryORM
+from backend.orm_models import ConversationSessionORM, UserMemoryORM
+from backend.protocols import LLMProvider
 
 logger = logging.getLogger(__name__)
 
 
-async def _extract_memories_from_session(
-    session, provider, memory_store, config: PaperlessIQConfig
+async def _extract_memories_from_session(  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
+    session: ConversationSessionORM,
+    provider: LLMProvider,
+    memory_store: MemoryStore | None,
+    config: PaperlessIQConfig,
 ) -> int:
     """Extract memorable facts from a conversation session and persist them.
 

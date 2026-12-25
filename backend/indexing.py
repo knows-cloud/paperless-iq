@@ -282,7 +282,7 @@ async def _record_document_embed(
 async def schedule_reembed(
     doc_id: int,
     content: str,
-    meta: dict,
+    meta: dict[str, Any],
     vs: Any,
     source: str = "system",
 ) -> None:

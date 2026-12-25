@@ -11,12 +11,12 @@ import chromadb
 from backend.protocols import LLMProvider, Reranker
 from backend.vectors.base import (
     Candidate,
-    _build_base_meta,
-    _build_embed_prefix,
-    _EmbeddingBackedStore,
-    _meta_has_tag,
+    _build_base_meta,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _build_embed_prefix,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _EmbeddingBackedStore,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _meta_has_tag,  # pyright: ignore[reportPrivateUsage]  # package-internal
 )
-from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk
+from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk  # pyright: ignore[reportPrivateUsage]  # package-internal
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,8 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         # HNSW index configuration. ef_search is query-time; max_neighbors (M)
         # and ef_construction are build-time — they only take effect on a fresh
         # collection, so changing them requires reset()/reindex.
-        self._collection_config = {
+        # Any: chromadb wants its own TypedDict here.
+        self._collection_config: Any = {
             "hnsw": {
                 "space": "cosine",
                 "ef_search": hnsw_search_ef,
@@ -76,7 +77,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
             configuration=self._collection_config,
         )
 
-    async def upsert(self, doc_id: int, text: str, metadata: dict) -> None:
+    async def upsert(self, doc_id: int, text: str, metadata: dict[str, Any]) -> None:
         """Split document into chunks, embed all in parallel, and store with metadata."""
         # First delete any existing chunks for this document
         await self.delete(doc_id)
@@ -98,7 +99,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         ids: list[str] = []
         vectors: list[list[float]] = []
         documents: list[str] = []
-        metadatas: list[dict] = []
+        metadatas: list[dict[str, Any]] = []
         for i, (chunk, emb) in enumerate(zip(chunks, embeddings)):
             if emb is None:
                 continue
@@ -113,7 +114,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         await loop.run_in_executor(
             None,
             lambda: self._collection.upsert(
-                ids=ids, embeddings=vectors, documents=documents, metadatas=metadatas,
+                ids=ids, embeddings=vectors, documents=documents, metadatas=metadatas,  # pyright: ignore[reportArgumentType]  # chromadb stubs are invariant
             ),
         )
         logger.info("Upserted %d/%d chunks for document %d.", len(ids), total, doc_id)
@@ -149,7 +150,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         limit: int,
         *,
         exclude_tag_id: int | None = None,
-        entity_filter: dict | None = None,
+        entity_filter: dict[str, Any] | None = None,
     ) -> list[Candidate]:
         """Nearest chunks, scored ``1 - cosine_distance / 2``.
 
@@ -208,7 +209,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
             dist = distances[i] if i < len(distances) else 1.0
             candidates.append(Candidate.from_payload(
                 meta,
-                document_id=doc_id,
+                document_id=doc_id,  # pyright: ignore[reportArgumentType]  # stored as int
                 passage=documents[i] if i < len(documents) else "",
                 score=1.0 - (dist / 2.0),
             ))
@@ -233,12 +234,12 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         )
         doc_chunk_counts: dict[int, int] = {}
         doc_expected_chunks: dict[int, int] = {}
-        metadatas = existing.get("metadatas") or []
+        metadatas: list[Any] = existing.get("metadatas") or []
         for i, chunk_id in enumerate(existing.get("ids", [])):
             try:
                 doc_id_part = int(str(chunk_id).split("_")[0])
                 doc_chunk_counts[doc_id_part] = doc_chunk_counts.get(doc_id_part, 0) + 1
-                meta = metadatas[i] if i < len(metadatas) else {}
+                meta: Any = metadatas[i] if i < len(metadatas) else None
                 if meta and "total_chunks" in meta:
                     doc_expected_chunks[doc_id_part] = int(meta["total_chunks"])
             except (ValueError, IndexError):
@@ -305,7 +306,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         ids = [p["id"] for p in points]
         embeddings = [p["vector"] for p in points]
         documents = [p.get("document", "") for p in points]
-        metadatas = [p.get("metadata") or {} for p in points]
+        metadatas: list[Any] = [p.get("metadata") or {} for p in points]
         await loop.run_in_executor(
             None,
             lambda: self._collection.upsert(

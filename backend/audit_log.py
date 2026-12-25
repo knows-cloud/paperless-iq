@@ -180,14 +180,14 @@ class AuditLogService:
 
         where_clause = and_(*conditions) if conditions else True
 
-        count_q = select(func.count()).select_from(AuditLogORM).where(where_clause)
+        count_q = select(func.count()).select_from(AuditLogORM).where(where_clause)  # pyright: ignore[reportArgumentType]  # literal True is valid SQL
         count_result = await self._session.execute(count_q)
         total = count_result.scalar_one()
 
         offset = (page - 1) * page_size
         items_q = (
             select(AuditLogORM)
-            .where(where_clause)
+            .where(where_clause)  # pyright: ignore[reportArgumentType]  # literal True is valid SQL
             .order_by(AuditLogORM.changed_at.desc())
             .offset(offset)
             .limit(page_size)
@@ -221,7 +221,7 @@ class AuditLogService:
         where_clause = and_(*conditions) if conditions else True
         items_q = (
             select(AuditLogORM)
-            .where(where_clause)
+            .where(where_clause)  # pyright: ignore[reportArgumentType]  # literal True is valid SQL
             .order_by(AuditLogORM.changed_at.desc())
             .limit(max_rows)
         )

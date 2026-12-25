@@ -127,7 +127,7 @@ class ChromaMemoryStore(MemoryStore):
         )
         return [
             (mid, 1.0 - dist)
-            for mid, dist in zip(results["ids"][0], results["distances"][0])
+            for mid, dist in zip(results["ids"][0], results["distances"][0])  # pyright: ignore[reportOptionalSubscript]  # distances were requested
         ]
 
     async def dump_all(self) -> list[dict[str, Any]]:
@@ -279,7 +279,7 @@ class QdrantMemoryStore(MemoryStore):
                 payload = r.payload or {}
                 items.append({
                     "id": payload.get("memory_id", str(r.id)),
-                    "vector": [float(x) for x in r.vector],
+                    "vector": [float(x) for x in r.vector],  # pyright: ignore[reportArgumentType]  # unnamed dense vector
                     "text": payload.get("text", ""),
                 })
             if offset is None:

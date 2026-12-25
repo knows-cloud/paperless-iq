@@ -40,9 +40,25 @@ qdrant-hybrid = [
 dev = [
     "bandit>=1.9.4",
     "hypothesis>=6.165.3",
+    "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.3.0",
     "ruff>=0.16.2",
+]
+
+# Type check (D-37): basic everywhere, strict for the modules listed below.
+[tool.pyright]
+include = ["backend"]
+# Alembic-generated files have their own conventions.
+exclude = ["backend/alembic", "**/__pycache__"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+strict = [
+    "backend/paperless_client.py",
+    "backend/app_state.py",
+    "backend/vectors",
+    "backend/routers",
+    "backend/discovery",
 ]
 
 [tool.pytest.ini_options]

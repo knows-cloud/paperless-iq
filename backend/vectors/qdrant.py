@@ -6,16 +6,19 @@ import asyncio
 import json
 import logging
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from backend.protocols import LLMProvider, Reranker
 from backend.vectors.base import (
     Candidate,
-    _build_base_meta,
-    _build_embed_prefix,
-    _EmbeddingBackedStore,
+    _build_base_meta,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _build_embed_prefix,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _EmbeddingBackedStore,  # pyright: ignore[reportPrivateUsage]  # package-internal
 )
-from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk
+from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk  # pyright: ignore[reportPrivateUsage]  # package-internal
+
+if TYPE_CHECKING:
+    from qdrant_client import models
 
 logger = logging.getLogger(__name__)
 
@@ -86,11 +89,11 @@ class QdrantVectorStore(_EmbeddingBackedStore):
     def _point_id(doc_id: int, chunk_index: int) -> str:
         return str(uuid.uuid5(_QDRANT_POINT_NAMESPACE, f"{doc_id}_{chunk_index}"))
 
-    def _ensure_sparse_encoder(self):
+    def _ensure_sparse_encoder(self) -> Any:
         """Lazily load the fastembed sparse encoder (optional dependency)."""
         if self._sparse_encoder is None:
             try:
-                from fastembed import SparseTextEmbedding
+                from fastembed import SparseTextEmbedding  # pyright: ignore[reportMissingImports, reportUnknownVariableType]  # optional extra qdrant-hybrid
             except ImportError as exc:  # pragma: no cover - exercised via build path
                 raise RuntimeError(
                     "Hybrid search needs the sparse encoder. Install it with "
@@ -99,9 +102,9 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 ) from exc
             logger.info("Loading sparse encoder '%s' (first run downloads the model).", self._sparse_model)
             self._sparse_encoder = SparseTextEmbedding(self._sparse_model)
-        return self._sparse_encoder
+        return self._sparse_encoder  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]  # optional extra
 
-    async def _sparse_vectors(self, texts: list[str]) -> list:
+    async def _sparse_vectors(self, texts: list[str]) -> list[Any]:
         """Batch-encode texts to Qdrant SparseVectors (CPU encoder, off-loop)."""
         from qdrant_client import models
 
@@ -109,9 +112,9 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             return []
         loop = asyncio.get_running_loop()
 
-        def _encode():
+        def _encode() -> list[Any]:
             encoder = self._ensure_sparse_encoder()
-            out = []
+            out: list[Any] = []
             for emb in encoder.embed(texts):
                 indices = emb.indices.tolist() if hasattr(emb.indices, "tolist") else list(emb.indices)
                 values = emb.values.tolist() if hasattr(emb.values, "tolist") else list(emb.values)
@@ -195,7 +198,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=doc_id))]
         )
 
-    async def upsert(self, doc_id: int, text: str, metadata: dict) -> None:
+    async def upsert(self, doc_id: int, text: str, metadata: dict[str, Any]) -> None:
         """Chunk, embed in parallel under the semaphore, and bulk-upsert points."""
         from qdrant_client import models
 
@@ -266,7 +269,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         """Map cosine similarity [-1,1] to the [0,1] score Chroma uses, (cos+1)/2."""
         return max(0.0, min(1.0, (similarity + 1.0) / 2.0))
 
-    def _point_scores(self, points, *, fused: bool) -> list[float]:
+    def _point_scores(self, points: list[models.ScoredPoint], *, fused: bool) -> list[float]:
         """Normalised [0,1] score per point. Dense: (cos+1)/2. Hybrid: RRF fused
         scores aren't similarities, so min-max normalise them across the result
         set (best→1.0); ordering is preserved either way."""
@@ -280,7 +283,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             return [1.0 for _ in raw]
         return [(s - lo) / (hi - lo) for s in raw]
 
-    def _query_filter(self, exclude_tag_id: int | None, entity_filter: dict | None):
+    def _query_filter(self, exclude_tag_id: int | None, entity_filter: dict[str, Any] | None):
         from qdrant_client import models
 
         def match(key: str, value: Any):
@@ -307,7 +310,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         limit: int,
         *,
         exclude_tag_id: int | None = None,
-        entity_filter: dict | None = None,
+        entity_filter: dict[str, Any] | None = None,
     ) -> list[Candidate]:
         """Dense retrieval, or dense+sparse RRF for a text query with hybrid on.
 
@@ -451,7 +454,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 payload.pop("tag_ids", None)
                 points.append({
                     "id": logical_id,
-                    "vector": [float(x) for x in vec],
+                    "vector": [float(x) for x in vec],  # pyright: ignore[reportArgumentType]  # dense vector is flat floats
                     "document": document,
                     "metadata": payload,
                 })
@@ -473,16 +476,17 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         if self._hybrid_search:
             sparse_vecs = await self._sparse_vectors([p.get("document", "") for p in points])
 
-        structs = []
+        structs: list[Any] = []
         for idx, p in enumerate(points):
-            meta = dict(p.get("metadata") or {})
+            meta: dict[str, Any] = dict(p.get("metadata") or {})
             # Re-derive the Qdrant-only tag_ids list from the canonical json so
             # exclude_tag_id filtering keeps working after a migration.
+            tag_ids: list[Any]
             try:
                 tag_ids = json.loads(meta.get("tag_ids_json") or "[]")
             except (json.JSONDecodeError, TypeError):
                 tag_ids = []
-            payload = {
+            payload: dict[str, Any] = {
                 **meta, "tag_ids": tag_ids,
                 "passage": p.get("document", ""), "chunk_id": p["id"],
             }

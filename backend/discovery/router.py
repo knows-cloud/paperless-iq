@@ -23,11 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
 from backend.database import AsyncSessionLocal, get_session
-from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT
-from backend.discovery.service import _extract_memories_from_session
+from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.discovery.service import _extract_memories_from_session  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
-from backend.provider_registry import _llm_provider
-from backend.settings_service import _settings_svc
+from backend.provider_registry import _llm_provider  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vectors import Candidate
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         request: Request,
         q: str = Query(..., min_length=1, description="Natural language query"),
         top_n: int = Query(default=5, ge=1, le=50),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Search the document archive using semantic similarity."""
         vs = get_app_state(request.app).vector_store
         if vs is None:
@@ -84,7 +84,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.delete("/api/discover/sessions/{session_id}", tags=["search"],
                    dependencies=[Depends(require_perm("can_discover"))])
-    async def delete_discover_session(session_id: str, request: Request) -> dict:
+    async def delete_discover_session(session_id: str, request: Request) -> dict[str, Any]:
         """Close a Discovery session: extract long-term memories, then delete."""
         config = _settings_svc.config
         providers = get_app_state(request.app).providers
@@ -115,7 +115,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 dependencies=[Depends(require_perm("can_discover"))])
     async def list_memories(
         db: Annotated[AsyncSession, Depends(get_session)],
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """Return all stored long-term memory facts, newest first."""
         rows = await db.execute(select(UserMemoryORM).order_by(UserMemoryORM.created_at.desc()))
         return [
@@ -136,7 +136,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         body: MemoryUpdateBody,
         request: Request,
         db: Annotated[AsyncSession, Depends(get_session)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Edit the text of a memory and re-embed it."""
         memory_store = get_app_state(request.app).memory_store
         mem = await db.get(UserMemoryORM, memory_id)
@@ -161,7 +161,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         memory_id: str,
         request: Request,
         db: Annotated[AsyncSession, Depends(get_session)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Delete a single memory from both the DB and the vector store."""
         memory_store = get_app_state(request.app).memory_store
         await db.execute(sa_delete(UserMemoryORM).where(UserMemoryORM.id == memory_id))
@@ -178,7 +178,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def clear_all_memories(
         request: Request,
         db: Annotated[AsyncSession, Depends(get_session)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Delete every long-term memory from both the DB and the vector store."""
         memory_store = get_app_state(request.app).memory_store
         await db.execute(sa_delete(UserMemoryORM))
@@ -196,7 +196,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.post("/api/discover", tags=["search"],
                  dependencies=[Depends(require_perm("can_discover"))])
-    async def discover(body: DiscoverBody, request: Request) -> dict:
+    async def discover(body: DiscoverBody, request: Request) -> dict[str, Any]:
         """RAG-powered document discovery: find relevant docs and answer the question.
 
         1. Embeds the question and finds similar documents via vector store
@@ -376,7 +376,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         # Build source list in citation order so [1] → sources[0], [2] → sources[1], etc.
         # This guarantees the panel always has exactly as many entries as the highest citation number.
-        sources: list[dict] = []
+        sources: list[dict[str, Any]] = []
         for doc_id in seen_doc_ids:
             info = best_chunk_per_doc[doc_id]
             sources.append({
@@ -440,7 +440,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         if session_id is None:
             session_id = str(uuid4())
 
-        if session_id is not None:
+        if session_id is not None:  # pyright: ignore[reportUnnecessaryComparison]  # runtime guard kept
             new_turns: list[dict[str, str]] = [
                 *stored_turns,
                 {"role": "user", "content": body.question},

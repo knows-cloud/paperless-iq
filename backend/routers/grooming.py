@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app_state import get_app_state
 from backend.database import get_session
 from backend.grooming import GroomingService
-from backend.settings_service import _settings_svc
+from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 
 
 def _grooming_svc(
@@ -104,7 +104,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def grooming_list_entities(
         entity_type: str = Query(...),
         svc: GroomingService = Depends(_grooming_svc),
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """Sync entities from Paperless and return the enriched list."""
         _check_etype(entity_type)
         return await svc.sync_and_list_entities(entity_type)
@@ -116,7 +116,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         entity_id: int,
         body: EntityPatch,
         svc: GroomingService = Depends(_grooming_svc),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Update description and/or excluded flag for one entity."""
         _check_etype(entity_type)
         return await svc.update_entity(entity_type, entity_id, body.description, body.excluded)
@@ -126,7 +126,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def grooming_generate(
         body: GenerateBody,
         svc: GroomingService = Depends(_grooming_svc),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Generate LLM descriptions.
 
         - With ``entity_id``: generate for one entity (synchronous, returns immediately).
@@ -143,7 +143,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             return {"description": description}
 
         # Bulk generation
-        from backend.grooming import _generate_lock
+        from backend.grooming import _generate_lock  # pyright: ignore[reportPrivateUsage]  # package-internal
         if _generate_lock.locked():
             raise HTTPException(status_code=409, detail="Bulk generation already running.")
         count = await svc.count_pending_generate(body.entity_type, body.overwrite)
@@ -152,12 +152,12 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.get("/api/grooming/generate/status", tags=["grooming"],
              dependencies=[Depends(require_perm("can_groom"))])
-    async def grooming_generate_status() -> dict:
+    async def grooming_generate_status() -> dict[str, Any]:
         return GroomingService.get_generate_status()
 
     @router.post("/api/grooming/generate/cancel", tags=["grooming"],
               dependencies=[Depends(require_perm("can_groom"))])
-    async def grooming_generate_cancel(svc: GroomingService = Depends(_grooming_svc)) -> dict:
+    async def grooming_generate_cancel(svc: GroomingService = Depends(_grooming_svc)) -> dict[str, Any]:
         svc.cancel_bulk_generate()
         return {"detail": "Cancellation requested."}
 
@@ -168,7 +168,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def grooming_dedup_candidates(
         entity_type: str,
         svc: GroomingService = Depends(_grooming_svc),
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """Return duplicate clusters for the given entity type."""
         _check_etype(entity_type)
         return await svc.get_dedup_candidates(entity_type)
@@ -215,7 +215,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         body: MergeBody,
         request: Request,
         svc: GroomingService = Depends(_grooming_svc),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Merge entities: reassign documents from remove_ids to keep_id, delete losers."""
         _check_etype(entity_type)
         if not body.remove_ids:
@@ -240,7 +240,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         body: ScanBody,
         request: Request,
         svc: GroomingService = Depends(_grooming_svc),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Run the mismatch scan: dry_run returns the scored candidate list
         without enqueueing; otherwise a background task enqueues suggestions
         (202; 409 while one runs)."""
@@ -250,7 +250,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             raise HTTPException(status_code=400, detail="entity_types must not be empty")
         _check_scan_available(request)
 
-        from backend.grooming import _scan_lock
+        from backend.grooming import _scan_lock  # pyright: ignore[reportPrivateUsage]  # package-internal
         if _scan_lock.locked():
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A scan is already running.")
 
@@ -263,7 +263,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.get("/api/grooming/scan/status", tags=["grooming"],
              dependencies=[Depends(require_perm("can_groom"))])
-    async def grooming_scan_status() -> dict:
+    async def grooming_scan_status() -> dict[str, Any]:
         return GroomingService.get_scan_status()
 
     return router

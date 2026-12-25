@@ -14,7 +14,7 @@ import os
 import re as _re
 import time
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -24,18 +24,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
 from backend.audit_log import AuditLogService
-from backend.auth import _is_auth_required, check_webhook_secret, get_session_user
+from backend.auth import _is_auth_required, check_webhook_secret, get_session_user  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.database import AsyncSessionLocal, get_session
-from backend.indexing import _background_index, _flush_dirty_reembeds, _reindex_document
+from backend.indexing import _background_index, _flush_dirty_reembeds, _reindex_document  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.ollama_queue import OllamaQueue
 from backend.orm_models import DocumentTrackingORM, SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import VectorStore
-from backend.provider_registry import _llm_provider, _resolve_embed_provider
-from backend.routers.audit import _audit_service
-from backend.settings_service import _settings_svc
+from backend.provider_registry import _llm_provider, _resolve_embed_provider  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.routers.audit import _audit_service  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vector_migrate import migrate_embeddings, migrate_memories
-from backend.version import _get_app_version
+from backend.version import _get_app_version  # pyright: ignore[reportPrivateUsage]  # package-internal
 
 logger = logging.getLogger(__name__)
 
@@ -78,12 +78,12 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     router = APIRouter()
 
     @router.get("/health", tags=["system"])
-    async def health_check() -> dict:
+    async def health_check() -> dict[str, Any]:
         """Basic health check endpoint."""
         return {"status": "ok", "service": "paperless-iq"}
 
     @router.get("/api/version", tags=["system"])
-    async def get_version() -> dict:
+    async def get_version() -> dict[str, Any]:
         """Return the running app version and whether a newer release is available."""
         current = _get_app_version()
         latest = await _fetch_latest_release()
@@ -95,7 +95,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         return result
 
     @router.get("/api/status", tags=["system"])
-    async def get_status(request: Request) -> dict:
+    async def get_status(request: Request) -> dict[str, Any]:
         """Return system status indicators for the sidebar dashboard."""
         config = _settings_svc.config
         queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
@@ -210,7 +210,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def trigger_reindex(
         request: Request,
         svc: Annotated[AuditLogService, Depends(_audit_service)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Wipe the vector store and re-embed all documents from scratch.
 
         Always resets the collection first — this is required when the embedding
@@ -243,7 +243,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def migrate_vector_store(
         request: Request,
         svc: Annotated[AuditLogService, Depends(_audit_service)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Copy existing embeddings from the legacy local Chroma store into the
         currently-configured backend — without re-embedding. Use after switching to
         Qdrant to carry the index over, or to retry a migration that didn't complete
@@ -297,7 +297,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         request: Request,
         body: ReindexSinceRequest,
         svc: Annotated[AuditLogService, Depends(_audit_service)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Re-embed only documents modified on or after the given date.
 
         Useful for catching up after a period without live webhook re-indexing.
@@ -352,7 +352,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.post("/api/webhook/register", tags=["system"],
               dependencies=[Depends(require_perm("can_settings"))])
-    async def register_webhook(request: Request) -> dict:
+    async def register_webhook(request: Request) -> dict[str, Any]:
         """Create or update the 'Paperless IQ — Live Reindex' workflow in Paperless NGX.
 
         Idempotent: if a workflow with that exact name already exists it is updated
@@ -379,7 +379,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 status_code=502,
                 detail=f"Could not list Paperless NGX workflows: HTTP {exc.response.status_code}",
             ) from exc
-        existing_wf: dict | None = next(
+        existing_wf: dict[str, Any] | None = next(
             (w for w in existing if w.get("name") == _PAPERLESS_IQ_WORKFLOW_NAME),
             None,
         )
@@ -387,11 +387,11 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         # When updating, preserve existing trigger/action IDs so Paperless NGX
         # patches in place rather than deleting and recreating them.
-        triggers: list[dict] = [
+        triggers: list[dict[str, Any]] = [
             {"type": 2, "sources": [1, 2, 3]},  # document_added
             {"type": 3, "sources": [1, 2, 3]},  # document_updated
         ]
-        actions: list[dict] = [
+        actions: list[dict[str, Any]] = [
             {
                 "type": 4,
                 "webhook": {
@@ -412,7 +412,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 if i < len(actions) and a.get("id"):
                     actions[i]["id"] = a["id"]
                     # Also preserve the existing webhook sub-object ID
-                    existing_webhook = a.get("webhook") or {}
+                    existing_webhook: dict[str, Any] = a.get("webhook") or {}
                     if existing_webhook.get("id"):
                         actions[i]["webhook"]["id"] = existing_webhook["id"]
 
@@ -455,7 +455,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
 
     @router.post("/api/webhook/paperless", tags=["system"])
-    async def paperless_webhook(request: Request) -> dict:
+    async def paperless_webhook(request: Request) -> dict[str, Any]:
         """Receive a Paperless NGX webhook and re-index the affected document.
 
         This endpoint is intentionally unauthenticated so Paperless NGX can call it
@@ -500,13 +500,13 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
                 for key in ("document_id", "id", "pk"):
                     if key in form and not hasattr(form[key], "read"):
-                        doc_id = int(form[key])
+                        doc_id = int(form[key])  # pyright: ignore[reportArgumentType]  # not a file, checked above
                         break
                 if doc_id is None:
                     doc_json_str = form.get("document")
                     if doc_json_str and not hasattr(doc_json_str, "read"):
                         try:
-                            doc_data = _json.loads(doc_json_str)
+                            doc_data = _json.loads(doc_json_str)  # pyright: ignore[reportArgumentType]  # not a file
                             doc_id = doc_data.get("id") or doc_data.get("document_id")
                         except Exception:
                             pass
@@ -519,7 +519,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 len(raw), content_type, raw[:500],
             )
             try:
-                body = _json.loads(raw) if raw else {}
+                body: object = _json.loads(raw) if raw else {}
                 # Paperless NGX double-encodes the body template as a JSON string.
                 if isinstance(body, str):
                     body = _json.loads(body)
@@ -529,6 +529,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             if not isinstance(body, dict):
                 logger.warning("Webhook body parsed to unexpected type %s: %r", type(body), body)
                 return {"detail": "Unexpected payload type; skipped."}
+            body = cast(dict[str, Any], body)
             logger.info("Webhook payload: %s", body)
             raw_id = body.get("document_id") or body.get("id")
             if raw_id:
@@ -571,7 +572,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.get("/api/embeddings/pending", tags=["embeddings"],
              dependencies=[Depends(require_perm("can_settings"))])
-    async def get_pending_reembeds(session: AsyncSession = Depends(get_session)) -> dict:
+    async def get_pending_reembeds(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
         """Return count and oldest dirty timestamp for deferred re-embeds."""
         result = await session.execute(
             select(DocumentTrackingORM).where(DocumentTrackingORM.reembed_dirty_since.isnot(None))
@@ -585,7 +586,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.post("/api/embeddings/refresh", tags=["embeddings"],
               dependencies=[Depends(require_perm("can_settings"))])
-    async def trigger_embed_refresh(request: Request) -> dict:
+    async def trigger_embed_refresh(request: Request) -> dict[str, Any]:
         """Flush all deferred re-embeds now (409 if a flush is already running)."""
         if _embed_flush_lock.locked():
             raise HTTPException(status_code=409, detail="Re-embed flush already running.")

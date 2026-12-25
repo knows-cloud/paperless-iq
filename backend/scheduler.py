@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from fastapi import FastAPI
 from sqlalchemy import delete as sa_delete
@@ -51,8 +51,9 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
     """Build the ``(fetch_inbox_docs, submit_for_analysis)`` closures shared by
     the inbox poller and the scheduled (cron) batch run."""
     config = _settings_svc.config
-    paperless_client: PaperlessNGXClient | None = get_app_state(app).paperless_client
-    manual_svc: ManualAnalysisService | None = get_app_state(app).manual_analysis_svc
+    # Both callers return early when either service is missing.
+    paperless_client = cast(PaperlessNGXClient, get_app_state(app).paperless_client)
+    manual_svc = cast(ManualAnalysisService, get_app_state(app).manual_analysis_svc)
     inbox_tag_id = config.inbox_tag_id
 
     async def fetch_inbox_docs() -> list[int]:
@@ -196,7 +197,7 @@ async def _cron_loop(
                 if expr and next_run is None:
                     logger.warning("%s: invalid cron %r — schedule disabled.", name, expr)
                 elif expr:
-                    logger.info("%s: scheduled (next run %s).", name, next_run.isoformat())
+                    logger.info("%s: scheduled (next run %s).", name, next_run.isoformat())  # pyright: ignore[reportOptionalMemberAccess]  # None handled above
             if next_run is not None and datetime.now(UTC) >= next_run:
                 logger.info("%s: cron due — running.", name)
                 await run_job()
