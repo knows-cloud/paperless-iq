@@ -36,11 +36,16 @@ graph TD
 
 ### `backend/main.py`
 The FastAPI application entry-point. Contains:
-- HTTP route handlers (`@app.get/post/put/delete`), except those in a router package (`discovery/`, `firefly/`, `routers/`)
+- Logging setup, the `FastAPI` app and one `include_router` per router module; no route handlers or loops (D-33)
 - `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, settings seed, launch of the background tasks
-- The auth and rate-limit middleware and `require_perm`
+- The CORS, auth and rate-limit middleware
 
-The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `indexing.py`, `scheduler.py`, `discovery/router.py`, `routers/grooming.py`, `routers/settings.py` and `routers/users.py` share it.
+The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `permissions.py`, `indexing.py`, `scheduler.py`, `discovery/router.py`, `routers/grooming.py`, `routers/settings.py`, `routers/system.py` and `routers/users.py` share it.
+
+### `backend/permissions.py`, `backend/frontend_static.py`, `backend/version.py`
+- `permissions.py` — `require_perm(*perms)` (route dependency), `_check_can_access()` (base check of the auth middleware) and `_MODULE_PERMS` (permissions tied to a module switch)
+- `frontend_static.py` — `mount_frontend(app)` serves the built SPA; call it after all routers, its route catches every path
+- `version.py` — `_get_app_version()`
 
 ### `backend/routers/`
 Each module exposes `make_router(require_perm)` (`documents.py` also takes the app, for its routes without a `Request`); `main.py` includes the router.
@@ -49,6 +54,8 @@ Each module exposes `make_router(require_perm)` (`documents.py` also takes the a
 - `grooming.py` — `/api/grooming/*` (entities, description generation, dedup, merge, mismatch scan), all behind `can_groom`
 - `settings.py` — `GET`/`PUT /api/settings` (a save rebuilds providers, stores and the inbox poller), `/api/config/export` and `/import`, `/api/translate-prompt`, all behind `can_settings`; `/api/theme` needs no extra permission
 - `users.py` — `/api/auth/login`, `/logout`, `/me` (login upserts the `user_permissions` row) and `/api/piq-users*` (own permissions; listing and editing need `can_settings`)
+- `audit.py` — `/api/audit` (query) and `/api/audit/export` (`can_settings`)
+- `system.py` — `/health`, `/api/version`, `/api/status`, `/api/reindex` and `/api/reindex/since`, `/api/vector/migrate`, `/api/webhook/register` and `/api/webhook/paperless`, `/api/embeddings/pending` and `/api/embeddings/refresh`
 
 ### `backend/indexing.py`
 - `_background_index(paperless_client, vector_store, config, queue)` — embeds every processed document that is not in the store yet; `_heal_dim_mismatch()` resets the store first when the embedding dimension changed
@@ -340,7 +347,7 @@ This means every save is a full replacement — the backend receives the complet
 - Public paths exempt from auth: `/api/auth/*`, `/api/status`, `/api/theme`, `/api/logos`, `/health`.
 
 ### Authorisation
-- `require_perm(*perms)` in `main.py` is a FastAPI dependency factory. It checks that the authenticated user has **any** of the listed permission flags in their `user_permissions` row.
+- `require_perm(*perms)` in `permissions.py` is a FastAPI dependency factory. It checks that the authenticated user has **any** of the listed permission flags in their `user_permissions` row.
 - `sync_ng_admins=True` (default): Paperless NGX superusers/staff are auto-granted full PIQ access on login without manual permission grants (solves the bootstrap problem).
 - The `can_access` base check runs in `auth_middleware` using a fresh `AsyncSessionLocal()` session — it cannot use `Depends(get_session)` because middleware runs outside the request dependency graph.
 - All per-route permission checks use `Depends(require_perm(...))` with `Depends(get_session)` — never `AsyncSessionLocal()`.

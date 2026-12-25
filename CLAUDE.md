@@ -51,11 +51,12 @@ Do not reorder steps 2 and 3.
 
 ```
 backend/
-  main.py            — HTTP routes (except router packages) + lifespan (starts the background tasks)
+  main.py            — logging setup, lifespan (starts the background tasks), middleware, include_router (D-33)
+  permissions.py     — require_perm, base access check, module permission gates
   indexing.py        — vector indexing, schedule_reembed(), drift re-index (D-22)
   scheduler.py       — every background loop + cron loop (D-02, D-31)
   discovery/         — router.py (make_router: search, chat, sessions, memories), service.py, prompts.py
-  routers/           — documents.py (document proxy, Paperless lists, analyze), queue.py (queue, tracking, re-analyze), grooming.py, settings.py (settings, config export/import, translate, theme), users.py (auth, PIQ users); each has make_router(require_perm, …)
+  routers/           — documents.py (document proxy, Paperless lists, analyze), queue.py (queue, tracking, re-analyze), grooming.py, settings.py (settings, config export/import, translate, theme), users.py (auth, PIQ users), audit.py (audit log), system.py (health, version, status, reindex, migration, webhook, embeddings); each has make_router(require_perm, …)
   app_state.py       — AppState + get_app_state(app): the only way to reach app.state (D-30)
   analyzer.py        — DocumentAnalyzer pipeline (fetch → prompt → LLM → persist)
   paperless_client.py — PaperlessNGXClient: the one way to talk to Paperless (D-15)
