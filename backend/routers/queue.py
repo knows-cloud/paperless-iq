@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
 from typing import Annotated, Any, cast
@@ -20,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService
+from backend.background import spawn
 from backend.database import AsyncSessionLocal, get_session
 from backend.indexing import schedule_reembed
 from backend.manual_analysis import ManualAnalysisService
@@ -119,7 +119,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                         await schedule_reembed(result.document_id, content, meta, vs, source="approval")
                 except Exception:
                     logger.debug("Post-approve indexing failed for doc %d", result.document_id, exc_info=True)
-            asyncio.create_task(_index_bg())
+            spawn(_index_bg())
 
         return result
 
@@ -344,7 +344,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 except Exception:
                     logger.exception("Re-analysis failed for doc %d (original kept)", doc_id)
 
-        asyncio.create_task(_reanalyze_bg())
+        spawn(_reanalyze_bg())
         return {"detail": f"Re-analyzing {len(items)} documents in background."}
 
     return router

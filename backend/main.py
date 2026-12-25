@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 
 from backend.app_state import get_app_state
 from backend.auth import _is_auth_required, require_auth
+from backend.background import spawn
 from backend.discovery.router import make_router as _make_discovery_router
 from backend.firefly.router import make_router as _make_firefly_router
 from backend.frontend_static import mount_frontend
@@ -203,7 +204,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         # Start background indexing of existing processed documents
         if vector_store and paperless_client:
             await _heal_dim_mismatch(vector_store, embed_provider)
-            asyncio.create_task(_background_index(paperless_client, vector_store, config, ollama_queue))
+            spawn(_background_index(paperless_client, vector_store, config, ollama_queue))
             get_app_state(app).embed_health_monitor_task = asyncio.create_task(
                 _embed_health_monitor(app, ollama_queue)
             )

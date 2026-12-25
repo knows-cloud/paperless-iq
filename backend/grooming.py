@@ -24,6 +24,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.background import spawn
 from backend.models import PaperlessIQConfig
 from backend.orm_models import (
     AuditLogORM,
@@ -545,7 +546,7 @@ class GroomingService:
         """Start background bulk generation task (409 if already running)."""
         if _generate_lock.locked():
             raise RuntimeError("generation_running")
-        asyncio.create_task(self._bulk_generate_bg(entity_type, overwrite))
+        spawn(self._bulk_generate_bg(entity_type, overwrite))
 
     async def _bulk_generate_bg(self, entity_type: str | None, overwrite: bool) -> None:
         global _generate_status
@@ -1101,7 +1102,7 @@ class GroomingService:
         """Start the background scan task (409 via RuntimeError if running)."""
         if _scan_lock.locked():
             raise RuntimeError("scan_running")
-        asyncio.create_task(self._scan_bg(entity_types, incremental))
+        spawn(self._scan_bg(entity_types, incremental))
 
     async def _scan_bg(self, entity_types: list[str], incremental: bool = False) -> None:
         async with _scan_lock:

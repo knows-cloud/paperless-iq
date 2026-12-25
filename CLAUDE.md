@@ -55,6 +55,7 @@ backend/
   permissions.py     — require_perm, base access check, module permission gates
   frontend_static.py — mount_frontend(app): serves the built SPA, registered last
   version.py         — _get_app_version(): installed package version
+  background.py      — spawn(coro): the way to start fire-and-forget work
   indexing.py        — vector indexing, schedule_reembed(), drift re-index (D-22)
   scheduler.py       — every background loop + cron loop (D-02, D-31)
   discovery/         — router.py (make_router: search, chat, sessions, memories), service.py, prompts.py
