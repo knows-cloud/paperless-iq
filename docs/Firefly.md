@@ -44,14 +44,15 @@ Give a counterparty a category (and tags) and Paperless IQ maintains one Firefly
 Banks spell the same merchant in many ways (`VISA CORNER BAKERY 0815 MAIN ST`, `Corner Bakery`, …). Expand a row to manage its **canonical name** and the spellings that belong to it:
 
 - **Exact spellings** — strings exactly as they appear in bank texts.
-- **Wildcard patterns** with optional **exceptions**, for example `*Deliverio*` except `*Deliverio Tools*`. Patterns need at least three fixed characters.
+- **Wildcard patterns**, for example `*Deliverio*`. Patterns need at least three fixed characters.
+- **Exceptions**, for example `*Deliverio Tools*`: matching names are never merged or renamed, whether they match by exact spelling, card prefix or pattern.
 - **Rename** keeps the old name as a spelling. Typing a name that already exists offers to **merge** into that account instead.
 - **Card prefixes** (for example `VISA `) are set once at the top; spellings with the prefix are implied and shown in grey.
 - **Own accounts** (asset and liability accounts, filter *Own accounts*) can get exact spellings too, for example the name a transfer to your savings account shows up under.
 
 Spellings are stored as `piq:alias` / `piq:pattern` / `piq:exclude` lines in the Firefly account notes, so they stay with your Firefly data. Firefly's Data Importer only matches exact names; import tooling that builds the importer's account mapping can read the `piq:alias` lines (see [[Settings]] for the format).
 
-**Find duplicates** suggests accounts that are probably the same counterparty (equal names after removing card prefixes, legal forms and order numbers) and accounts that match another account's pattern. Pick the name to keep and merge: every booking is moved, spellings and the category rule are folded into the remaining account, and the merged account is deleted once it is empty.
+**Find duplicates** suggests accounts that are probably the same counterparty (equal names after removing card prefixes, legal forms and order numbers, or a short name of at least four characters whose words start the longer one) and lists the accounts that match another account's spellings or patterns, with what would happen to each (merge or rename). Similar names are only suggestions. Pick the name to keep and merge: every booking is moved, spellings and the category rule are folded into the remaining account, and the merged account is deleted once it is empty.
 
 ### Existing bookings without category
 
@@ -61,7 +62,7 @@ A rule only fires for **new** bookings. So when you save a rule, Paperless IQ co
 
 Under **Settings → Firefly III → Data exchange (CSV)** you can export and import the category rules and, separately, the spellings as CSV. Imports always show a check first; if a spelling already belongs to an automatically created duplicate account, the import offers to merge those duplicates first. Exports neutralise values that a spreadsheet would treat as formulas.
 
-> **Refunds from an expense account.** The Data Importer maps a name to one account regardless of direction. When a merchant you pay also sends you money, a deposit "from" an expense account is rejected by Firefly. Create a revenue account for it and give it the same exact spelling — expense and revenue accounts may share a spelling, so import tooling can map incoming payments to the revenue account.
+> **Refunds from an expense account.** The Data Importer maps a name to one account regardless of direction, and a deposit cannot come "from" an expense account. Older importer versions reported an error; newer ones create a new revenue account named after the raw bank text. **Apply all** under *Find duplicates* (or the automation step, if enabled) folds that account into your revenue account of the same name, or renames it if you have none. To prevent it at import time, give the revenue account the same exact spelling — expense and revenue accounts may share one.
 
 ---
 
@@ -79,7 +80,7 @@ The **Automation** tab runs a fixed pipeline over the last days of bookings (def
 1. **Description rules** — clean up bank texts. A rule takes the text after a marker (optionally up to a second marker) as the new description and can keep the original in the notes. Example: *contains* `purpose:`, *after* `purpose:` turns `mandateref:…,purpose:Rent March` into `Rent March`.
 2. **Re-run Firefly rules** — Firefly applies its rules when a booking is created, while it still has the raw bank text. After descriptions changed, the rules run again over those days so rules that match the clean text fire too. *Automatic* runs every active rule group except groups whose actions would apply twice (appending text, switching accounts, piggy banks — they are listed in the result); you can also pick groups or turn it off.
 3. **Split rules** — split a single payment whose text contains several amounts, such as a loan instalment `Principal {principal} Interest {interest}`. Each placeholder becomes a split with its own account, category and tags. It only splits when the amounts add up to the booking exactly.
-4. **Merge pattern matches** (optional) — fold newly created accounts into the account whose pattern they match.
+4. **Merge spelling and pattern matches** (optional) — fold newly created accounts into the account whose spelling or pattern they match, or rename them (refunds, see above). The dry run lists both. Moved bookings get no category from this step.
 
 Rules use plain text and fixed amount placeholders — no regular expressions. Use **Try with sample text** in the rule editor to check a rule against a pasted booking text, **Test** to preview a rule on real bookings, and **Dry run** to see the whole pipeline without writing. Every change appears in the change list and can be undone individually.
 

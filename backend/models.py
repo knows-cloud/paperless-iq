@@ -304,7 +304,7 @@ class PaperlessIQConfig(BaseModel):
     firefly_llm_fallback: bool = False
     firefly_rematch_cron: str | None = None  # re-match orders whose bank booking arrived later
     # Post-import automation (description rules → re-run rule groups → split rules →
-    # pattern merge), best shortly after the daily bank import. Empty = manual only.
+    # merge/rename by spelling or pattern), best shortly after the daily bank import. Empty = manual only.
     firefly_automation_cron: str | None = None
     firefly_automation_days: int = 14            # look-back window for every step
     # After description rules changed bookings, Firefly's rules run again on them:
@@ -312,7 +312,7 @@ class PaperlessIQConfig(BaseModel):
     # only firefly_rerun_groups, "off" = never.
     firefly_rerun_mode: str = "auto"
     firefly_rerun_groups: list[str] = []          # used with firefly_rerun_mode "selected"
-    firefly_auto_merge: bool = False              # merge pattern matches as part of the run
+    firefly_auto_merge: bool = False              # merge/rename spelling and pattern matches in the run
     # Firefly rule group holding one "counterparty → category" rule per category.
     # PIQ owns this group: it reads and rewrites its rules, nothing else.
     firefly_counterparty_group: str = "PIQ – counterparty categories"

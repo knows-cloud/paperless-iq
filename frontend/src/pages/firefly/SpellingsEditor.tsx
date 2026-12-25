@@ -62,7 +62,7 @@ export function SpellingsEditor({ a }: { a: FireflyCounterparty }) {
       </Group>
       <Text size="xs" c="dimmed">{t(existing ? "firefly.spellings.mergeHint" : "firefly.spellings.renameHint")}</Text>
       {merge.isSuccess && <Text size="xs" c="teal">{t("firefly.spellings.mergeStarted")}</Text>}
-      <TagsInput size="xs" label={t("firefly.spellings.aliases")} description={t("firefly.spellings.aliasesHint")}
+      <TagsInput size="xs" label={t("firefly.spellings.aliases")} description={[t("firefly.spellings.aliasesHint"), !a.own && t("firefly.spellings.aliasesApplied")].filter(Boolean).join(" ")}
         value={aliases} onChange={v => { setAliases(v); setSaved(false); }} splitChars={["\n"]} clearable />
       {implied.length > 0 && (
         <Text size="xs" c="dimmed">
@@ -72,7 +72,7 @@ export function SpellingsEditor({ a }: { a: FireflyCounterparty }) {
       )}
       {!a.own && <TagsInput size="xs" label={t("firefly.spellings.patterns")} description={t("firefly.spellings.patternsHint")}
         value={patterns} onChange={v => { setPatterns(v); setSaved(false); }} placeholder="*Deliverio*" />}
-      {!a.own && (patterns.length > 0 || excludes.length > 0) && (
+      {!a.own && (
         <TagsInput size="xs" label={t("firefly.spellings.excludes")} description={t("firefly.spellings.excludesHint")}
           value={excludes} onChange={v => { setExcludes(v); setSaved(false); }} placeholder="*Northgas Tools*" />
       )}

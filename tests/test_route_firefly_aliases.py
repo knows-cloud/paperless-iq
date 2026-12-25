@@ -8,10 +8,12 @@ from typing import ClassVar
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.firefly import aliases as al
 from backend.firefly.client import FireflyError
+from backend.orm_models import AuditLogORM
 
 
 def _acc(aid, name, kind="expense", notes=None):
@@ -399,3 +401,150 @@ async def test_own_accounts_take_unique_aliases_only(app_client, ff) -> None:
     assert (await app_client.put("/api/firefly/counterparties/30", json={"category": "x"})).status_code == 404
     d = (await app_client.get("/api/firefly/counterparties/duplicates")).json()
     assert all(a["id"] != 30 for g in d["groups"] for a in g)
+
+
+# ── spellings after the import ───────────────────────────────────────────────
+
+RAW = "VISA EXAMPLESTORE.COM XY"
+
+
+def _cp(aid, name, kind="expense", aliases=(), patterns=(), excludes=(), own=False):
+    return {"id": aid, "name": name, "type": kind, "own": own, "aliases": list(aliases),
+            "patterns": list(patterns), "excludes": list(excludes)}
+
+
+def _plan(*accounts, prefixes=("VISA ",)):
+    return [(m.account["id"], m.target_id, m.name) for m in al.plan_matches(list(accounts), list(prefixes))]
+
+
+def test_plan_matches_alias_and_prefix_variant_of_same_type() -> None:
+    shop = _cp(1, "Examplestore", aliases=["EXAMPLESTORE Online"])
+    assert _plan(shop, _cp(2, "examplestore  online")) == [(2, 1, "Examplestore")]
+    assert _plan(shop, _cp(2, "VISA Examplestore")) == [(2, 1, "Examplestore")]
+    assert _plan(shop, _cp(2, "Visa EXAMPLESTORE Online")) == [(2, 1, "Examplestore")]
+    assert _plan(shop, _cp(2, "VISA Examplestore"), prefixes=()) == []
+
+
+def test_plan_matches_refunds_across_types() -> None:
+    owner = _cp(1, "Examplestore", aliases=[RAW])
+    new = _cp(3, RAW, "revenue")
+    assert _plan(owner, _cp(2, "Examplestore", "revenue"), new) == [(3, 2, "Examplestore")]
+    assert _plan(owner, new) == [(3, None, "Examplestore")]
+    # two new accounts for one merchant: rename the first, merge the second into it
+    second = _cp(4, "VISA Examplestore", "revenue")
+    assert _plan(owner, new, second) == [(3, None, "Examplestore"), (4, 3, "Examplestore")]
+    # the same-named account of the other direction is already right
+    pattern = _cp(1, "Examplestore", patterns=["*examplestore*"])
+    assert _plan(pattern, _cp(2, "Examplestore", "revenue")) == []
+    # the owner's name is another account's spelling: renaming would make it ambiguous
+    assert _plan(owner, _cp(5, "Example Holding", "revenue", aliases=["Examplestore"]), new) == []
+
+
+def test_plan_matches_ranking_and_ambiguity() -> None:
+    exact = _cp(1, "Examplestore", aliases=[RAW])
+    broad = _cp(2, "Other Shop", patterns=["*examplestore*"])
+    assert _plan(broad, exact, _cp(3, RAW)) == [(3, 1, "Examplestore")]
+    # a same-type pattern beats an exact spelling of the other type
+    assert _plan(exact, _cp(2, "Refunds", "revenue", patterns=["*examplestore*"]),
+                 _cp(3, RAW, "revenue")) == [(3, 2, "Refunds")]
+    both = [_cp(1, "Shop A", patterns=["*examplestore*"]), _cp(2, "Shop B", patterns=["*examplestore*"])]
+    assert _plan(*both, _cp(3, RAW)) == []
+    assert _plan(*both, _cp(3, RAW, "revenue")) == []
+
+
+def test_plan_matches_exclude_curated_and_own_accounts() -> None:
+    owner = _cp(1, "Examplestore", aliases=[RAW], excludes=["*.COM*"])
+    assert _plan(owner, _cp(2, RAW)) == []
+    assert _plan(owner, _cp(2, RAW, "revenue")) == []
+    owner = _cp(1, "Examplestore", aliases=[RAW])
+    assert _plan(owner, _cp(2, "Examplestore", "revenue", excludes=["*.COM*"]), _cp(3, RAW, "revenue")) == []
+    assert _plan(owner, _cp(2, RAW, "revenue", aliases=["x y z"])) == []  # curated candidate
+    assert _plan(owner, _cp(2, RAW, "asset", own=True)) == []
+    assert _plan(_cp(1, "Savings", "asset", aliases=[RAW], own=True), _cp(2, RAW)) == []
+
+
+def test_duplicate_groups_join_short_names_by_whole_words() -> None:
+    groups = al.duplicate_groups([
+        _cp(1, "Exmpl"), _cp(2, "VISA EXMPL.COM XY"), _cp(3, "Exmplary Foods"),
+        _cp(4, "Abc"), _cp(5, "Abc Trading"),  # key below WORD_PREFIX_MIN
+    ])
+    assert [sorted(x["id"] for x in g) for g in groups] == [[1, 2]]
+
+
+def _refund_fixture(with_revenue_twin: bool) -> None:
+    accounts = [_acc(20, "Examplestore", notes=f"piq:alias {RAW}"), _acc(22, RAW, "revenue")]
+    if with_revenue_twin:
+        accounts.append(_acc(21, "Examplestore", "revenue"))
+    FakeFirefly.accounts = {a["id"]: a for a in accounts}
+    FakeFirefly.tx = {"9": {"id": "9", "attributes": {
+        "group_title": None, "transactions": [_tx(900, "deposit", 22)]}}}
+
+
+@pytest.mark.asyncio
+async def test_refund_account_is_merged_into_the_revenue_twin(app_client, ff) -> None:
+    _refund_fixture(with_revenue_twin=True)
+    expense = copy.deepcopy(FakeFirefly.accounts["20"])
+    await app_client.post("/api/firefly/counterparties/auto-merge")
+    st = await _job(app_client)
+    assert st["merged"] == 1 and st["renamed"] == [] and st["errors"] == []
+    assert FakeFirefly.tx["9"]["attributes"]["transactions"][0]["source_id"] == "21"
+    assert "22" not in FakeFirefly.accounts and FakeFirefly.accounts["20"] == expense
+
+
+@pytest.mark.asyncio
+async def test_refund_account_is_renamed_once_and_audited(app_client, ff) -> None:
+    _refund_fixture(with_revenue_twin=False)
+    d = (await app_client.get("/api/firefly/counterparties/duplicates")).json()
+    assert [(m["account"]["id"], m["action"], m["target_name"]) for m in d["pattern_matches"]] == [
+        (22, "rename", "Examplestore")]
+    await app_client.post("/api/firefly/counterparties/auto-merge")
+    st = await _job(app_client)
+    assert st["renamed"] == [{"id": 22, "name": "Examplestore"}] and st["merged"] == 0
+    attrs = FakeFirefly.accounts["22"]["attributes"]
+    assert attrs["name"] == "Examplestore" and al.parse_notes(attrs["notes"])[0].alias == [RAW]
+    async with ff() as db:
+        texts = (await db.execute(select(AuditLogORM.new_value))).scalars().all()
+    assert any(t.startswith("Renamed from") for t in texts)
+
+    writes = len(FakeFirefly.calls)
+    await app_client.post("/api/firefly/counterparties/auto-merge")
+    st = await _job(app_client)
+    assert st["merged"] == 0 and st["renamed"] == [] and len(FakeFirefly.calls) == writes
+
+
+@pytest.mark.asyncio
+async def test_failed_rename_blocks_the_dependent_merge(app_client, ff) -> None:
+    _refund_fixture(with_revenue_twin=False)
+    FakeFirefly.prefs[al.PREFIX_PREFERENCE] = ["VISA "]
+    FakeFirefly.accounts["23"] = _acc(23, "VISA Examplestore", "revenue")
+    FakeFirefly.tx["10"] = {"id": "10", "attributes": {
+        "group_title": None, "transactions": [_tx(1000, "deposit", 23)]}}
+
+    async def refuse(self, aid, body):
+        raise FireflyError("Firefly III returned HTTP 422", 422)
+
+    d = (await app_client.get("/api/firefly/counterparties/duplicates")).json()
+    assert [m["action"] for m in d["pattern_matches"]] == ["rename", "merge"]
+    with patch.object(FakeFirefly, "update_account", refuse):
+        await app_client.post("/api/firefly/counterparties/auto-merge")
+        st = await _job(app_client)
+    assert [(e["source"], e["target"]) for e in st["errors"]] == [(22, 22)]
+    assert st["merged"] == 0 and st["renamed"] == []
+    assert FakeFirefly.calls == []  # no booking moved, nothing deleted
+
+
+@pytest.mark.asyncio
+async def test_automation_dry_run_lists_renames_without_writing(app_client, ff) -> None:
+    from backend.main import _settings_svc
+    _refund_fixture(with_revenue_twin=False)
+    _settings_svc._config = _settings_svc._config.model_copy(update={"firefly_auto_merge": True})
+
+    async def no_transactions(self, start, end, kind="all"):
+        return []
+
+    with patch.object(FakeFirefly, "list_transactions", no_transactions, create=True):
+        r = await app_client.post("/api/firefly/automation/run", json={"dry_run": True})
+        assert r.status_code == 200, r.text
+        st = await _job(app_client)
+    assert st["merge"] == {"merged": 0, "would_merge": [], "would_rename": [{"source": RAW, "target": "Examplestore"}]}
+    assert FakeFirefly.calls == []

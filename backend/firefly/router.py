@@ -913,6 +913,7 @@ def make_router(
         client = client_from_config(get_config())
         try:
             accounts = await _accounts(client, force=True)
+            matches = await al.read_matches(client, accounts)
         except FireflyError as exc:
             raise _bad_gateway(exc) from exc
         finally:
@@ -920,7 +921,10 @@ def make_router(
         slim = lambda a: {k: a[k] for k in ("id", "name", "type", "last_activity", "aliases", "patterns")}
         return {
             "groups": [[slim(a) for a in g] for g in al.duplicate_groups(accounts)],
-            "pattern_matches": [{"owner": slim(o), "account": slim(c)} for o, c in al.pattern_matches(accounts)],
+            "pattern_matches": [{
+                "owner": slim(m.owner), "account": slim(m.account),
+                "action": "rename" if m.target_id is None else "merge", "target_name": m.name,
+            } for m in matches],
         }
 
     @router.get("/counterparties/{account_id}/count", dependencies=module_deps)
@@ -1033,16 +1037,36 @@ def make_router(
         runner.start("merge", get_config(), lambda s, c: _merge_pairs(s, c, pairs, actor, names))
         return runner.state
 
+    async def _apply_matches(
+        session: AsyncSession, client: FireflyClient, matches: list[al.Match], actor: str,
+    ) -> dict[str, Any]:
+        """Renames first, then merges (some target a renamed account)."""
+        renamed: list[dict[str, Any]] = []
+        errors: list[dict[str, Any]] = []
+        failed: set[int] = set()
+        for m in (m for m in matches if m.target_id is None):
+            src = m.account["id"]
+            try:
+                old, _sp = await al.rename(client, src, m.name)
+            except (al.AliasError, FireflyError) as exc:
+                errors.append({"source": src, "target": src, "error": getattr(exc, "generic", str(exc))})
+                failed.add(src)
+                continue
+            cp.audit(session, actor, src, m.name, f"Renamed from {old!r}; old name kept as spelling")
+            await session.commit()
+            renamed.append({"id": src, "name": m.name})
+        pairs = [(m.account["id"], m.target_id) for m in matches
+                 if m.target_id is not None and m.target_id not in failed]
+        result = await _merge_pairs(session, client, pairs, actor)
+        return {**result, "renamed": renamed, "errors": errors + result["errors"]}
+
     async def _auto_merge(session: AsyncSession, client: FireflyClient, actor: str) -> dict[str, Any]:
-        accounts = await cp.list_counterparty_accounts(client)
-        pairs = [(c["id"], o["id"]) for o, c in al.pattern_matches(accounts)]
-        if not pairs:
-            return {"merged": 0, "results": [], "errors": []}
-        return await _merge_pairs(session, client, pairs, actor)
+        matches = await al.read_matches(client, await cp.list_counterparty_accounts(client))
+        return await _apply_matches(session, client, matches, actor)
 
     @router.post("/counterparties/auto-merge", dependencies=module_deps)
     async def auto_merge(request: Request) -> dict[str, Any]:
-        """Background job: merge every account matching another account's pattern."""
+        """Background job: merge or rename accounts matching another account's spellings or patterns."""
         if runner.running:
             raise _busy()
         actor = _actor(request)
@@ -1140,7 +1164,7 @@ def make_router(
     async def _automation(
         session: AsyncSession, client: FireflyClient, dry_run: bool, days: int, actor: str,
     ) -> dict[str, Any]:
-        """Description rules → re-run rule groups → split rules → pattern merge → budget rules."""
+        """Description rules → re-run rule groups → split rules → spelling matches → budget rules."""
         config = get_config()
         prefix = config.firefly_tag_prefix
         out: dict[str, Any] = {"dry_run": dry_run, "days": days}
@@ -1152,13 +1176,15 @@ def make_router(
         out["split"] = await am.run_rules(session, client, "split", days, dry_run, prefix)
         runner.progress(3, 5)
         if config.firefly_auto_merge:
-            accounts = await cp.list_counterparty_accounts(client)
-            pairs = [(c["id"], o["id"]) for o, c in al.pattern_matches(accounts)]
+            matches = await al.read_matches(client, await cp.list_counterparty_accounts(client))
             if dry_run:
-                names = {a["id"]: a["name"] for a in accounts}
-                out["merge"] = {"merged": 0, "would_merge": [{"source": names[s], "target": names[t]} for s, t in pairs]}
+                steps: dict[str, list[dict[str, str]]] = {"would_merge": [], "would_rename": []}
+                for m in matches:
+                    steps["would_rename" if m.target_id is None else "would_merge"].append(
+                        {"source": m.account["name"], "target": m.name})
+                out["merge"] = {"merged": 0, **steps}
             else:
-                out["merge"] = await _merge_pairs(session, client, pairs, actor) if pairs else {"merged": 0}
+                out["merge"] = await _apply_matches(session, client, matches, actor) if matches else {"merged": 0}
         runner.progress(4, 5)
         today = _today()
         out["budgets"] = await _apply_budget_rules(client, today - timedelta(days=days), today, dry_run)
