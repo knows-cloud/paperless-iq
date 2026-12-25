@@ -326,6 +326,7 @@ This means every save is a full replacement — the backend receives the complet
 
 - All `asyncio.get_event_loop()` calls have been replaced with `asyncio.get_running_loop()`. Do not re-introduce `get_event_loop()`.
 - Blocking calls (boto3, heavy crypto) use `await loop.run_in_executor(None, fn)`.
+- Fire-and-forget work starts with `spawn(coro)` from `backend/background.py`, not a bare `asyncio.create_task`: the event loop only holds a weak reference to a task. `spawn` keeps it until done and logs an unhandled exception with the coroutine's name; cancellation is not logged. It does not cancel or await tasks on shutdown. A task the caller cancels later keeps its own reference (e.g. in `AppState`).
 - The Ollama `AsyncClient` is a singleton per `OllamaProvider` instance — never create a new client per request.
 - The Bedrock boto3 runtime client is cached on the provider instance and invalidated on `ExpiredTokenException` (with one automatic retry).
 

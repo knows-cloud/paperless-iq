@@ -114,7 +114,7 @@ max-statements = 60
 # logging.basicConfig() must run before backend modules are imported so their
 # module-level loggers inherit the config — this intentionally puts statements
 # between imports (E402). See the comment at the top of main.py.
-"backend/main.py" = ["E402", "C901", "E501", "PLC0415", "PLR0912", "PLR0915", "PLW0108", "RUF006", "SIM105"]
+"backend/main.py" = ["E402", "C901", "E501", "PLC0415", "PLR0912", "PLR0915", "PLW0108", "SIM105"]
 #
 # Legacy, reduce over time: what these files violated when the rule set was extended.
 # Only ever remove entries. New files get every rule; a deliberate exception in new
@@ -153,7 +153,7 @@ max-statements = 60
 "backend/firefly/service.py" = ["E501", "PLR0913", "PLR0917", "PLR2004", "RUF001"]
 "backend/firefly/splitter.py" = ["PLR0911", "RUF002"]
 "backend/firefly/uncategorised.py" = ["PLR0912", "PLR0913", "PLR0917"]
-"backend/grooming.py" = ["ARG001", "B905", "C901", "E501", "PLC0415", "PLR0912", "PLR0913", "PLR0915", "PLR2004", "PLW0603", "RUF002", "RUF006"]
+"backend/grooming.py" = ["ARG001", "B905", "C901", "E501", "PLC0415", "PLR0912", "PLR0913", "PLR0915", "PLR2004", "PLW0603", "RUF002"]
 "backend/indexing.py" = ["C901", "E501", "ERA001", "PLR0912", "PLR0915", "PLR2004"]
 "backend/keystore.py" = ["PLC0415", "PLW0603"]
 "backend/memory_store.py" = ["B905", "PLC0415"]
@@ -166,11 +166,11 @@ max-statements = 60
 "backend/providers/ollama_provider.py" = ["ARG002"]
 "backend/providers/openai_provider.py" = ["ARG002"]
 "backend/routers/audit.py" = ["PLC0415", "PLR0913", "PLR0917"]
-"backend/routers/documents.py" = ["B904", "C901", "E501", "PLC0415", "PLR0913", "PLR0915", "PLR0917", "RUF006"]
+"backend/routers/documents.py" = ["B904", "C901", "E501", "PLC0415", "PLR0913", "PLR0915", "PLR0917"]
 "backend/routers/grooming.py" = ["C901", "PLC0415", "PLR0915"]
-"backend/routers/queue.py" = ["B904", "C901", "E501", "PLR0915", "RUF006", "SIM105"]
+"backend/routers/queue.py" = ["B904", "C901", "E501", "PLR0915", "SIM105"]
 "backend/routers/settings.py" = ["B904", "C901", "E501", "PLR0912", "PLR0915"]
-"backend/routers/system.py" = ["C901", "E501", "PLC0415", "PLR0912", "PLR0915", "PLR2004", "RUF006", "SIM105"]
+"backend/routers/system.py" = ["C901", "E501", "PLC0415", "PLR0912", "PLR0915", "PLR2004", "SIM105"]
 "backend/routers/users.py" = ["B904", "C901", "PLR0915"]
 "backend/scheduler.py" = ["PLC0415"]
 "backend/settings_service.py" = ["E501", "ERA001", "PLC0415", "SIM105"]
