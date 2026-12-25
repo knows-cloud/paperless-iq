@@ -40,13 +40,15 @@ The FastAPI application entry-point. Contains:
 - `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, settings seed, launch of the background tasks
 - The auth and rate-limit middleware and `require_perm`
 
-The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `indexing.py`, `scheduler.py`, `discovery/router.py` and `routers/grooming.py` share it.
+The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `indexing.py`, `scheduler.py`, `discovery/router.py`, `routers/grooming.py`, `routers/settings.py` and `routers/users.py` share it.
 
 ### `backend/routers/`
 Each module exposes `make_router(require_perm)` (`documents.py` also takes the app, for its routes without a `Request`); `main.py` includes the router.
 - `documents.py` — `/api/documents*` (list, tags, preview, page count, content update), `/api/analyze*`, `/api/ollama/vision-support` and `/api/paperless/*` (entity lists, connection test); `_paperless_list()` maps `PaperlessNGXClient.list_all` errors to HTTP responses
 - `queue.py` — `/api/queue*` (enqueue, list, approve/reject, bulk, empty, re-analyze) and `/api/tracking/*`
 - `grooming.py` — `/api/grooming/*` (entities, description generation, dedup, merge, mismatch scan), all behind `can_groom`
+- `settings.py` — `GET`/`PUT /api/settings` (a save rebuilds providers, stores and the inbox poller), `/api/config/export` and `/import`, `/api/translate-prompt`, all behind `can_settings`; `/api/theme` needs no extra permission
+- `users.py` — `/api/auth/login`, `/logout`, `/me` (login upserts the `user_permissions` row) and `/api/piq-users*` (own permissions; listing and editing need `can_settings`)
 
 ### `backend/indexing.py`
 - `_background_index(paperless_client, vector_store, config, queue)` — embeds every processed document that is not in the store yet; `_heal_dim_mismatch()` resets the store first when the embedding dimension changed

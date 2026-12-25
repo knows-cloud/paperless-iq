@@ -19,12 +19,12 @@ logging.basicConfig(
 )
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
 import httpx
-from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -45,15 +45,10 @@ def _get_app_version() -> str:
 from backend.app_state import get_app_state
 from backend.audit_log import AuditLogService, rows_to_csv
 from backend.auth import (
-    PaperlessUnreachableError,
     _is_auth_required,
-    check_login_rate_limit,
     check_webhook_secret,
-    create_session,
     get_session_user,
     require_auth,
-    revoke_session,
-    validate_paperless_credentials,
 )
 from backend.database import AsyncSessionLocal, get_session
 from backend.discovery.router import make_router as _make_discovery_router
@@ -67,7 +62,7 @@ from backend.indexing import (
 from backend.keystore import get_machine_key
 from backend.manual_analysis import ManualAnalysisService
 from backend.memory_store import make_memory_store
-from backend.ollama_queue import OllamaQueue, Priority
+from backend.ollama_queue import OllamaQueue
 from backend.orm_models import (
     DocumentTrackingORM,
     SuggestionORM,
@@ -77,14 +72,15 @@ from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import VectorStore
 from backend.provider_registry import (
     _llm_provider,
+    _resolve_embed_provider,
     build_providers,
-    effective_embed_endpoint,
-    resolve_embed_provider,
 )
 from backend.rate_limiter import RateLimiter
 from backend.routers.documents import make_router as _make_documents_router
 from backend.routers.grooming import make_router as _make_grooming_router
 from backend.routers.queue import make_router as _make_queue_router
+from backend.routers.settings import make_router as _make_settings_router
+from backend.routers.users import make_router as _make_users_router
 from backend.scheduler import (
     _audit_cleanup_loop,
     _automation_loop,
@@ -101,20 +97,6 @@ from backend.vector_factory import make_vector_store
 from backend.vector_migrate import migrate_embeddings, migrate_memories
 
 logger = logging.getLogger(__name__)
-
-def _resolve_embed_provider(config: Any, providers: Any) -> Any | None:
-    """Resolve the embedding provider for ``config``.
-
-    Delegates to the registry's role accessor when given a
-    :class:`ProviderRegistry` (so the result is cached with the config
-    snapshot), and falls back to plain resolution for bare dicts — tests and
-    older callers still pass those.
-    """
-    for_embed = getattr(providers, "for_embed", None)
-    if for_embed is not None:
-        return for_embed()
-    return resolve_embed_provider(config, providers)
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -458,49 +440,6 @@ def require_perm(*perms: str):
     return _dep
 
 
-async def _upsert_user_permissions(username: str, is_ng_admin: bool) -> None:
-    """Create or update the user_permissions row for *username* after login.
-
-    When sync_ng_admins is enabled and the user is an NG admin, they are
-    automatically granted all permissions.  Existing explicit grants are never
-    downgraded — only ng_admin cache is refreshed for non-admin users.
-    """
-    config = _settings_svc.config
-    async with AsyncSessionLocal() as session:
-        result = await session.execute(
-            select(UserPermissionsORM).where(UserPermissionsORM.username == username)
-        )
-        perms = result.scalar_one_or_none()
-        now = datetime.now(UTC)
-
-        if perms is None:
-            if is_ng_admin and config.sync_ng_admins:
-                perms = UserPermissionsORM(
-                    username=username, ng_admin=True,
-                    can_access=True, can_view_queue=True, can_approve=True,
-                    can_analyze=True, can_discover=True, can_settings=True,
-                    updated_at=now,
-                )
-            else:
-                perms = UserPermissionsORM(
-                    username=username, ng_admin=is_ng_admin, updated_at=now
-                )
-            session.add(perms)
-        else:
-            perms.ng_admin = is_ng_admin
-            perms.updated_at = now
-            # Auto-upgrade when a user gains NG admin status and sync is on
-            if is_ng_admin and config.sync_ng_admins and not perms.can_access:
-                perms.can_access = True
-                perms.can_view_queue = True
-                perms.can_approve = True
-                perms.can_analyze = True
-                perms.can_discover = True
-                perms.can_settings = True
-
-        await session.commit()
-
-
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     """Authenticate and check base access for all /api/* routes."""
@@ -554,86 +493,14 @@ app.include_router(_make_discovery_router(require_perm))
 app.include_router(_make_queue_router(require_perm))
 app.include_router(_make_grooming_router(require_perm))
 app.include_router(_make_documents_router(require_perm, app))
+app.include_router(_make_settings_router(require_perm))
+app.include_router(_make_users_router(require_perm))
 
 
 @app.get("/health", tags=["system"])
 async def health_check() -> dict:
     """Basic health check endpoint."""
     return {"status": "ok", "service": "paperless-iq"}
-
-
-# ---------------------------------------------------------------------------
-# Auth endpoints
-# ---------------------------------------------------------------------------
-
-class LoginBody(BaseModel):
-    username: str
-    password: str
-
-
-@app.post("/api/auth/login", tags=["auth"])
-async def login(body: LoginBody, request: Request) -> dict:
-    """Validate credentials against Paperless NGX and issue a session token.
-
-    Returns ``{"token": "...", "user": "..."}`` on success.
-    Returns HTTP 401 on invalid credentials.
-    Returns HTTP 502 when Paperless NGX cannot be reached.
-    Returns HTTP 429 when the per-IP login rate limit is exceeded.
-    """
-    client_ip = request.client.host if request.client else "unknown"
-    if not check_login_rate_limit(client_ip):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many login attempts. Please wait a few minutes and try again.",
-        )
-
-    try:
-        ok, _ng_token, is_ng_admin = await validate_paperless_credentials(body.username, body.password)
-    except PaperlessUnreachableError as exc:
-        # Don't disguise a network/config problem as a credential error.
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=(
-                f"Cannot reach Paperless NGX at {exc.url}. Check that PAPERLESS_URL "
-                "is correct and that Paperless is reachable from this container."
-            ),
-        )
-    if not ok:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
-        )
-
-    await _upsert_user_permissions(body.username, is_ng_admin)
-
-    token = create_session(body.username)
-    return {"token": token, "user": body.username}
-
-
-@app.post("/api/auth/logout", tags=["auth"])
-async def logout(request: Request) -> dict:
-    """Revoke the current session token."""
-    auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
-        revoke_session(auth_header[7:])
-    return {"detail": "Logged out"}
-
-
-@app.get("/api/auth/me", tags=["auth"])
-async def auth_me(request: Request) -> dict:
-    """Return current auth state.
-
-    Response shape: ``{"user": str | null, "auth_required": bool}``
-
-    - ``auth_required`` is True when PAPERLESS_URL is configured.
-    - ``user`` is the authenticated username, or null when not logged in / open mode.
-    """
-    auth_required = bool(os.environ.get("PAPERLESS_URL", "").strip())
-    user: str | None = None
-    auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
-        user = get_session_user(auth_header[7:])
-    return {"user": user, "auth_required": auth_required}
 
 
 # ---------------------------------------------------------------------------
@@ -715,282 +582,6 @@ async def export_audit_log(
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=audit_log.json"},
     )
-
-
-# ---------------------------------------------------------------------------
-# Settings endpoints
-# ---------------------------------------------------------------------------
-
-
-@app.get("/api/settings", tags=["settings"],
-         dependencies=[Depends(require_perm("can_settings"))])
-async def get_settings() -> dict:
-    """Return current settings with credentials masked."""
-    return _settings_svc.get_masked()
-
-
-@app.put("/api/settings", tags=["settings"],
-         dependencies=[Depends(require_perm("can_settings"))])
-async def update_settings(request: Request, body: dict[str, Any] = Body(...)) -> dict:
-    """Update settings with validation.
-
-    After persisting the new config this endpoint re-wires live services:
-    - Rebuilds LLM providers and ManualAnalysisService.
-    - Starts or stops inbox/scheduler automation tasks when automation_enabled changes.
-    - Rate limiter config could be extended here in the future.
-    """
-    _old = _settings_svc.config
-    old_automation = _old.automation_enabled
-    old_backend = _old.vector_store_backend
-    old_qdrant_url = _old.qdrant_url
-    old_qdrant_mode = _old.qdrant_mode
-    old_embed_provider = _old.embed_provider
-    old_embedding_model = _old.embedding_model
-    old_embed_endpoint = effective_embed_endpoint(_old)
-    old_chunk_size = _old.chunk_size
-    old_chunk_strategy = _old.chunk_strategy
-
-    try:
-        await _settings_svc.update_and_persist(body)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        )
-
-    new_config = _settings_svc.config
-    secret_key = os.environ.get("SECRET_KEY", "")
-
-    # A backend switch (or new Qdrant target) points at a different store.
-    backend_changed = (
-        new_config.vector_store_backend != old_backend
-        or (
-            new_config.vector_store_backend == "qdrant"
-            and (new_config.qdrant_url != old_qdrant_url or new_config.qdrant_mode != old_qdrant_mode)
-        )
-    )
-    # Endpoint is part of the identity of a vector space: the same model name
-    # served by a different host produces incompatible vectors, so repointing
-    # embeddings must prompt a re-index just like changing the model does.
-    embed_changed = (
-        new_config.embed_provider != old_embed_provider
-        or new_config.embedding_model != old_embedding_model
-        or effective_embed_endpoint(new_config) != old_embed_endpoint
-    )
-    chunk_changed = (
-        new_config.chunk_size != old_chunk_size
-        or new_config.chunk_strategy != old_chunk_strategy
-    )
-    # Resolved while rebuilding the store below; surfaced to the UI at the end.
-    # reindex_reason_code is a stable key the frontend maps to a localized string;
-    # reindex_reason carries the English fallback (and dynamic migration messages).
-    reindex_required = False
-    reindex_reason = ""
-    reindex_reason_code = ""
-
-    # Re-build LLM providers with the updated config
-    try:
-        providers = build_providers(new_config, secret_key)
-        get_app_state(request.app).providers = providers
-        logger.info("Providers re-built after settings update: %s", list(providers.keys()))
-
-        # Re-create ManualAnalysisService if Paperless client is available
-        paperless_client: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
-        if paperless_client is not None:
-            old_vs = get_app_state(request.app).vector_store
-            old_mem = get_app_state(request.app).memory_store
-            vs = old_vs
-            # Rebuild the vector + memory stores so EVERY setting takes effect
-            # live: backend choice, search tuning, reranker, and embed provider.
-            try:
-                new_embed = _resolve_embed_provider(new_config, providers)
-                if new_embed is not None:
-                    new_ep_name = getattr(new_config, "embed_provider", "ollama")
-                    new_concurrency = getattr(new_config, "embed_concurrency", 1)
-                    new_vs = make_vector_store(new_config, new_embed, new_concurrency, providers)
-                    new_mem = make_memory_store(new_config, new_embed)
-
-                    # On a backend switch, copy the existing index into the new
-                    # store — but only when the embedding model is unchanged
-                    # (otherwise the old vectors are stale and a re-index is the
-                    # only correct option).
-                    if backend_changed:
-                        if embed_changed:
-                            reindex_required = True
-                            reindex_reason_code = "embed_changed_with_backend"
-                            reindex_reason = (
-                                "Embedding model changed alongside the backend; existing "
-                                "vectors can't be reused. Re-index to populate the new store."
-                            )
-                        elif old_vs is not None and new_vs is not None:
-                            mig = await migrate_embeddings(old_vs, new_vs)
-                            await migrate_memories(old_mem, new_mem)
-                            reindex_required = mig.needs_reindex
-                            # Dynamic migration message — no stable code; raw string only.
-                            reindex_reason = mig.reason if mig.needs_reindex else ""
-                            logger.info(
-                                "Backend migration: migrated=%d needs_reindex=%s (%s)",
-                                mig.migrated, mig.needs_reindex, mig.reason,
-                            )
-                        else:
-                            reindex_required = True
-                            reindex_reason_code = "no_store_to_migrate"
-                            reindex_reason = (
-                                "No existing store to migrate from; re-index to populate "
-                                "the new backend."
-                            )
-                    elif embed_changed:
-                        # Same backend, different embedding model — existing vectors are
-                        # stale (and may have a different dimension). Warn the user so
-                        # they can trigger a reindex; don't wipe automatically.
-                        reindex_required = True
-                        reindex_reason_code = "embed_changed"
-                        reindex_reason = (
-                            "Embedding model changed. Existing vectors are stale and may "
-                            "have a different dimension. Re-index the vector store to "
-                            "rebuild with the new model."
-                        )
-
-                    vs = new_vs
-                    get_app_state(request.app).vector_store = new_vs
-                    get_app_state(request.app).memory_store = new_mem
-                    # New provider/model invalidates any prior embed failure — close
-                    # the circuit so indexing retries immediately instead of waiting
-                    # out the health-monitor backoff.
-                    _oq_reset: OllamaQueue | None = get_app_state(request.app).ollama_queue
-                    if _oq_reset is not None:
-                        _oq_reset.reset_embed_circuit()
-                    logger.info(
-                        "Vector + memory stores rebuilt after settings change "
-                        "(backend: %s, embed_provider: %s).",
-                        new_config.vector_store_backend, new_ep_name,
-                    )
-                else:
-                    logger.info("Provider '%s' has no embedding support; vector store disabled.", new_config.llm_provider)
-                    get_app_state(request.app).vector_store = None
-                    get_app_state(request.app).memory_store = None
-                    vs = None
-            except Exception:
-                logger.warning("Could not rebuild vector store after settings change.", exc_info=True)
-                vs = get_app_state(request.app).vector_store
-            get_app_state(request.app).manual_analysis_svc = ManualAnalysisService(
-                new_config, providers, paperless_client, vector_store=vs
-            )
-            logger.info("ManualAnalysisService re-created after settings update.")
-    except Exception:
-        logger.warning(
-            "Could not re-build providers after settings update — analysis may be unavailable.",
-            exc_info=True,
-        )
-        get_app_state(request.app).providers = None
-        get_app_state(request.app).manual_analysis_svc = None
-
-    # Toggle the inbox poller when automation_enabled changes. The scheduler and
-    # grooming-scan cron loops are always-running and self-gate on config (they
-    # re-read schedule_cron / grooming_scan_cron each tick), so they need no
-    # start/stop here — a cron edit takes effect within one check interval.
-    new_automation = new_config.automation_enabled
-
-    if new_automation and not old_automation:
-        inbox_task: asyncio.Task[Any] | None = get_app_state(request.app).inbox_task
-        if inbox_task is None or inbox_task.done():
-            get_app_state(request.app).inbox_task = asyncio.create_task(
-                _automation_loop(request.app, new_config.poll_interval_seconds)
-            )
-            logger.info("Inbox polling started after settings update.")
-
-    elif not new_automation and old_automation:
-        inbox_task = get_app_state(request.app).inbox_task
-        if inbox_task is not None and not inbox_task.done():
-            inbox_task.cancel()
-            logger.info("Inbox polling cancelled after settings update.")
-        get_app_state(request.app).inbox_task = None
-
-    # Rate limiter: currently uses default 60/60. Could be extended here
-    # if rate limit fields are added to PaperlessIQConfig.
-
-    result = _settings_svc.get_masked()
-
-    # Auto-migration ran above on a backend switch; only prompt for a re-index
-    # when it couldn't carry the embeddings over.
-    if reindex_required:
-        result["needs_reindex"] = True
-        result["reindex_reason_code"] = reindex_reason_code or "backend_changed"
-        result["reindex_reason"] = reindex_reason or (
-            f"Vector backend is now '{new_config.vector_store_backend}'. "
-            "Re-index to populate the new store."
-        )
-        # Migration (copying vectors without re-embedding) is only valid when the
-        # backend changed AND the embedding model is unchanged — otherwise the old
-        # vectors are stale / wrong-dimension and only a full re-index is correct.
-        result["can_migrate"] = backend_changed and not embed_changed
-    elif chunk_changed and not embed_changed:
-        result["needs_reindex"] = True
-        result["reindex_reason_code"] = "chunk_changed"
-        result["reindex_reason"] = (
-            "Chunk settings changed. Existing documents keep their old chunk structure "
-            "until re-indexed."
-        )
-        result["can_migrate"] = False
-
-    return result
-
-
-# ---------------------------------------------------------------------------
-# Config Import/Export endpoints
-# ---------------------------------------------------------------------------
-
-
-@app.get("/api/config/export", tags=["config"],
-         dependencies=[Depends(require_perm("can_settings"))])
-async def export_config() -> dict:
-    """Export configuration as JSON with credentials redacted."""
-    return _settings_svc.export_config()
-
-
-@app.post("/api/config/import", tags=["config"],
-          dependencies=[Depends(require_perm("can_settings"))])
-async def import_config(body: dict[str, Any] = Body(...)) -> dict:
-    """Import configuration, skipping unknown/invalid fields."""
-    summary = _settings_svc.import_config(body)
-    await _settings_svc.persist()
-    return summary
-
-
-class TranslatePromptBody(BaseModel):
-    text: str
-    target_language: str
-
-
-@app.post("/api/translate-prompt", tags=["config"],
-          dependencies=[Depends(require_perm("can_settings"))])
-async def translate_prompt(body: TranslatePromptBody, request: Request) -> dict:
-    """Translate a prompt template to the target language using the configured LLM."""
-    providers = get_app_state(request.app).providers
-    if not providers:
-        raise HTTPException(status_code=503, detail="LLM provider not configured.")
-    config = _settings_svc.config
-    provider = _llm_provider(providers, config)
-    if not provider:
-        raise HTTPException(status_code=503, detail="LLM provider not available.")
-
-    prompt = (
-        f"Translate the following prompt template to {body.target_language}. "
-        f"Preserve any {{placeholders}} exactly as they are (e.g. {{{{content}}}}). "
-        f"Preserve all JSON structure and key names in English. "
-        f"Only translate the natural language instructions and descriptions. "
-        f"Return ONLY the translated text, nothing else.\n\n"
-        f"Text to translate:\n{body.text}"
-    )
-    try:
-        queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
-        if queue:
-            translated = await queue.submit(Priority.ANALYSIS, lambda: provider.complete(prompt, 4096))
-        else:
-            translated = await provider.complete(prompt, 4096)
-        return {"translated": translated.strip()}
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Translation failed: {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -1529,183 +1120,6 @@ async def paperless_webhook(request: Request) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# User permissions management (/api/piq-users)
-# ---------------------------------------------------------------------------
-
-@app.get("/api/piq-users/me", tags=["users"])
-async def get_my_permissions(request: Request) -> dict:
-    """Return the effective permissions for the currently authenticated user.
-
-    When auth is not required (no PAPERLESS_URL), returns a fully-permissive
-    response so unauthenticated dev mode works without front-end guards.
-    """
-    grooming_enabled = getattr(_settings_svc.config, "grooming_enabled", False)
-    firefly_enabled = getattr(_settings_svc.config, "firefly_enabled", False)
-    if not _is_auth_required():
-        return {
-            "username": "anonymous",
-            "ng_admin": True,
-            "can_access": True,
-            "can_view_queue": True,
-            "can_approve": True,
-            "can_analyze": True,
-            "can_discover": True,
-            "can_settings": True,
-            "can_groom": grooming_enabled,
-            "can_firefly": firefly_enabled,
-        }
-
-    username = getattr(request.state, "user", None)
-    if not username:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-
-    async with AsyncSessionLocal() as db:
-        row = await db.get(UserPermissionsORM, username)
-        if row is None:
-            return {
-                "username": username,
-                "ng_admin": False,
-                "can_access": False,
-                "can_view_queue": False,
-                "can_approve": False,
-                "can_analyze": False,
-                "can_discover": False,
-                "can_settings": False,
-                "can_groom": False,
-                "can_firefly": False,
-            }
-        config = _settings_svc.config
-        effective_all = row.ng_admin and config.sync_ng_admins
-        grooming_enabled = getattr(config, "grooming_enabled", False)
-        firefly_enabled = getattr(config, "firefly_enabled", False)
-        return {
-            "username": row.username,
-            "ng_admin": row.ng_admin,
-            "can_access": effective_all or row.can_access,
-            "can_view_queue": effective_all or row.can_view_queue,
-            "can_approve": effective_all or row.can_approve,
-            "can_analyze": effective_all or row.can_analyze,
-            "can_discover": effective_all or row.can_discover,
-            "can_settings": effective_all or row.can_settings,
-            "can_groom": ((effective_all or row.can_groom) and grooming_enabled),
-            "can_firefly": ((effective_all or row.can_firefly) and firefly_enabled),
-        }
-
-
-@app.get("/api/piq-users", tags=["users"],
-         dependencies=[Depends(require_perm("can_settings"))])
-async def list_piq_users(
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-) -> list[dict]:
-    """List all user permission records, merged with all Paperless NGX users.
-
-    Users who have never logged into PIQ appear with deny-all defaults and
-    has_piq_record=false so the UI can distinguish them.
-    """
-    result = await session.execute(select(UserPermissionsORM))
-    rows = result.scalars().all()
-    config = _settings_svc.config
-
-    piq_records: dict[str, dict] = {}
-    for row in rows:
-        effective_all = row.ng_admin and config.sync_ng_admins
-        piq_records[row.username] = {
-            "username": row.username,
-            "ng_admin": row.ng_admin,
-            "can_access": effective_all or row.can_access,
-            "can_view_queue": effective_all or row.can_view_queue,
-            "can_approve": effective_all or row.can_approve,
-            "can_analyze": effective_all or row.can_analyze,
-            "can_discover": effective_all or row.can_discover,
-            "can_settings": effective_all or row.can_settings,
-            "can_groom": effective_all or row.can_groom,
-            "can_firefly": effective_all or row.can_firefly,
-            "updated_at": row.updated_at.isoformat() if row.updated_at else None,
-            "has_piq_record": True,
-        }
-
-    # Merge with all Paperless NGX users so admins can pre-set permissions
-    # before a user's first login. Gracefully skipped if NG is unavailable.
-    pc: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
-    if pc:
-        try:
-            async for ng_users in pc.user_pages():
-                for ng_user in ng_users:
-                    uname = ng_user.get("username", "")
-                    if uname and uname not in piq_records:
-                        piq_records[uname] = {
-                            "username": uname,
-                            "ng_admin": bool(ng_user.get("is_superuser") or ng_user.get("is_staff")),
-                            "can_access": False,
-                            "can_view_queue": False,
-                            "can_approve": False,
-                            "can_analyze": False,
-                            "can_discover": False,
-                            "can_settings": False,
-                            "can_groom": False,
-                            "can_firefly": False,
-                            "updated_at": None,
-                            "has_piq_record": False,
-                        }
-        except Exception:
-            logger.debug("Could not fetch Paperless NGX user list for merging.", exc_info=True)
-
-    return sorted(piq_records.values(), key=lambda u: u["username"].lower())
-
-
-class PiqUserUpdate(BaseModel):
-    can_access: bool = False
-    can_view_queue: bool = False
-    can_approve: bool = False
-    can_analyze: bool = False
-    can_discover: bool = False
-    can_settings: bool = False
-    can_groom: bool = False
-    can_firefly: bool = False
-
-
-@app.put("/api/piq-users/{username}", tags=["users"],
-         dependencies=[Depends(require_perm("can_settings"))])
-async def update_piq_user(
-    username: str,
-    body: PiqUserUpdate,
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    """Create or update permission flags for a user (upsert)."""
-    row = await session.get(UserPermissionsORM, username)
-    if row is None:
-        row = UserPermissionsORM(username=username)
-        session.add(row)
-    row.can_access = body.can_access
-    row.can_view_queue = body.can_view_queue
-    row.can_approve = body.can_approve
-    row.can_analyze = body.can_analyze
-    row.can_discover = body.can_discover
-    row.can_settings = body.can_settings
-    row.can_groom = body.can_groom
-    row.can_firefly = body.can_firefly
-    row.updated_at = datetime.now(UTC)
-    await session.commit()
-    return {"detail": f"Permissions updated for '{username}'."}
-
-
-@app.delete("/api/piq-users/{username}", tags=["users"],
-            dependencies=[Depends(require_perm("can_settings"))])
-async def delete_piq_user(
-    username: str,
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    """Delete a user's permission record (they will be denied all access on next login)."""
-    row = await session.get(UserPermissionsORM, username)
-    if row is None:
-        raise HTTPException(status_code=404, detail=f"User '{username}' not found.")
-    await session.delete(row)
-    await session.commit()
-    return {"detail": f"Permission record for '{username}' deleted."}
-
-
-# ---------------------------------------------------------------------------
 # Embeddings — deferred re-embed management (Step 0)
 # ---------------------------------------------------------------------------
 
@@ -1751,32 +1165,6 @@ async def trigger_embed_refresh(request: Request) -> dict:
 # ---------------------------------------------------------------------------
 
 _FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
-
-_LEGACY_NAV_ICONS = {"🔍", "📋", "💬", "⚡", "📜", "⚙️"}
-
-
-@app.get("/api/theme", tags=["theme"])
-async def get_theme() -> dict:
-    """Return current theme settings."""
-    config = _settings_svc.config
-    # Strip legacy emoji nav_icons so existing databases self-heal automatically.
-    nav_icons = {k: v for k, v in config.theme_nav_icons.items() if v not in _LEGACY_NAV_ICONS}
-    return {
-        "primary_color": config.theme_primary_color,
-        "sidebar_from": config.theme_sidebar_from,
-        "sidebar_to": config.theme_sidebar_to,
-        "font": config.theme_font,
-        "font_size": config.theme_font_size,
-        "text_color": config.theme_text_color,
-        "bg_color": config.theme_bg_color,
-        "card_color": config.theme_card_color,
-        "card_alt_hex": config.theme_card_alt_hex,
-        "card_alt_opacity": config.theme_card_alt_opacity,
-        "nav_icons": nav_icons,
-        "chip_color": config.theme_chip_color,
-        "mantine_color": config.mantine_color,
-        "color_scheme": config.color_scheme,
-    }
 
 if _FRONTEND_DIR.is_dir():
     app.mount("/assets", StaticFiles(directory=_FRONTEND_DIR / "assets"), name="static")
