@@ -114,6 +114,13 @@ jobs:
       - name: Render the built app in a browser
         run: npm run smoke
 
+      - name: Dead code check (knip)
+        run: npm run knip
+
+      # Also scans backend/; it lives in this job because jscpd is an npm package.
+      - name: Duplicate code check (jscpd)
+        run: npm run jscpd
+
       # Audit runs LAST on purpose.  When it ran first, a single advisory
       # published against an unchanged dependency (nanoid, 2026-08-08) turned
       # twelve open PRs red and suppressed all tsc/eslint/i18n signal on every

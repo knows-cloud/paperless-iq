@@ -13,6 +13,7 @@
     "smoke": "node scripts/smoke-render.mjs",
     "lint": "eslint src --max-warnings=0",
     "knip": "knip",
+    "jscpd": "jscpd",
     "check:i18n": "node scripts/check-i18n.mjs"
   },
   "dependencies": {
@@ -34,6 +35,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.12.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "jscpd": "^5.4.4",
     "knip": "^6.57.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",

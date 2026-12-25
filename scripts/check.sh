@@ -46,12 +46,15 @@ if [[ $target != frontend ]]; then
   gate bandit uv run --frozen bandit -rq backend --severity-level medium
   gate pytest uv run --frozen pytest -q
 fi
-# Repository-wide, so it runs for every target.
+# Repository-wide, so they run for every target.
 gate outgoing scripts/check-outgoing.sh
+# Scans backend/ and frontend/src/ (frontend/.jscpd.json).
+gate jscpd in_frontend npm run jscpd
 if [[ $target != backend ]]; then
   # --no: fail instead of downloading a package when node_modules is missing.
   gate tsc in_frontend npx --no -- tsc --noEmit
   gate eslint in_frontend npm run lint
+  gate knip in_frontend npm run knip
   gate i18n in_frontend npm run check:i18n
 fi
 
