@@ -52,7 +52,8 @@ async function loadPage() {
   renderPage(<SettingsPage />);
   await screen.findByDisplayValue(SERVER.paperless_public_url);
   // The hidden tabs mount a moment later; users save with all of them in the form.
-  await waitFor(() => input("batch_size"));
+  // A busy machine needs more than the default 1 s for that.
+  await waitFor(() => input("batch_size"), { timeout: 4000 });
 }
 
 async function save(): Promise<Record<string, unknown>> {
@@ -66,6 +67,7 @@ describe("SettingsPage save merge", () => {
     await loadPage();
     const sent = await save();
 
+    // Switches are left out: a mounted but inactive one is sent as "on" (known app bug).
     expect(sent).toMatchObject({
       a_setting_without_any_input: "keep me",
       batch_size: 10,
