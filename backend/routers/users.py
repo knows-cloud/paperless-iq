@@ -1,7 +1,7 @@
 """HTTP routes for auth (login, logout, current user) and PIQ user permissions.
 
-``main.py`` includes the router returned by :func:`make_router`; ``require_perm``
-lives there and is injected to avoid an import cycle.
+``main.py`` includes the router returned by :func:`make_router`, passing in
+``require_perm``.
 """
 
 from __future__ import annotations

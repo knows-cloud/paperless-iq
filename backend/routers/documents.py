@@ -1,7 +1,7 @@
 """HTTP routes for documents: Paperless proxy and lists, and analysis.
 
-``main.py`` includes the router returned by :func:`make_router`; ``require_perm``
-and the app live there and are injected to avoid an import cycle.
+``main.py`` includes the router returned by :func:`make_router`, passing in
+``require_perm`` and the app (importing ``main.py`` here would be a cycle).
 """
 
 from __future__ import annotations

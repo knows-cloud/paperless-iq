@@ -201,7 +201,7 @@ async def test_flush_dirty_reembeds_keeps_row_on_transient_error(db_engine, monk
 
 @pytest.mark.asyncio
 async def test_manual_refresh_409_while_flush_running(app_client) -> None:
-    import backend.main as m
+    import backend.routers.system as m
 
     await m._embed_flush_lock.acquire()
     try:

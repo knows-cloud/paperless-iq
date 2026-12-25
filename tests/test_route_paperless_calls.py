@@ -12,6 +12,7 @@ import pytest
 
 import backend.indexing as indexing
 import backend.main as m
+import backend.routers.system as system
 import backend.scheduler as scheduler
 from backend.paperless_client import PaperlessNGXClient
 
@@ -109,7 +110,7 @@ async def test_reindex_since_reports_a_paperless_error_as_502(app_client) -> Non
 @pytest.mark.parametrize(("existing", "method", "path"), [
     ([], "POST", "/api/workflows/"),
     (
-        [{"id": 4, "name": m._PAPERLESS_IQ_WORKFLOW_NAME,
+        [{"id": 4, "name": system._PAPERLESS_IQ_WORKFLOW_NAME,
           "triggers": [{"id": 11}], "actions": [{"id": 21, "webhook": {"id": 31}}]}],
         "PUT",
         "/api/workflows/4/",
@@ -177,12 +178,12 @@ async def test_reindex_document_reuses_entity_maps(monkeypatch) -> None:
     monkeypatch.setattr(indexing, "schedule_reembed", schedule)
     pc, vs = _paperless(handler), object()
 
-    await m._reindex_document(1, vs, pc)
-    await m._reindex_document(2, vs, pc)
+    await indexing._reindex_document(1, vs, pc)
+    await indexing._reindex_document(2, vs, pc)
     assert lists_read.count("/api/tags/") == 1
 
     tags.append({"id": 2, "name": "Receipt"})
-    await m._reindex_document(3, vs, pc)
+    await indexing._reindex_document(3, vs, pc)
     assert lists_read.count("/api/tags/") == 2
     assert [call.args[2]["tags"] for call in schedule.await_args_list] == [
         ["Invoice"], ["Invoice"], ["Receipt"],

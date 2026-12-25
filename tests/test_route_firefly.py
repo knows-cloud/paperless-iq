@@ -152,7 +152,7 @@ async def test_me_reports_can_firefly_only_when_enabled(app_client, restore_sett
 def test_module_perm_gate() -> None:
     from types import SimpleNamespace
 
-    from backend.main import _module_disabled_detail
+    from backend.permissions import _module_disabled_detail
     off = SimpleNamespace(firefly_enabled=False, grooming_enabled=False)
     on = SimpleNamespace(firefly_enabled=True, grooming_enabled=True)
     assert "Firefly" in _module_disabled_detail("can_firefly", off)
