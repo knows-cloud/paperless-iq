@@ -9,7 +9,7 @@ import pytest
 
 from backend.memory_store import ChromaMemoryStore, QdrantMemoryStore
 from backend.vector_migrate import migrate_embeddings, migrate_memories
-from backend.vector_store import (
+from backend.vectors import (
     ChromaVectorStore,
     DEFAULT_CHUNK_OVERLAP,
     DEFAULT_CHUNK_SIZE,

@@ -8,7 +8,7 @@ import pytest
 
 import backend.vector_factory as vf
 from backend.models import PaperlessIQConfig
-from backend.vector_store import QdrantVectorStore
+from backend.vectors import QdrantVectorStore
 
 
 class _MockLLMProvider:

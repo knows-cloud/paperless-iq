@@ -13,7 +13,7 @@ import pytest
 
 from backend.analyzer import DocumentAnalyzer
 from backend.models import PaperlessIQConfig
-from backend.vector_store import QdrantVectorStore
+from backend.vectors import QdrantVectorStore
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 

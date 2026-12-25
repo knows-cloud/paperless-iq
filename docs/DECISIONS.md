@@ -218,7 +218,7 @@ The bootstrap problem (first admin has no permissions yet) is solved by `sync_ng
 
 **Rule:**
 - Never construct `ChromaVectorStore`, `QdrantVectorStore`, or `BedrockKnowledgeBaseStore` directly in `main.py`. Always go through `make_vector_store`.
-- Never access `vs._collection`, `vs._llm`, `vs._embed_sem`, or `vs._embed_concurrency` from outside `vector_store.py`. Use the Protocol methods (`vs.count()`, `vs.set_embed_provider()`, `vs.embed_health_check()`, etc.).
+- Never access `vs._collection`, `vs._llm`, `vs._embed_sem`, or `vs._embed_concurrency` from outside `backend/vectors/`. Use the Protocol methods (`vs.count()`, `vs.set_embed_provider()`, `vs.embed_health_check()`, etc.).
 - `migrate_embeddings(src, dst)` in `backend/vector_migrate.py` is the only code that reads raw vectors out of a store (via `dump_points`/`load_points`). No other code should enumerate raw vectors.
 
 ---

@@ -13,7 +13,7 @@ from typing import Any
 
 from backend.protocols import LLMProvider, VectorStore
 from backend.rerankers import build_reranker
-from backend.vector_store import (
+from backend.vectors import (
     BedrockKnowledgeBaseStore,
     ChromaVectorStore,
     QdrantVectorStore,

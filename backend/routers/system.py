@@ -250,7 +250,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         automatically on save.
         """
         from backend.memory_store import ChromaMemoryStore
-        from backend.vector_store import ChromaVectorStore
+        from backend.vectors import ChromaVectorStore
 
         config = _settings_svc.config
         dst = get_app_state(request.app).vector_store

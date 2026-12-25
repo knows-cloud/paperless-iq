@@ -14,7 +14,7 @@ import pytest
 
 from backend.models import SearchResult
 from backend.vector_migrate import migrate_embeddings
-from backend.vector_store import QdrantVectorStore
+from backend.vectors import QdrantVectorStore
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
