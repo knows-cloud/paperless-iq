@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
 from contextlib import suppress
@@ -20,6 +19,7 @@ from pydantic import BaseModel
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService
 from backend.audit_log import AuditLogService
+from backend.background import spawn
 from backend.database import AsyncSessionLocal
 from backend.manual_analysis import ManualAnalysisService
 from backend.models import VisionAnalysisResult
@@ -162,7 +162,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
                     )
             except Exception:
                 logger.debug("Analyze audit log failed", exc_info=True)
-        asyncio.create_task(_audit_analyze())
+        spawn(_audit_analyze())
 
         return suggestion.model_dump(mode="json")
 

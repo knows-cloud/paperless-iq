@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app_state import get_app_state
 from backend.audit_log import AuditLogService
 from backend.auth import _is_auth_required, check_webhook_secret, get_session_user  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.background import spawn
 from backend.database import AsyncSessionLocal, get_session
 from backend.indexing import _background_index, _flush_dirty_reembeds, _reindex_document  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.ollama_queue import OllamaQueue
@@ -234,7 +235,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         config = _settings_svc.config
         oq = get_app_state(request.app).ollama_queue
-        asyncio.create_task(_background_index(pc, vs, config, oq))
+        spawn(_background_index(pc, vs, config, oq))
         return {"detail": "Vector store cleared. Full reindex started in the background."}
 
 
@@ -344,7 +345,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 oq.set_embedding_progress(total, total)
             logger.info("Reindex-since %s complete: %d documents re-indexed.", modified_after, total)
 
-        asyncio.create_task(_reindex_batch())
+        spawn(_reindex_batch())
         return {
             "detail": f"Re-indexing {len(doc_ids)} documents modified since {modified_after} in the background.",
             "count": len(doc_ids),
@@ -545,7 +546,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         logger.info("Webhook queuing reindex of document %s.", doc_id)
         _oq: OllamaQueue | None = get_app_state(request.app).ollama_queue
-        asyncio.create_task(_reindex_document(doc_id, vs, pc, _oq))
+        spawn(_reindex_document(doc_id, vs, pc, _oq))
 
         # Fire-and-forget audit event — uses its own session to avoid coupling with request lifecycle.
         async def _audit_webhook() -> None:
@@ -566,7 +567,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                     )
             except Exception:
                 logger.debug("Webhook audit log failed", exc_info=True)
-        asyncio.create_task(_audit_webhook())
+        spawn(_audit_webhook())
 
         return {"detail": f"Reindex of document {doc_id} queued."}
 
@@ -599,7 +600,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             async with _embed_flush_lock:
                 await _flush_dirty_reembeds(vs, pc)
 
-        asyncio.create_task(_flush_bg())
+        spawn(_flush_bg())
         return {"detail": "Re-embed flush started."}
 
     return router
