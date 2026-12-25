@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator, Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urljoin
 
 import httpx
@@ -27,7 +27,7 @@ def next_page_url(current_url: str, data: Any) -> str | None:
     are resolved against the URL of the page just fetched; absolute ones are
     returned unchanged.
     """
-    nxt = data.get("next") if isinstance(data, dict) else None
+    nxt: Any = cast(dict[str, Any], data).get("next") if isinstance(data, dict) else None
     if not nxt or not isinstance(nxt, str):
         return None
     return urljoin(current_url, nxt)
@@ -282,12 +282,13 @@ class PaperlessNGXClient:
         Covers entities created since the maps were cached.
         """
         maps = await self.entity_maps()
-        used = {
+        custom: list[dict[str, Any]] = document.get("custom_fields") or []
+        used: dict[str, list[Any]] = {
             "tags": document.get("tags") or [],
             "correspondents": [document.get("correspondent")],
             "document_types": [document.get("document_type")],
             "storage_paths": [document.get("storage_path")],
-            "custom_fields": [f.get("field") for f in document.get("custom_fields") or []],
+            "custom_fields": [f.get("field") for f in custom],
         }
         if any(i is not None and i not in maps[kind] for kind, ids in used.items() for i in ids):
             return await self.entity_maps(refresh=True)

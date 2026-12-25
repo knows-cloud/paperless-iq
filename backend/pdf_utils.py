@@ -36,7 +36,7 @@ def render_pages(
         images: list[bytes] = []
         for i in range(limit):
             page = doc[i]
-            bitmap = page.render(scale=scale, rotation=0)
+            bitmap = page.render(scale=scale, rotation=0)  # pyright: ignore[reportArgumentType]  # pypdfium2 takes a float
             pil_image = bitmap.to_pil()
             buf = io.BytesIO()
             pil_image.save(buf, format="JPEG", quality=_JPEG_QUALITY, optimize=True)

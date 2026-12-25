@@ -411,3 +411,17 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** New code gets the full rule set without a large clean-up first. `select` would have switched off the default rules outside those groups.
 
 **Rule:** The legacy entries only shrink. Do not add a file or a code to them, and do not add a global `ignore` for a new violation. A deliberate exception in new code (lazy optional import, unused protocol argument) takes a `# noqa: <code>` with a reason.
+
+---
+
+## D-37 · Pyright: basic for the backend, strict for the split-out modules
+
+**Decision:** `uv run pyright` is a gate in `scripts/check.sh` and CI. `[tool.pyright]` checks `backend/` (without the Alembic files) in `basic` mode and, through `strict`, in strict mode: `paperless_client.py`, `app_state.py`, `vectors/`, `routers/`, `discovery/`. The dependency is the PyPI package `pyright`, a community wrapper (not by Microsoft) that ships the Microsoft npm package of the same version inside the wheel, so `uv.lock` pins and hashes it. It runs on the `node` from `PATH`, which the frontend needs anyway; the `[nodejs]` extra is left out.
+
+**Rationale:** The modules split out of the large files are small enough to hold to strict typing now. The npm package would have put a Python tool into `frontend/`.
+
+**Rule:** Fix the type. Where that is not possible (untyped third-party library, package-internal `_name` import), use `# pyright: ignore[<rule>]  # <reason>` on the line; no file-wide or config-wide rule switches.
+
+**Known gaps** that an ignore only hides:
+- `BedrockKnowledgeBaseStore` implements only part of the `VectorStore` protocol (no `count`, `query_chunks`, `reset`, health probes and more), so callers of those fail with this backend (`vector_factory.py`).
+- With an LLM provider that cannot embed, `main.py` still builds the memory store, with `None` as its provider.

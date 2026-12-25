@@ -44,7 +44,7 @@ class OllamaQueue:
         self._worker_task: asyncio.Task[None] | None = None
         self._active_priority: Priority | None = None
         # Cached health status
-        self._last_health: dict[str, bool] = {}
+        self._last_health: dict[str, bool | None] = {}
         self._last_health_time: float = 0.0
         # Processing tracking
         self._active_label: str | None = None  # description of current task
@@ -100,10 +100,10 @@ class OllamaQueue:
         return self._active_priority is not None
 
     @property
-    def cached_health(self) -> dict[str, bool]:
+    def cached_health(self) -> dict[str, bool | None]:
         return dict(self._last_health)
 
-    def update_health_cache(self, key: str, value: bool) -> None:
+    def update_health_cache(self, key: str, value: bool | None) -> None:
         self._last_health[key] = value
         self._last_health_time = time.monotonic()
 

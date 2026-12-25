@@ -151,7 +151,7 @@ class ConversationSessionORM(Base):
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
     # Verbatim recent turns: [{role: "user"|"assistant", content: str}, ...]
-    turns: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    turns: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
     # Rolling prose summary of turns that were compressed away
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 

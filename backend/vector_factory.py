@@ -34,7 +34,7 @@ def make_vector_store(
     config: PaperlessIQConfig,
     embed_provider: LLMProvider,
     embed_concurrency: int,
-    providers: dict | None = None,
+    providers: dict[str, Any] | None = None,
 ) -> VectorStore | None:
     """Build the configured vector store, or None when it can't be satisfied."""
     backend = config.vector_store_backend
@@ -67,7 +67,7 @@ def make_vector_store(
         if not kb_id:
             logger.warning("bedrock_kb backend selected but bedrock_kb_id is empty; no vector store.")
             return None
-        return BedrockKnowledgeBaseStore(kb_id)
+        return BedrockKnowledgeBaseStore(kb_id)  # pyright: ignore[reportReturnType]  # known gap: partial VectorStore, D-37
 
     # Default: local Chroma
     return ChromaVectorStore(

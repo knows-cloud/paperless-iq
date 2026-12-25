@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app_state import get_app_state
 from backend.auth import (
     PaperlessUnreachableError,
-    _is_auth_required,
+    _is_auth_required,  # pyright: ignore[reportPrivateUsage]  # package-internal
     check_login_rate_limit,
     create_session,
     get_session_user,
@@ -30,7 +30,7 @@ from backend.auth import (
 from backend.database import AsyncSessionLocal, get_session
 from backend.orm_models import UserPermissionsORM
 from backend.paperless_client import PaperlessNGXClient
-from backend.settings_service import _settings_svc
+from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     router = APIRouter()
 
     @router.post("/api/auth/login", tags=["auth"])
-    async def login(body: LoginBody, request: Request) -> dict:
+    async def login(body: LoginBody, request: Request) -> dict[str, Any]:
         """Validate credentials against Paperless NGX and issue a session token.
 
         Returns ``{"token": "...", "user": "..."}`` on success.
@@ -137,7 +137,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
 
     @router.post("/api/auth/logout", tags=["auth"])
-    async def logout(request: Request) -> dict:
+    async def logout(request: Request) -> dict[str, Any]:
         """Revoke the current session token."""
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
@@ -146,7 +146,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
 
     @router.get("/api/auth/me", tags=["auth"])
-    async def auth_me(request: Request) -> dict:
+    async def auth_me(request: Request) -> dict[str, Any]:
         """Return current auth state.
 
         Response shape: ``{"user": str | null, "auth_required": bool}``
@@ -163,7 +163,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
 
     @router.get("/api/piq-users/me", tags=["users"])
-    async def get_my_permissions(request: Request) -> dict:
+    async def get_my_permissions(request: Request) -> dict[str, Any]:
         """Return the effective permissions for the currently authenticated user.
 
         When auth is not required (no PAPERLESS_URL), returns a fully-permissive
@@ -227,7 +227,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def list_piq_users(
         request: Request,
         session: AsyncSession = Depends(get_session),
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """List all user permission records, merged with all Paperless NGX users.
 
         Users who have never logged into PIQ appear with deny-all defaults and
@@ -237,7 +237,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         rows = result.scalars().all()
         config = _settings_svc.config
 
-        piq_records: dict[str, dict] = {}
+        piq_records: dict[str, dict[str, Any]] = {}
         for row in rows:
             effective_all = row.ng_admin and config.sync_ng_admins
             piq_records[row.username] = {
@@ -290,7 +290,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         username: str,
         body: PiqUserUpdate,
         session: AsyncSession = Depends(get_session),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Create or update permission flags for a user (upsert)."""
         row = await session.get(UserPermissionsORM, username)
         if row is None:
@@ -314,7 +314,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def delete_piq_user(
         username: str,
         session: AsyncSession = Depends(get_session),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Delete a user's permission record (they will be denied all access on next login)."""
         row = await session.get(UserPermissionsORM, username)
         if row is None:

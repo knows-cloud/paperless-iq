@@ -98,7 +98,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
 
     @router.post("/api/analyze", tags=["analyze"],
               dependencies=[Depends(require_perm("can_analyze"))])
-    async def manual_analyze(body: AnalyzeBody, request: Request) -> dict:
+    async def manual_analyze(body: AnalyzeBody, request: Request) -> dict[str, Any]:
         """Trigger manual analysis for a single document with optional overrides.
 
         Overrides apply to this run only and do not change global settings.
@@ -173,7 +173,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
 
     @router.post("/api/analyze/vision", tags=["analyze"],
               dependencies=[Depends(require_perm("can_analyze"))])
-    async def vision_analyze(body: VisionAnalyzeBody, request: Request) -> dict:
+    async def vision_analyze(body: VisionAnalyzeBody, request: Request) -> dict[str, Any]:
         """Analyze a document by rendering its pages as images and sending them to the LLM.
 
         When ``include_content`` is True, the LLM also extracts the full text and
@@ -247,7 +247,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
 
     @router.get("/api/documents/{document_id}/page-count", tags=["documents"],
              dependencies=[Depends(require_perm("can_analyze"))])
-    async def get_document_page_count(document_id: int, request: Request) -> dict:
+    async def get_document_page_count(document_id: int, request: Request) -> dict[str, Any]:
         """Return the number of pages in a document without rendering it."""
         pc = get_app_state(request.app).paperless_client
         if not pc:
@@ -263,7 +263,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
                dependencies=[Depends(require_perm("can_analyze"))])
     async def update_document_content(
         document_id: int, body: UpdateContentBody, request: Request
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Update the content (OCR text) field of a document in Paperless NGX."""
         pc = get_app_state(request.app).paperless_client
         if not pc:
@@ -282,10 +282,10 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
 
     @router.get("/api/ollama/vision-support", tags=["analyze"],
              dependencies=[Depends(require_perm("can_analyze"))])
-    async def ollama_vision_support(request: Request) -> dict:
+    async def ollama_vision_support(request: Request) -> dict[str, Any]:
         """Return whether the configured Ollama model supports vision."""
         from backend.providers.ollama_provider import OllamaProvider
-        providers: dict = get_app_state(request.app).providers or {}
+        providers: dict[str, Any] = get_app_state(request.app).providers or {}
         provider = providers.get("ollama")
         if not isinstance(provider, OllamaProvider):
             return {"supported": None, "reason": "Ollama not configured"}
@@ -305,7 +305,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
         query: str | None = Query(default=None, alias="query", description="Full-text search"),
         page: int = Query(default=1, ge=1),
         page_size: int = Query(default=25, ge=1, le=100),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """List/search documents from Paperless NGX."""
         pc: PaperlessNGXClient | None = get_app_state(request.app).paperless_client
         if pc is None:
@@ -348,7 +348,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
     async def _paperless_list(
         entity: str,
         extra_fields: list[str] | None = None,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """``PaperlessNGXClient.list_all`` with its errors mapped to HTTP responses."""
         pc: PaperlessNGXClient | None = get_app_state(app).paperless_client
         if pc is None:
@@ -366,31 +366,31 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
 
 
     @router.get("/api/paperless/tags", tags=["paperless"])
-    async def list_tags() -> list[dict]:
+    async def list_tags() -> list[dict[str, Any]]:
         """List all tags from Paperless NGX."""
         return await _paperless_list("tags")
 
 
     @router.get("/api/paperless/correspondents", tags=["paperless"])
-    async def list_correspondents() -> list[dict]:
+    async def list_correspondents() -> list[dict[str, Any]]:
         """List all correspondents from Paperless NGX."""
         return await _paperless_list("correspondents")
 
 
     @router.get("/api/paperless/document_types", tags=["paperless"])
-    async def list_document_types() -> list[dict]:
+    async def list_document_types() -> list[dict[str, Any]]:
         """List all document types from Paperless NGX."""
         return await _paperless_list("document_types")
 
 
     @router.get("/api/paperless/custom_fields", tags=["paperless"])
-    async def list_custom_fields() -> list[dict]:
+    async def list_custom_fields() -> list[dict[str, Any]]:
         """List all custom fields from Paperless NGX."""
         return await _paperless_list("custom_fields", extra_fields=["data_type", "extra_data"])
 
 
     @router.get("/api/paperless/storage_paths", tags=["paperless"])
-    async def list_storage_paths() -> list[dict]:
+    async def list_storage_paths() -> list[dict[str, Any]]:
         """List all storage paths from Paperless NGX."""
         return await _paperless_list("storage_paths")
 

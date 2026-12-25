@@ -74,7 +74,7 @@ def _chunk_text_sentences(text: str, chunk_size: int, overlap: int) -> list[str]
     return chunks
 
 
-def _chunk(text: str, chunk_size: int, overlap: int, strategy: str) -> list[str]:
+def _chunk(text: str, chunk_size: int, overlap: int, strategy: str) -> list[str]:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
     """Dispatch to the configured chunking strategy."""
     if strategy == "sentence":
         return _chunk_text_sentences(text, chunk_size, overlap)

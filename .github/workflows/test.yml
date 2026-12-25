@@ -54,6 +54,10 @@ jobs:
       - name: Lint backend (ruff)
         run: uv run ruff check backend
 
+      # Runs on the runner's preinstalled Node.
+      - name: Type check backend (pyright)
+        run: uv run pyright
+
       - name: No getattr() on the config
         run: scripts/check-config-getattr.sh
 

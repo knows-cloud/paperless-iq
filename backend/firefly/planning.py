@@ -465,7 +465,7 @@ def budget_suggestions(
         budgeted = Counter()
         for b in rows:
             if b.budget_id:
-                budgeted[b.budget_id] += b.amount
+                budgeted[b.budget_id] += b.amount  # pyright: ignore[reportArgumentType]  # Counter holds Decimal sums
         covered_by = rule_categories.get(cat, "")
         if not covered_by and budgeted:
             bid, amount = budgeted.most_common(1)[0]

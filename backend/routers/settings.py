@@ -21,13 +21,13 @@ from backend.memory_store import make_memory_store
 from backend.ollama_queue import OllamaQueue, Priority
 from backend.paperless_client import PaperlessNGXClient
 from backend.provider_registry import (
-    _llm_provider,
-    _resolve_embed_provider,
+    _llm_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _resolve_embed_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
     build_providers,
     effective_embed_endpoint,
 )
-from backend.scheduler import _automation_loop
-from backend.settings_service import _settings_svc
+from backend.scheduler import _automation_loop  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vector_factory import make_vector_store
 from backend.vector_migrate import migrate_embeddings, migrate_memories
 
@@ -46,14 +46,14 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.get("/api/settings", tags=["settings"],
                 dependencies=[Depends(require_perm("can_settings"))])
-    async def get_settings() -> dict:
+    async def get_settings() -> dict[str, Any]:
         """Return current settings with credentials masked."""
         return _settings_svc.get_masked()
 
 
     @router.put("/api/settings", tags=["settings"],
                 dependencies=[Depends(require_perm("can_settings"))])
-    async def update_settings(request: Request, body: dict[str, Any] = Body(...)) -> dict:
+    async def update_settings(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         """Update settings with validation.
 
         After persisting the new config this endpoint re-wires live services:
@@ -260,14 +260,14 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.get("/api/config/export", tags=["config"],
                 dependencies=[Depends(require_perm("can_settings"))])
-    async def export_config() -> dict:
+    async def export_config() -> dict[str, Any]:
         """Export configuration as JSON with credentials redacted."""
         return _settings_svc.export_config()
 
 
     @router.post("/api/config/import", tags=["config"],
                  dependencies=[Depends(require_perm("can_settings"))])
-    async def import_config(body: dict[str, Any] = Body(...)) -> dict:
+    async def import_config(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         """Import configuration, skipping unknown/invalid fields."""
         summary = _settings_svc.import_config(body)
         await _settings_svc.persist()
@@ -276,7 +276,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.post("/api/translate-prompt", tags=["config"],
                  dependencies=[Depends(require_perm("can_settings"))])
-    async def translate_prompt(body: TranslatePromptBody, request: Request) -> dict:
+    async def translate_prompt(body: TranslatePromptBody, request: Request) -> dict[str, Any]:
         """Translate a prompt template to the target language using the configured LLM."""
         providers = get_app_state(request.app).providers
         if not providers:
@@ -306,7 +306,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
 
     @router.get("/api/theme", tags=["theme"])
-    async def get_theme() -> dict:
+    async def get_theme() -> dict[str, Any]:
         """Return current theme settings."""
         config = _settings_svc.config
         # Strip legacy emoji nav_icons so existing databases self-heal automatically.

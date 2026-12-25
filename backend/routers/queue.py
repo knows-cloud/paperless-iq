@@ -9,13 +9,13 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
+from sqlalchemy import CursorResult, func, select
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
@@ -68,7 +68,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         status: str | None = Query(default=None),
         page: int = Query(default=1, ge=1),
         page_size: int = Query(default=20, ge=1, le=100),
-    ) -> dict:
+    ) -> dict[str, Any]:
         """List queue entries, optionally filtered by status."""
         items, total = await svc.list(status=status, page=page, page_size=page_size)
         return {
@@ -144,7 +144,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         body: BulkIdsBody,
         request: Request,
         svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Bulk-approve a list of suggestions."""
         actor = getattr(request.state, "user", None)
         try:
@@ -162,7 +162,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def bulk_reject(
         body: BulkIdsBody,
         svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Bulk-reject a list of suggestions."""
         try:
             results = await svc.bulk_reject(body.ids)
@@ -174,7 +174,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
               dependencies=[Depends(require_perm("can_approve"))])
     async def empty_queue(
         svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Reject all pending suggestions (empty the queue).
 
         Clutter-clearing, not judgment: grooming dismissal memory is NOT written,
@@ -194,7 +194,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
              dependencies=[Depends(require_perm("can_view_queue", "can_approve"))])
     async def tracking_stats(
         session: Annotated[AsyncSession, Depends(get_session)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Return document tracking and suggestion statistics."""
         tracked = (await session.execute(select(func.count()).select_from(DocumentTrackingORM))).scalar_one()
         pending = (await session.execute(select(func.count()).select_from(SuggestionORM).where(SuggestionORM.status == "pending"))).scalar_one()
@@ -211,7 +211,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
               dependencies=[Depends(require_perm("can_settings"))])
     async def reset_tracking(
         session: Annotated[AsyncSession, Depends(get_session)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Clear the document tracking table so all inbox documents are re-processed.
 
         Does NOT delete suggestions — only resets the 'seen' status so the
@@ -219,7 +219,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         """
         result = await session.execute(sa_delete(DocumentTrackingORM))
         await session.commit()
-        cleared = result.rowcount
+        cleared = cast(CursorResult[Any], result).rowcount
         logger.info("Reset document tracking: cleared %d entries.", cleared)
         return {"cleared": cleared}
 
@@ -227,7 +227,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
               dependencies=[Depends(require_perm("can_settings"))])
     async def reset_rejected(
         session: Annotated[AsyncSession, Depends(get_session)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Delete all rejected suggestions and clear their tracking entries.
 
         This allows rejected documents to be re-analyzed by the inbox monitor.
@@ -242,7 +242,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         del_result = await session.execute(
             sa_delete(SuggestionORM).where(SuggestionORM.status == "rejected")
         )
-        deleted_suggestions = del_result.rowcount
+        deleted_suggestions = cast(CursorResult[Any], del_result).rowcount
 
         # Clear tracking for those documents so they get re-processed
         if rejected_doc_ids:
@@ -264,7 +264,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         request: Request,
         svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
         session: Annotated[AsyncSession, Depends(get_session)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Re-analyze a queued document: analyze fresh first, then reject old and enqueue new."""
         manual_svc: ManualAnalysisService | None = get_app_state(request.app).manual_analysis_svc
         if manual_svc is None:
@@ -305,7 +305,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     async def reanalyze_all_queue(
         request: Request,
         svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Re-analyze all pending queue items in the background.
 
         Each item is re-analyzed individually: the old suggestion is only

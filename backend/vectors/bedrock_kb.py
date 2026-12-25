@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from backend.models import SearchResult
-from backend.vectors.base import _deeplink
+from backend.vectors.base import _deeplink  # pyright: ignore[reportPrivateUsage]  # package-internal
 
 logger = logging.getLogger(__name__)
 
@@ -20,13 +20,13 @@ class BedrockKnowledgeBaseStore:
     """
 
     def __init__(self, knowledge_base_id: str, region_name: str = "us-east-1") -> None:
-        import boto3
+        import boto3  # pyright: ignore[reportMissingTypeStubs]  # boto3 ships no stubs
         self._kb_id = knowledge_base_id
         self._region = region_name
-        self._client = boto3.client("bedrock-agent-runtime", region_name=region_name)
-        self._agent_client = boto3.client("bedrock-agent", region_name=region_name)
+        self._client: Any = boto3.client("bedrock-agent-runtime", region_name=region_name)  # pyright: ignore[reportUnknownMemberType]  # no stubs
+        self._agent_client: Any = boto3.client("bedrock-agent", region_name=region_name)  # pyright: ignore[reportUnknownMemberType]  # no stubs
 
-    async def upsert(self, doc_id: int, text: str, metadata: dict) -> None:
+    async def upsert(self, doc_id: int, text: str, metadata: dict[str, Any]) -> None:
         logger.warning("BedrockKnowledgeBaseStore.upsert() is a no-op; use data source sync for document %d.", doc_id)
 
     async def delete(self, doc_id: int) -> None:
@@ -34,7 +34,7 @@ class BedrockKnowledgeBaseStore:
 
     async def query(self, text: str, top_n: int) -> list[SearchResult]:
         loop = asyncio.get_running_loop()
-        def _retrieve() -> dict:
+        def _retrieve() -> dict[str, Any]:
             return self._client.retrieve(
                 knowledgeBaseId=self._kb_id,
                 retrievalQuery={"text": text},

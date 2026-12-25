@@ -210,7 +210,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
         # Initialise long-term memory store (matches the configured vector backend)
         try:
-            get_app_state(app).memory_store = make_memory_store(config, embed_provider)
+            get_app_state(app).memory_store = make_memory_store(config, embed_provider)  # pyright: ignore[reportArgumentType]  # known gap: may be None, see D-37
             logger.info(
                 "Memory store initialised (backend: %s, embed_provider: %s).",
                 config.vector_store_backend, ep_name,
@@ -253,7 +253,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         _cron_loop(
             "Firefly re-match",
             lambda: _settings_svc.config.firefly_rematch_cron if _settings_svc.config.firefly_enabled else None,
-            lambda: _firefly_router.scheduled_match(),
+            lambda: _firefly_router.scheduled_match(),  # pyright: ignore[reportAttributeAccessIssue]  # set by make_router
             get_tz=lambda: _settings_svc.config.firefly_timezone,
         )
     )
@@ -263,7 +263,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         _cron_loop(
             "Firefly automation",
             lambda: _settings_svc.config.firefly_automation_cron if _settings_svc.config.firefly_enabled else None,
-            lambda: _firefly_router.scheduled_automation(),
+            lambda: _firefly_router.scheduled_automation(),  # pyright: ignore[reportAttributeAccessIssue]  # set by make_router
             get_tz=lambda: _settings_svc.config.firefly_timezone,
         )
     )

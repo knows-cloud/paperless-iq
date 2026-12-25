@@ -3,7 +3,7 @@
 #
 # Prints one PASS/FAIL line per gate, keeps the full output in a new log directory under
 # $TMPDIR, runs every gate even after a failure and exits 1 if any of them failed.
-# Needs uv and npm on PATH, and `npm ci` run once in frontend/.
+# Needs uv, node (pyright) and npm on PATH, and `npm ci` run once in frontend/.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -41,6 +41,7 @@ if [[ $target != frontend ]]; then
   gate uv-lock uv lock --check
   # --frozen: a plain uv run would silently rewrite an outdated uv.lock.
   gate ruff uv run --frozen ruff check backend
+  gate pyright uv run --frozen pyright
   gate config-getattr scripts/check-config-getattr.sh
   gate bandit uv run --frozen bandit -rq backend --severity-level medium
   gate pytest uv run --frozen pytest -q

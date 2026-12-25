@@ -203,7 +203,7 @@ def _build_env_overrides() -> dict[str, Any]:
 
 def _default_config() -> PaperlessIQConfig:
     """Build the default config, applying any PIQ_* env-var overrides."""
-    base = {"llm_provider": "ollama", "llm_model": "llama3"}
+    base: dict[str, Any] = {"llm_provider": "ollama", "llm_model": "llama3"}
     base.update(_build_env_overrides())
     return PaperlessIQConfig(**base)
 

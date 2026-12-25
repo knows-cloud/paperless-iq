@@ -121,17 +121,20 @@ frontend/src/
 
 Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub** and
 fix every `FAIL` — do not rely on CI to catch it. It checks that `uv.lock` matches
-`pyproject.toml` (fix: `uv lock`), runs ruff, the config-access check
+`pyproject.toml` (fix: `uv lock`), runs ruff, pyright, the config-access check
 (`scripts/check-config-getattr.sh`, D-35), bandit, pytest, the outgoing-data check,
 `tsc`, ESLint and the i18n check (`check-backend` / `check-frontend` run one side),
-prints one line per gate and names the log of a failed one. It needs `uv` and `npm` on
-PATH and `npm ci` run once in `frontend/`. A green run does not guarantee a green CI: CI
+prints one line per gate and names the log of a failed one. It needs `uv`, `node` and
+`npm` on PATH and `npm ci` run once in `frontend/`. A green run does not guarantee a green CI: CI
 also runs the dependency audits, the frontend build with a browser smoke test (`npm run
 build`, `npm run smoke`) and, when Python dependencies change, a smoke test of the
 optional extras.
 
 Ruff runs an extended rule set (D-36): the legacy `per-file-ignores` in `pyproject.toml`
 only shrink — fix a finding or add a `# noqa` with a reason, never a new entry.
+Pyright is `basic` for `backend/` and strict for `paperless_client.py`, `app_state.py`,
+`vectors/`, `routers/` and `discovery/` (D-37): fix the type, or add
+`# pyright: ignore[rule]` with a reason on that line.
 
 What the script cannot check:
 
@@ -210,7 +213,7 @@ reads it at runtime via the installed package dist-info. `frontend/package.json`
 be kept in sync manually — never bump one without the other.
 CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests the
 `outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
-`pip-audit`, `ruff check backend`, `scripts/check-config-getattr.sh`,
+`pip-audit`, `ruff check backend`, `pyright`, `scripts/check-config-getattr.sh`,
 `bandit -rq backend --severity-level medium`, then pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
 the frontend job runs `tsc`, `eslint`, `npm run check:i18n`, `npm run build`,
 `npm run smoke` (the built app in headless Chrome), and **last** a delta audit
