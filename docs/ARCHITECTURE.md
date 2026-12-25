@@ -199,7 +199,7 @@ frontend/src/
 ├── api.ts                   # All API calls (single module, typed return values)
 ├── test/                    # vitest setup + render helper; tests are *.test.tsx next to the code
 ├── i18n.ts                  # react-i18next init (LanguageDetector → localStorage "piq_lang")
-├── locales/{en,de,fr,es,it}/translation.json  # Translation resources (single namespace)
+├── locales/{en,de,fr,es,it,ja}/translation.json  # Translation resources (single namespace)
 ├── App.tsx                  # Router, layout, nav sidebar; fetches + applies permissions
 ├── ThemeProvider.tsx        # MantineProvider + createTheme driven by /api/theme settings
 ├── main.tsx                 # React root
@@ -215,7 +215,7 @@ frontend/src/
 │   ├── ProcessingPage.tsx    # Status panel (monitoring only — no maintenance actions)
 │   ├── AuditPage.tsx
 │   ├── DiscoveryPage.tsx     # RAG chat interface
-│   ├── SettingsPage.tsx      # ~510-line orchestrator — all state + handleSubmit
+│   ├── SettingsPage.tsx      # Orchestrator — all state + handleSubmit
 │   └── settings/
 │       ├── constants.ts      # METADATA_FIELDS · LLM_MODEL_DEFAULTS · EMBED_MODEL_DEFAULTS
 │       ├── ConnectionTab.tsx
@@ -241,20 +241,21 @@ Tab components (`settings/*.tsx`):
 - Are **pure display** — no `useQuery`, no `useMutation`, no API calls. Exceptions:
   - `MemoriesTab` owns its fire-and-forget memory CRUD (lifting would require 4+ extra callback props for trivial state)
   - `AccessControlTab` owns its `/api/piq-users` CRUD and maintenance action calls (same reasoning; these don't feed into `handleSubmit`)
+  - `FireflyTab` queries the Firefly rule groups; `PromptsFieldsTab` calls the prompt translation
 - Receive props via explicit TypeScript `interface Props`
 - **Never** define constants that are also needed by `SettingsPage` — put shared constants in `constants.ts`
 
 ### State management
 - TanStack Query for server state (settings, tags, custom fields, logos)
-- `useState` for all form/UI state that needs to survive tab switches (the form is a single `<form>` element wrapping all 8 tab views; switching tabs shows/hides — not unmounts — the content)
+- `useState` for all form/UI state that needs to survive tab switches (the form is a single `<form>` element wrapping all tab views; switching tabs shows/hides — not unmounts — the content)
 - Permissions are fetched once in `App.tsx` from `GET /api/piq-users/me` after login and applied there as page-level gating (`canViewPage` controls which nav items + pages render)
 - No Redux or Zustand — the query cache + local component state is sufficient
 
 ### Internationalisation (react-i18next)
-- `i18n.ts` initialises **react-i18next** with `i18next-browser-languagedetector`. Resources are the per-language JSON files under `locales/<lang>/translation.json` (single `translation` namespace, 5 languages, identical key sets).
+- `i18n.ts` initialises **react-i18next** with `i18next-browser-languagedetector`. Resources are the per-language JSON files under `locales/<lang>/translation.json` (single `translation` namespace, 6 languages, identical key sets).
 - Components consume strings via the `useTranslation()` hook (`const { t } = useTranslation()`) — never a module-level `t` import. Interpolation uses single braces (`t("key", { name })`) via `interpolation: { prefix: "{", suffix: "}" }`.
 - Language is **client-side only**: the detector reads/writes localStorage key `piq_lang` (falls back to browser locale, then `en`). There is no backend language field — switching via `i18n.changeLanguage` re-renders live, no reload, no API round-trip.
-- Adding a string means adding the key to **all 5** locale files; `npm run check:i18n` (`scripts/check-i18n.mjs`) enforces key parity in CI.
+- Adding a string means adding the key to **all 6** locale files; `npm run check:i18n` (`scripts/check-i18n.mjs`) enforces key parity in CI.
 
 ---
 
@@ -313,7 +314,7 @@ flowchart TD
 ```
 
 ### 4.3 Settings save (frontend → backend)
-The form collects state from all 8 tabs into a single `values` dict:
+The form collects state from all tabs into a single `values` dict:
 1. Starts from the current full server settings (`{...s}`) so hidden-tab values are not lost
 2. Overlays `FormData` fields present in the active tab's DOM
 3. Merges React-state-owned values (theme, prompt text, field descriptions, Bedrock fields) explicitly

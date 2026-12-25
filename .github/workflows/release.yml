@@ -61,7 +61,7 @@ jobs:
       # Runs after the push so a failed build never announces a release that
       # has no image behind it. Notes are auto-generated from the PRs merged
       # since the previous release — edit them afterwards to add upgrade notes
-      # or behaviour changes (see docs: Release Process).
+      # or behaviour changes (see docs/RELEASING.md).
       # Re-running this workflow on an existing tag is a no-op rather than a
       # failure, so a re-run after a transient build error stays green.
       - name: Create GitHub Release
