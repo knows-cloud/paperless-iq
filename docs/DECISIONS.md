@@ -391,3 +391,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The same post-processing existed once per backend, so every retrieval change had to be built twice and could drift.
 
 **Rule:** A retrieval change goes into `base.py`. Backend modules hold only what depends on the database: the query itself, filters, and turning its raw score into [0,1].
+
+---
+
+## D-35 · Config defaults live only in `PaperlessIQConfig`
+
+**Decision:** Code reads settings as `config.x`. `getattr(config, "x", default)` is banned; `scripts/check-config-getattr.sh` (part of `scripts/check.sh` and CI) and ruff `B009` enforce it.
+
+**Rationale:** Defaults repeated at call sites drifted from the model (`embed_batch_size`, `content_drift_reindex_days`), and a misspelled field name silently returned the default.
+
+**Rule:** A new setting gets its type and default in `PaperlessIQConfig` and nowhere else. A test double for the config is a real `PaperlessIQConfig` or sets every field the code under test reads.

@@ -41,6 +41,7 @@ if [[ $target != frontend ]]; then
   gate uv-lock uv lock --check
   # --frozen: a plain uv run would silently rewrite an outdated uv.lock.
   gate ruff uv run --frozen ruff check backend
+  gate config-getattr scripts/check-config-getattr.sh
   gate bandit uv run --frozen bandit -rq backend --severity-level medium
   gate pytest uv run --frozen pytest -q
 fi

@@ -218,9 +218,9 @@ async def _run_scheduled_grooming_scan(app: FastAPI) -> None:
     Respects the same guards as the manual scan route — disabled on bedrock_kb,
     skipped while the embed circuit breaker is open or a scan already runs."""
     config = _settings_svc.config
-    if not getattr(config, "grooming_enabled", False):
+    if not config.grooming_enabled:
         return
-    if getattr(config, "vector_store_backend", "local") == "bedrock_kb":
+    if config.vector_store_backend == "bedrock_kb":
         logger.info("Scheduled grooming scan skipped: unavailable on bedrock_kb backend.")
         return
     vs = get_app_state(app).vector_store
@@ -237,9 +237,7 @@ async def _run_scheduled_grooming_scan(app: FastAPI) -> None:
         logger.info("Scheduled grooming scan skipped: a scan is already running.")
         return
 
-    entity_types = getattr(
-        config, "grooming_entity_types", ["tag", "correspondent", "document_type"]
-    )
+    entity_types = config.grooming_entity_types
     pc = get_app_state(app).paperless_client
     providers = get_app_state(app).providers
     async with AsyncSessionLocal() as session:
@@ -361,10 +359,10 @@ async def _daily_reembed_loop(app: FastAPI) -> None:
         await asyncio.sleep(60)  # check every minute whether it's flush time
         try:
             config = _settings_svc.config
-            if getattr(config, "embed_refresh_mode", "immediate") != "daily":
+            if config.embed_refresh_mode != "daily":
                 continue
             now_utc = datetime.now(UTC)
-            flush_hour = getattr(config, "embed_refresh_hour", 3)
+            flush_hour = config.embed_refresh_hour
             if now_utc.hour != flush_hour or now_utc.minute != 0:
                 continue
             vs = get_app_state(app).vector_store
@@ -382,12 +380,12 @@ async def _content_drift_loop(app: FastAPI) -> None:
     path for both content edits and single-document tag edits; this loop only
     catches what it missed (OCR/content edits with no bumped webhook, and bulk
     tag removals/deletions, which bump neither `modified` nor the webhook)."""
-    days0 = getattr(_settings_svc.config, "content_drift_reindex_days", 7) or 7
+    days0 = _settings_svc.config.content_drift_reindex_days or 7
     next_run = datetime.now(UTC) + timedelta(days=days0)
     while True:
         await asyncio.sleep(3600)  # hourly check is plenty for a weekly job
         try:
-            days = getattr(_settings_svc.config, "content_drift_reindex_days", 0)
+            days = _settings_svc.config.content_drift_reindex_days
             if days <= 0:
                 continue
             if datetime.now(UTC) >= next_run:

@@ -566,7 +566,7 @@ class DocumentAnalyzer:
                     current_lines.append(f"  {name}: {value}")
 
             allow_new_tags = (
-                getattr(self._config, "tag_creation_policy", "existing_only") == "allow_new"
+                self._config.tag_creation_policy == "allow_new"
             )
             tag_policy_clause = (
                 "Prefer tags from the provided lists above; only propose a brand-new tag "
@@ -765,7 +765,7 @@ class DocumentAnalyzer:
         """
         if not page_images:
             return ""
-        batch_size = max(1, int(getattr(self._config, "vision_pages_per_call", 10)))
+        batch_size = max(1, int(self._config.vision_pages_per_call))
         parts: list[str] = []
         for start in range(0, len(page_images), batch_size):
             batch = page_images[start:start + batch_size]
@@ -804,7 +804,7 @@ class DocumentAnalyzer:
         original_ocr_content: str = doc_meta.get("content", "") or ""
         pdf_bytes = await self._paperless.get_document_bytes(document_id)
         page_count = get_page_count(pdf_bytes)
-        dpi = int(getattr(self._config, "vision_render_dpi", 150))
+        dpi = int(self._config.vision_render_dpi)
         page_images = render_pages(pdf_bytes, max_pages=max_pages, dpi=dpi)
 
         logger.info(

@@ -24,6 +24,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.models import PaperlessIQConfig
 from backend.orm_models import (
     AuditLogORM,
     DocumentTrackingORM,
@@ -324,7 +325,7 @@ class GroomingService:
         session: AsyncSession,
         paperless_client: PaperlessNGXClient | None,
         providers: dict | None,
-        config: Any,
+        config: PaperlessIQConfig,
         vector_store: Any | None = None,
     ) -> None:
         self._db = session
@@ -386,7 +387,7 @@ class GroomingService:
         await self._db.commit()
 
         # Force-exclude inbox tag
-        inbox_tag_id = getattr(self._config, "inbox_tag_id", None)
+        inbox_tag_id = self._config.inbox_tag_id
 
         result2 = await self._db.execute(
             select(EntityDescriptionORM).where(EntityDescriptionORM.entity_type == entity_type)
@@ -469,8 +470,8 @@ class GroomingService:
         if self._pc is None:
             raise RuntimeError("Paperless NGX client not available")
 
-        sample_count = getattr(self._config, "grooming_desc_sample_docs", 5)
-        snippet_chars = getattr(self._config, "grooming_desc_snippet_chars", 300)
+        sample_count = self._config.grooming_desc_sample_docs
+        snippet_chars = self._config.grooming_desc_snippet_chars
 
         # Fetch documents using this entity
         filter_param = {"tag": "tags__id", "correspondent": "correspondent__id", "document_type": "document_type__id"}[row.entity_type]
@@ -491,7 +492,7 @@ class GroomingService:
 
         optional_excerpts_block = "\n\n".join(excerpts) if excerpts else ""
 
-        target_lang = getattr(self._config, "target_language", None)
+        target_lang = self._config.target_language
         language_instruction = (
             f"Write the description in {target_lang}." if target_lang else ""
         )
@@ -611,7 +612,7 @@ class GroomingService:
             vector = await embed_provider.embed(embed_text)
             row.embedding_json = json.dumps(vector)
             row.embedding_stored = True
-            row.embed_model = getattr(self._config, "embedding_model", "")
+            row.embed_model = self._config.embedding_model
             row.embed_dim = len(vector)
         except Exception:
             logger.warning("Entity embed failed for %s:%d", row.entity_type, row.entity_id, exc_info=True)
@@ -641,8 +642,8 @@ class GroomingService:
             if d.other_entity_id is not None
         }
 
-        name_threshold = getattr(self._config, "grooming_dedup_name_threshold", 0.85)
-        embed_threshold = getattr(self._config, "grooming_dedup_embed_threshold", 0.90)
+        name_threshold = self._config.grooming_dedup_name_threshold
+        embed_threshold = self._config.grooming_dedup_embed_threshold
 
         # Collect similar pairs
         pairs: list[tuple[int, int, str, float]] = []  # (id_a, id_b, signal, score)
@@ -823,7 +824,7 @@ class GroomingService:
         """
         from datetime import timedelta
 
-        resuggest_days = getattr(self._config, "grooming_resuggest_after_days", 0)
+        resuggest_days = self._config.grooming_resuggest_after_days
         q = select(GroomingDismissalORM).where(
             GroomingDismissalORM.entity_type.in_(entity_types),
             GroomingDismissalORM.action != "dedup",
@@ -875,13 +876,13 @@ class GroomingService:
         if self._vs is None:
             raise RuntimeError("Vector store not available")
 
-        top_k = getattr(self._config, "grooming_scan_top_k", 100)
-        add_threshold = getattr(self._config, "grooming_add_threshold", 0.80)
-        remove_threshold = getattr(self._config, "grooming_remove_threshold", 0.35)
-        remove_percentile = getattr(self._config, "grooming_remove_percentile", 10)
-        min_chunks = getattr(self._config, "grooming_min_supporting_chunks", 2)
-        embedding_model = getattr(self._config, "embedding_model", "")
-        inbox_tag_id = getattr(self._config, "inbox_tag_id", None)
+        top_k = self._config.grooming_scan_top_k
+        add_threshold = self._config.grooming_add_threshold
+        remove_threshold = self._config.grooming_remove_threshold
+        remove_percentile = self._config.grooming_remove_percentile
+        min_chunks = self._config.grooming_min_supporting_chunks
+        embedding_model = self._config.embedding_model
+        inbox_tag_id = self._config.inbox_tag_id
 
         dismissed = await self._load_dismissed_keys(entity_types)
 
@@ -1165,9 +1166,9 @@ class GroomingService:
         from backend.approval_queue import ApprovalQueueService
         from backend.models import MetadataSuggestion
 
-        max_suggestions = getattr(self._config, "grooming_max_suggestions_per_scan", 50)
-        embed_provider_name = getattr(self._config, "embed_provider", "ollama")
-        embedding_model = getattr(self._config, "embedding_model", "")
+        max_suggestions = self._config.grooming_max_suggestions_per_scan
+        embed_provider_name = self._config.embed_provider
+        embedding_model = self._config.embedding_model
 
         candidates = sorted(candidates, key=lambda c: -c["distance"])
 
@@ -1302,14 +1303,14 @@ class GroomingService:
     def _get_llm_provider(self) -> Any | None:
         if not self._providers:
             return None
-        llm_provider_name = getattr(self._config, "llm_provider", "ollama")
+        llm_provider_name = self._config.llm_provider
         return self._providers.get(llm_provider_name)
 
     def _get_embed_provider(self) -> Any | None:
         if not self._providers:
             return None
-        embed_provider_name = getattr(self._config, "embed_provider", "ollama")
+        embed_provider_name = self._config.embed_provider
         provider = self._providers.get(embed_provider_name)
         if provider is None:
-            provider = self._providers.get(getattr(self._config, "llm_provider", ""))
+            provider = self._providers.get(self._config.llm_provider)
         return provider

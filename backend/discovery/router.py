@@ -230,7 +230,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         # ── Retrieve relevant long-term memories ────────────────────────────────
         memory_store = get_app_state(request.app).memory_store
         injected_memories: list[str] = []
-        if memory_store and getattr(config, "memory_enabled", True):
+        if memory_store and config.memory_enabled:
             try:
                 mem_pairs = await memory_store.query(body.question, top_n=5)
                 relevant_ids = [mid for mid, score in mem_pairs if score > 0.50]
@@ -271,7 +271,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         # already finds relevant chunks, no LLM call is needed before the answer.
         search_question = body.question
         context_for_rewrite = history or stored_turns
-        _MIN_SCORE = float(getattr(config, "search_min_score", 0.0))
+        _MIN_SCORE = float(config.search_min_score)
 
         async def _search(q: str) -> list[Candidate]:
             try:
@@ -311,7 +311,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                     f"Latest question: {body.question}\n\n"
                     "Search query:"
                 )
-                _rewrite_timeout = getattr(config, "llm_timeout_seconds", 120) or None
+                _rewrite_timeout = config.llm_timeout_seconds or None
                 reformulated = (
                     await asyncio.wait_for(
                         provider.complete(rewrite_prompt, 60), timeout=_rewrite_timeout
@@ -419,13 +419,13 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         llm_messages.append({"role": "user", "content": current_user_msg})
 
         try:
-            _llm_timeout = getattr(config, "llm_timeout_seconds", 120) or None
+            _llm_timeout = config.llm_timeout_seconds or None
             answer = await asyncio.wait_for(provider.chat(llm_messages, 2048), timeout=_llm_timeout)
         except TimeoutError:
             raise HTTPException(
                 status_code=504,
                 detail=(
-                    f"LLM did not respond within {getattr(config, 'llm_timeout_seconds', 120)}s. "
+                    f"LLM did not respond within {config.llm_timeout_seconds}s. "
                     "The model may be loading or the response is very long. "
                     "Increase 'LLM Timeout' in Settings → AI Provider, or try a smaller model."
                 ),

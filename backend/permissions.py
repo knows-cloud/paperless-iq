@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
+from operator import attrgetter
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth import _is_auth_required
 from backend.database import AsyncSessionLocal, get_session
+from backend.models import PaperlessIQConfig
 from backend.orm_models import UserPermissionsORM
 from backend.settings_service import _settings_svc
 
@@ -34,17 +36,17 @@ async def _check_can_access(username: str) -> bool:
 
 
 # Permissions that belong to an optional module are only effective while the
-# module is enabled: perm → (config flag, message when disabled).
-_MODULE_PERMS: dict[str, tuple[str, str]] = {
-    "can_groom": ("grooming_enabled", "Grooming is not enabled. Enable it in Settings → AI Provider."),
-    "can_firefly": ("firefly_enabled", "The Firefly III module is not enabled. Enable it in Settings → Firefly III."),
+# module is enabled: perm → (config flag getter, message when disabled).
+_MODULE_PERMS: dict[str, tuple[Callable[[PaperlessIQConfig], bool], str]] = {
+    "can_groom": (attrgetter("grooming_enabled"), "Grooming is not enabled. Enable it in Settings → AI Provider."),
+    "can_firefly": (attrgetter("firefly_enabled"), "The Firefly III module is not enabled. Enable it in Settings → Firefly III."),
 }
 
 
-def _module_disabled_detail(perm: str, config: Any) -> str:
+def _module_disabled_detail(perm: str, config: PaperlessIQConfig) -> str:
     """Return the 403 message if *perm* belongs to a disabled module, else ''."""
     gate = _MODULE_PERMS.get(perm)
-    if gate and not getattr(config, gate[0], False):
+    if gate and not gate[0](config):
         return gate[1]
     return ""
 

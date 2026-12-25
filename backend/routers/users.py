@@ -169,8 +169,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         When auth is not required (no PAPERLESS_URL), returns a fully-permissive
         response so unauthenticated dev mode works without front-end guards.
         """
-        grooming_enabled = getattr(_settings_svc.config, "grooming_enabled", False)
-        firefly_enabled = getattr(_settings_svc.config, "firefly_enabled", False)
+        grooming_enabled = _settings_svc.config.grooming_enabled
+        firefly_enabled = _settings_svc.config.firefly_enabled
         if not _is_auth_required():
             return {
                 "username": "anonymous",
@@ -206,8 +206,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 }
             config = _settings_svc.config
             effective_all = row.ng_admin and config.sync_ng_admins
-            grooming_enabled = getattr(config, "grooming_enabled", False)
-            firefly_enabled = getattr(config, "firefly_enabled", False)
+            grooming_enabled = config.grooming_enabled
+            firefly_enabled = config.firefly_enabled
             return {
                 "username": row.username,
                 "ng_admin": row.ng_admin,

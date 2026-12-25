@@ -54,6 +54,9 @@ jobs:
       - name: Lint backend (ruff)
         run: uv run ruff check backend
 
+      - name: No getattr() on the config
+        run: scripts/check-config-getattr.sh
+
       - name: Security scan backend (bandit)
         run: uv run bandit -rq backend --severity-level medium
 

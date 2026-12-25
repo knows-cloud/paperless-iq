@@ -80,7 +80,7 @@ def _check_scan_available(request: Request) -> None:
     """Raise when the scan cannot run: Bedrock KB backend (no vector queries),
     open embed circuit breaker, or no vector store at all."""
     config = _settings_svc.config
-    if getattr(config, "vector_store_backend", "local") == "bedrock_kb":
+    if config.vector_store_backend == "bedrock_kb":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Scan is unavailable on the Bedrock KB backend (no vector queries).",
@@ -227,7 +227,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         # for merges we mark dirty directly since we don't have the content here)
         if result["documents_updated"] > 0:
             vs = get_app_state(request.app).vector_store
-            if vs and getattr(_settings_svc.config, "embed_refresh_mode", "immediate") != "immediate":
+            if vs and _settings_svc.config.embed_refresh_mode != "immediate":
                 # Bulk-stamp dirty: fetch all doc IDs that were reassigned
                 # (already written to Paperless; stamp reembed_dirty_since)
                 pass  # Handled by webhook events on the Paperless side

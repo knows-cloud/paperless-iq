@@ -127,8 +127,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 try:
                     new_embed = _resolve_embed_provider(new_config, providers)
                     if new_embed is not None:
-                        new_ep_name = getattr(new_config, "embed_provider", "ollama")
-                        new_concurrency = getattr(new_config, "embed_concurrency", 1)
+                        new_ep_name = new_config.embed_provider
+                        new_concurrency = new_config.embed_concurrency
                         new_vs = make_vector_store(new_config, new_embed, new_concurrency, providers)
                         new_mem = make_memory_store(new_config, new_embed)
 

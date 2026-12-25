@@ -169,9 +169,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                     f"Provider '{config.llm_provider}' does not support embeddings; "
                     "smart entity selection disabled."
                 )
-            ep_name = getattr(config, "embed_provider", "ollama")
+            ep_name = config.embed_provider
             vector_store = make_vector_store(
-                config, embed_provider, getattr(config, "embed_concurrency", 1), providers
+                config, embed_provider, config.embed_concurrency, providers
             )
             get_app_state(app).vector_store = vector_store
             if vector_store is not None:

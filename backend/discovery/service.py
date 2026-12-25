@@ -8,19 +8,22 @@ from datetime import UTC, datetime
 from sqlalchemy import update as sa_update
 
 from backend.database import AsyncSessionLocal
+from backend.models import PaperlessIQConfig
 from backend.orm_models import UserMemoryORM
 
 logger = logging.getLogger(__name__)
 
 
-async def _extract_memories_from_session(session, provider, memory_store, config) -> int:
+async def _extract_memories_from_session(
+    session, provider, memory_store, config: PaperlessIQConfig
+) -> int:
     """Extract memorable facts from a conversation session and persist them.
 
     Called from two paths: explicit session close (DELETE /api/discover/sessions/{id})
     and the periodic _session_expiry_loop (sessions older than 24 hours).
     Returns the number of memories created or updated.
     """
-    if not getattr(config, "memory_enabled", True):
+    if not config.memory_enabled:
         return 0
     if memory_store is None:
         return 0
@@ -37,7 +40,7 @@ async def _extract_memories_from_session(session, provider, memory_store, config
         return 0
 
     # Build language instruction — mirror analyzer.py pattern
-    lang = (getattr(config, "target_language", None) or "").strip()
+    lang = (config.target_language or "").strip()
     lang_instruction = (
         f"Write every fact in {lang}.\n"
         if lang
