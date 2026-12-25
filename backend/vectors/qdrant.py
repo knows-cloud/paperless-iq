@@ -263,8 +263,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
 
     @staticmethod
     def _norm_score(similarity: float) -> float:
-        """Qdrant returns cosine similarity in [-1,1]; map to the same [0,1]
-        SearchResult.score convention Chroma uses ((cos+1)/2)."""
+        """Map cosine similarity [-1,1] to the [0,1] score Chroma uses, (cos+1)/2."""
         return max(0.0, min(1.0, (similarity + 1.0) / 2.0))
 
     def _point_scores(self, points, *, fused: bool) -> list[float]:
