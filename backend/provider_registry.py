@@ -332,6 +332,20 @@ class ProviderRegistry(dict):
         return self._llm
 
 
+def _resolve_embed_provider(config: Any, providers: Any) -> Any | None:
+    """Resolve the embedding provider for ``config``.
+
+    Delegates to the registry's role accessor when given a
+    :class:`ProviderRegistry` (so the result is cached with the config
+    snapshot), and falls back to plain resolution for bare dicts — tests and
+    older callers still pass those.
+    """
+    for_embed = getattr(providers, "for_embed", None)
+    if for_embed is not None:
+        return for_embed()
+    return resolve_embed_provider(config, providers)
+
+
 def build_providers(
     config: PaperlessIQConfig,
     secret_key: str,
