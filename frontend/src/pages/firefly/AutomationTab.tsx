@@ -328,11 +328,24 @@ function RunPanel() {
           )}
           <ResultView r={result.split} />
           {result.merge && (
-            <Text size="sm">
-              {result.merge.would_merge
-                ? t("firefly.automation.wouldMerge", { n: result.merge.would_merge.length })
-                : t("firefly.duplicates.done", { n: result.merge.merged, failed: 0 })}
-            </Text>
+            <Stack gap={2}>
+              <Text size="sm">
+                {result.merge.would_merge
+                  ? t("firefly.automation.wouldMerge", { n: result.merge.would_merge.length })
+                  : t("firefly.duplicates.done", { n: result.merge.merged, failed: result.merge.errors?.length ?? 0 })}
+              </Text>
+              {result.merge.would_merge?.map((m, i) => <Text key={i} size="xs">{m.source} → {m.target}</Text>)}
+              {!!result.merge.would_rename?.length && (
+                <Text size="sm">{t("firefly.automation.wouldRename", { n: result.merge.would_rename.length })}</Text>
+              )}
+              {result.merge.would_rename?.map((m, i) => (
+                <Text key={i} size="xs">{m.source} → {t("firefly.duplicates.renameTo", { name: m.target })}</Text>
+              ))}
+              {!!result.merge.renamed?.length && (
+                <Text size="sm">{t("firefly.duplicates.renamed", { n: result.merge.renamed.length })}</Text>
+              )}
+              {result.merge.errors?.map((e, i) => <Text key={i} size="xs">#{e.source} → #{e.target}: {e.error}</Text>)}
+            </Stack>
           )}
           {result.budgets && result.budgets.status !== "no_group" && (
             <Text size="sm">{t(`firefly.automation.budgetsStatus.${result.budgets.status}`)}</Text>

@@ -361,3 +361,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** `main.py` had grown to hold routes, loops and indexing together, so unrelated changes collided in one file.
 
 **Rule:** A new loop goes into `scheduler.py`. Neither module imports `main.py` (that would be a cycle): shared code moves below them. Tests patch a name in the module that *uses* it (e.g. `backend.scheduler.AsyncSessionLocal`), not in `main.py`.
+
+---
+
+## D-32 · Spellings apply after the import and across directions
+
+**Decision:** `aliases.plan_matches` treats an expense/revenue account named like a spelling (alias, card-prefix variant, pattern) of another account as a duplicate. In the same direction it is merged; in the other direction it is merged into the account that has the owner's name, or renamed to that name. Accounts of different types are never merged.
+
+**Rationale:** The bank importer knows one account per bank string. For a refund it creates a new account of the other direction, named after the raw string, without any error.
+
+**Rule:** Accounts with own spellings or patterns, and the user's own accounts, are never candidates. Same type beats other type, exact spelling beats pattern, a tie does nothing. The plan is applied to a copy of the accounts until nothing matches, so a second run is a no-op; keep that property. Similar names (`duplicate_groups`) are suggestions only and never merged automatically.

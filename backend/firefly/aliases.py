@@ -10,12 +10,15 @@ notes contain::
 
 * ``alias`` — an exact bank spelling. Import tooling builds its name → account
   map from these (the Firefly Data Importer only matches exact strings), so an
-  alias prevents the duplicate from being created at all.
+  alias can prevent the duplicate from being created at all.
 * ``pattern`` — a case-insensitive wildcard (``*`` any text, ``?`` one
-  character). Matched *after* the import: an account of the same type whose name
-  matches is merged into this one.
-* ``exclude`` — a wildcard that stops a pattern match (``*Northgas*`` but not
+  character).
+* ``exclude`` — a wildcard that stops a match (``*Northgas*`` but not
   ``*Northgas Tools*``).
+
+*After* the import, :func:`plan_matches` folds accounts named like a spelling
+(alias, card-prefix variant or pattern) into the right account, also across the
+expense/revenue direction (refunds).
 
 Merging moves every booking of the source account to the target, keeps the
 source name as an alias of the target, and deletes the then-empty source.
@@ -39,6 +42,7 @@ KINDS = tuple(PREFIX)
 MAX_NOTES = 32_000          # Firefly limit is 32 768 characters per account note
 MAX_SPELLING = 255
 PREFIX_MIN = 8               # shortest key that may group with longer keys starting with it
+WORD_PREFIX_MIN = 4          # shorter keys group only when whole words match
 
 
 class AliasError(ValueError):
@@ -161,10 +165,15 @@ _UMLAUT = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
 
 
 def normkey(name: str) -> str:
-    """Name without card prefixes, legal forms, order numbers, case and punctuation.
+    """:func:`_words` joined into one key."""
+    return "".join(_words(name))
 
-    ``"VISA GREENMART Markt GmbH 4711"`` → ``"greenmartmarkt"``. Used to *suggest*
-    duplicates; nothing is merged on this key alone.
+
+def _words(name: str) -> list[str]:
+    """Words of a name without card prefixes, legal forms, order numbers, case and punctuation.
+
+    ``"VISA GREENMART Markt GmbH 4711"`` → ``["greenmart", "markt"]``. Used to
+    *suggest* duplicates; nothing is merged on this alone.
     """
     s = name.casefold().translate(_UMLAUT).replace("e.v.", " ").replace("s.a r.l.", " ")
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
@@ -179,7 +188,7 @@ def normkey(name: str) -> str:
         if t in _LEGAL or (t.isdigit() and len(t) >= 4) or digits >= 3:
             continue
         tokens.append(t)
-    return "".join(tokens)
+    return tokens
 
 
 def _excluded(a: dict[str, Any], b: dict[str, Any]) -> bool:
@@ -191,14 +200,16 @@ def _excluded(a: dict[str, Any], b: dict[str, Any]) -> bool:
 def duplicate_groups(accounts: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     """Accounts of one type whose keys are equal, or where one key starts with the
     other and the shorter one has at least ``PREFIX_MIN`` characters
-    (``"examplegrocer"`` / ``"examplegrocermainst"``)."""
-    by_type: dict[str, list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+    (``"examplegrocer"`` / ``"examplegrocermainst"``) — or ``WORD_PREFIX_MIN``
+    when its words are the first words of the longer name."""
+    by_type: dict[str, list[tuple[str, list[str], dict[str, Any]]]] = defaultdict(list)
     for a in accounts:
         if a.get("own"):
             continue
-        key = normkey(a["name"])
+        words = _words(a["name"])
+        key = "".join(words)
         if len(key) >= 3:
-            by_type[a["type"]].append((key, a))
+            by_type[a["type"]].append((key, words, a))
     out: list[list[dict[str, Any]]] = []
     for items in by_type.values():
         items.sort(key=lambda t: t[0])
@@ -210,42 +221,135 @@ def duplicate_groups(accounts: list[dict[str, Any]]) -> list[list[dict[str, Any]
                 i = parent[i]
             return i
         # sorted keys: the keys that start with k follow k directly
-        for i, (k, _a) in enumerate(items):
+        for i, (k, words, a) in enumerate(items):
             for j in range(i + 1, len(items)):
-                kj = items[j][0]
+                kj, words_j, b = items[j]
                 if not kj.startswith(k):
                     break
-                if (kj == k or len(k) >= PREFIX_MIN) and not _excluded(items[i][1], items[j][1]):
+                similar = kj == k or len(k) >= PREFIX_MIN or (
+                    len(k) >= WORD_PREFIX_MIN and words_j[:len(words)] == words)
+                if similar and not _excluded(a, b):
                     parent[find(j)] = find(i)
         groups: dict[int, list[dict[str, Any]]] = defaultdict(list)
-        for i, (_k, a) in enumerate(items):
+        for i, (_k, _w, a) in enumerate(items):
             groups[find(i)].append(a)
         out += [g for g in groups.values() if len(g) > 1]
     return out
 
 
-def pattern_matches(accounts: list[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    """``(owner, candidate)`` pairs: candidate's name matches one of owner's patterns.
+# ── Matching after the import ────────────────────────────────────────────────
 
-    Candidates that carry their own spellings or patterns are curated accounts
-    and never matched; neither are pattern owners themselves.
+@dataclass
+class Match:
+    """One step: merge ``account`` into ``target_id``, or rename it to ``name``
+    (``target_id`` None). ``owner`` is the account whose spelling matched."""
+
+    owner: dict[str, Any]
+    account: dict[str, Any]
+    target_id: int | None
+    name: str                   # name of the account that remains
+
+
+def _key(name: str) -> str:
+    return clean(name).casefold()
+
+
+def _exact_spellings(account: dict[str, Any], prefixes: list[str]) -> set[str]:
+    implied = [v for n in [account["name"], *account["aliases"]] for v in prefix_variants(n, prefixes)]
+    return {_key(v) for v in [*account["aliases"], *implied]}
+
+
+def _blocks(account: dict[str, Any], name: str) -> bool:
+    return any(glob_match(x, name) for x in account["excludes"])
+
+
+def _match_target(
+    cand: dict[str, Any], exact: set[int], pattern_owners: list[int], state: dict[int, dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, Any] | None] | None:
+    """``(owner, target)`` for one candidate, target None = rename; None = leave it alone.
+
+    Same type beats other type, an exact spelling beats a pattern, and two targets
+    of equal rank are ambiguous.
     """
-    accounts = [a for a in accounts if not a.get("own")]
-    owners = [a for a in accounts if a["patterns"]]
-    owner_ids = {a["id"] for a in owners}
-    out = []
-    for c in accounts:
-        if c["id"] in owner_ids or c["aliases"] or c["patterns"]:
+    ranked: list[tuple[int, dict[str, Any]]] = []
+    for i in {*exact, *pattern_owners}:
+        o = state.get(i)  # None: merged away in an earlier step
+        if o is None or i == cand["id"] or _blocks(o, cand["name"]):
             continue
-        for o in owners:
-            if o["type"] != c["type"] or o["id"] == c["id"]:
+        if i not in exact and not any(glob_match(p, cand["name"]) for p in o["patterns"]):
+            continue
+        ranked.append((2 * (o["type"] != cand["type"]) + (i not in exact), o))
+    if not ranked:
+        return None
+    best = min(rank for rank, _ in ranked)
+    owners = [o for rank, o in ranked if rank == best]
+    if best < 2:
+        return (owners[0], owners[0]) if len(owners) == 1 else None
+    # Other direction (refunds): the target is the own-type twin of the owner.
+    names = {_key(o["name"]) for o in owners}
+    if len(names) != 1 or _key(cand["name"]) in names:  # ambiguous, or cand is the twin itself
+        return None
+    wanted = names.pop()
+    taken = [a for a in state.values() if a["type"] == cand["type"]
+             and wanted in {_key(v) for v in [a["name"], *a["aliases"]]}]
+    if not taken:
+        return owners[0], None
+    twin = taken[0]
+    if len(taken) > 1 or _key(twin["name"]) != wanted or _blocks(twin, cand["name"]):
+        return None
+    return owners[0], twin
+
+
+def plan_matches(accounts: list[dict[str, Any]], prefixes: list[str]) -> list[Match]:
+    """Renames and merges that fold uncurated expense/revenue accounts into the right one.
+
+    Candidates carry no spellings or patterns of their own. Each step is applied to
+    a copy of the accounts until nothing matches, so running the result once leaves
+    nothing for a second run. A step may build on an earlier one.
+    """
+    originals = {a["id"]: a for a in accounts if not a.get("own")}
+    state = {i: {**a, "aliases": list(a["aliases"]), "excludes": list(a["excludes"])} for i, a in originals.items()}
+    spelled: dict[str, set[int]] = defaultdict(set)
+
+    def index(a: dict[str, Any]) -> None:
+        for v in _exact_spellings(a, prefixes):
+            spelled[v].add(a["id"])
+
+    for a in state.values():
+        index(a)
+    pattern_owners = [i for i, a in state.items() if a["patterns"]]
+    pending = [i for i, a in state.items() if not (a["aliases"] or a["patterns"])]
+    out: list[Match] = []
+    changed = True
+    while changed:
+        changed = False
+        for cid in list(pending):
+            cand = state[cid]
+            found = _match_target(cand, spelled.get(_key(cand["name"]), set()), pattern_owners, state)
+            if found is None:
                 continue
-            if any(glob_match(p, c["name"]) for p in o["patterns"]) and not any(
-                glob_match(x, c["name"]) for x in o["excludes"]
-            ):
-                out.append((o, c))
-                break
+            owner, target = found
+            pending.remove(cid)
+            changed = True
+            if target is None:
+                name = clean(owner["name"])
+                out.append(Match(originals[owner["id"]], originals[cid], None, name))
+                cand["aliases"].append(clean(cand["name"]))
+                cand["name"] = name
+                index(cand)
+            else:
+                out.append(Match(originals[owner["id"]], originals[cid], target["id"], target["name"]))
+                del state[cid]
+                target["aliases"] += [v for v in [clean(cand["name"]), *cand["aliases"]]
+                                      if _key(v) != _key(target["name"])]
+                target["excludes"] += cand["excludes"]
+                index(target)
     return out
+
+
+async def read_matches(client: FireflyClient, accounts: list[dict[str, Any]]) -> list[Match]:
+    """:func:`plan_matches` with the card prefixes stored in Firefly."""
+    return plan_matches(accounts, normalise_prefixes(await client.get_preference(PREFIX_PREFERENCE)))
 
 
 def alias_conflicts(accounts: list[dict[str, Any]], account_id: int, account_type: str, aliases: list[str]) -> list[str]:

@@ -195,7 +195,9 @@ export interface FireflySpellings { aliases: string[]; patterns: string[]; exclu
 export type FireflyCounterpartyRef = Pick<FireflyCounterparty, "id" | "name" | "type" | "last_activity" | "aliases" | "patterns">;
 export interface FireflyDuplicates {
   groups: FireflyCounterpartyRef[][];
-  pattern_matches: Array<{ owner: FireflyCounterpartyRef; account: FireflyCounterpartyRef }>;
+  pattern_matches: Array<{
+    owner: FireflyCounterpartyRef; account: FireflyCounterpartyRef; action: "merge" | "rename"; target_name: string;
+  }>;
 }
 export interface FireflySpellingsImport {
   rows: number; accounts: number; aliases: number; patterns: number; errors: string[]; error_count: number; applied: boolean;
@@ -300,7 +302,12 @@ export interface FireflyAutomationResult {
 export interface FireflyAutomationRun {
   dry_run: boolean; days: number; description: FireflyAutomationResult; split: FireflyAutomationResult;
   rerun: Array<{ group: string; status: "ran" | "would_run" | "missing" | "not_repeatable"; rules?: string[] }>;
-  merge?: { merged: number; would_merge?: Array<{ source: string; target: string }> };
+  merge?: {
+    merged: number; would_merge?: Array<{ source: string; target: string }>;
+    would_rename?: Array<{ source: string; target: string }>;
+    renamed?: Array<{ id: number; name: string }>;
+    errors?: Array<{ source: number; target: number; error: string }>;
+  };
   budgets?: { status: "ran" | "would_run" | "no_group" | "inactive" | "failed"; start?: string; end?: string; error?: string };
 }
 export interface FireflyAutomationLog {
