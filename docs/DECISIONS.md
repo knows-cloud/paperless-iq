@@ -98,15 +98,19 @@
 
 ## D-10 · Settings: orchestrator + pure tab components
 
-**Decision:** `SettingsPage.tsx` is the single owner of all settings state. The seven tab components (`settings/*.tsx`) are pure display — they receive values and setters as props and emit no events directly to the server.
+**Decision:** `SettingsPage.tsx` is the single owner of all settings state. The tab components (`settings/*Tab.tsx`) are pure display — they receive values and setters as props and emit no events directly to the server.
 
 **Rationale:** Settings is a single form (one `<form>` element, one `onSubmit`). The form must capture values from all tabs in a single submit, which requires all state to live in one place. Co-locating state with the component that owns the submit also prevents the tab-switch footgun: with a multi-form approach, switching tabs before saving would silently lose data.
 
-**Exceptions:** `MemoriesTab` makes its own API calls (`updateMemory`, `deleteMemory`, `clearMemories`) because these are fire-and-forget CRUD mutations that don't feed back into the main `handleSubmit` path. Lifting them to the orchestrator would require 4+ extra callback props for no architectural gain.
+**Exceptions:** none of these calls feeds back into the main `handleSubmit` path.
+- `MemoriesTab`: memory CRUD (`updateMemory`, `deleteMemory`, `clearMemories`); lifting it would require 4+ extra callback props for no architectural gain
+- `AccessControlTab`: its own `/api/piq-users` CRUD and maintenance actions
+- `FireflyTab`: queries the Firefly rule groups (`useQuery`)
+- `PromptsFieldsTab`: calls the prompt translation
 
 **Rule:**
-- Tab components must not import `useQuery` or `useMutation`
-- Tab components must not call `api.*` directly (except `MemoriesTab` for its memory CRUD)
+- Tab components must not import `useQuery` or `useMutation` (except `FireflyTab`)
+- Tab components must not call `api.*` directly (except `MemoriesTab`, `AccessControlTab`, `FireflyTab` and `PromptsFieldsTab`, for the calls above)
 - Do not add `settingsTab`-awareness to tab components — the orchestrator controls which tab is visible
 - Any constant needed by both a tab component and `SettingsPage.tsx` belongs in `settings/constants.ts`
 
