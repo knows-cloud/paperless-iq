@@ -103,7 +103,7 @@ def get_session_user(token: str) -> str | None:
 def revoke_session(token: str) -> None:
     """Add token's JTI to the revocation set (logout)."""
     try:
-        jti = token.split(".")[0]
+        jti = token.split(".", maxsplit=1)[0]
         if jti:
             _REVOKED.add(jti)
     except Exception:
