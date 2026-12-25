@@ -148,7 +148,7 @@ export interface FireflyUpload {
   date_from: string | null; date_to: string | null; created_at: string | null; created_by: string;
   already_uploaded?: boolean; orders?: number; skipped?: Array<{ line: number; reason: string }>;
 }
-export interface FireflySplit {
+interface FireflySplit {
   item_id: number; title: string; amount: string; category: string | null;
   category_source: string; rule_id: number | null; order_id: string; asin: string;
   shop_category: string; quantity: number; shop?: string;
@@ -162,7 +162,7 @@ export interface FireflyProposal {
 }
 export interface FireflyStatusResult { changed: number; learned_rules: number; skipped: Array<{ id: number; reason: string }>; }
 export interface FireflySample { token: string; population: number; sample: FireflyProposal[]; }
-export interface FireflySampleCorrection {
+interface FireflySampleCorrection {
   rule_id: number | null; suggested: string | null; suggested_source: string | null; shop_category: string;
   proposals: number[]; corrected_to: string[];
   rule: { id: number; kind: string; pattern: string; category: string; source: string } | null;
@@ -171,7 +171,7 @@ export interface FireflySampleCommit extends Partial<FireflyStatusResult> {
   approved: boolean; corrected: number; corrections: FireflySampleCorrection[];
 }
 export interface FireflyProposalList { total: number; items: FireflyProposal[]; counts: Record<string, number>; }
-export interface FireflyMatchStats {
+interface FireflyMatchStats {
   orders_total: number; orders_matched: number; transactions_matched: number;
   proposals_created: number; proposals_updated: number; proposals_kept: number; proposals_removed: number;
   skipped_already_split: number; refunds_unmatched: number; llm_queries: number; llm_rules_created: number;
@@ -259,7 +259,7 @@ export interface PlanSubscriptionCreate {
   name: string; account_id: number; amount_min: number; amount_max: number; frequency: PlanFrequency;
   anchor: string; link_from: string | null;
 }
-export interface FireflyUncategorisedRow {
+interface FireflyUncategorisedRow {
   group_id: number; journal_id: number; type: "withdrawal" | "deposit"; date: string; amount: string; currency: string;
   description: string; account_id: number | null; counterparty: string; splits: number;
   suggestion: string; suggestion_source: "" | "rule" | "llm";
@@ -289,7 +289,7 @@ export interface FireflyAutomationTry {
   matched: boolean; description?: string | null; reason?: string | null;
   parts?: Array<{ amount: string; destination_id: number; category: string; tags: string[] }>;
 }
-export interface FireflyAutomationChange {
+interface FireflyAutomationChange {
   rule: string; group_id: number; date: string; description?: string; amount?: string;
   items?: Array<{ before: string; after: string }>;
   parts?: Array<{ amount: string; destination_id: number; category: string }>;
@@ -399,7 +399,7 @@ export interface ScanCandidate {
   deeplink_url: string;
 }
 
-export interface ScanSummary {
+interface ScanSummary {
   added: number;
   removed: number;
   replaced: number;
