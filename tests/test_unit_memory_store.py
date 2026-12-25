@@ -193,7 +193,7 @@ async def _captured_extraction_prompt(target_language) -> str:
     )
     config = SimpleNamespace(memory_enabled=True, target_language=target_language)
 
-    from backend.main import _extract_memories_from_session
+    from backend.discovery.service import _extract_memories_from_session
     await _extract_memories_from_session(session, provider, MagicMock(), config)
     assert captured, "provider.complete was never called"
     return captured[0]

@@ -36,7 +36,7 @@ graph TD
 
 ### `backend/main.py`
 The FastAPI application entry-point. Contains:
-- All HTTP route handlers (`@app.get/post/put/delete`)
+- HTTP route handlers (`@app.get/post/put/delete`), except those in a router package (`discovery/`, `firefly/`)
 - `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, settings seed, launch of the background tasks
 - Helper utilities such as `_paperless_list()` (HTTP error mapping around `PaperlessNGXClient.list_all`) and the auth middleware
 
@@ -56,8 +56,10 @@ All background loops; `lifespan()` creates the tasks.
 - `_daily_reembed_loop`, `_content_drift_loop`, `_embed_health_monitor`, `_audit_cleanup_loop`
 - `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 
-### `backend/discovery/service.py`
-`_extract_memories_from_session(session, ...)` — extracts and deduplicates memories; called from explicit session close (`main.py`) and from `_session_expiry_loop`.
+### `backend/discovery/`
+- `router.py` — `make_router(require_perm)`: `GET /api/search`, `POST /api/discover` (RAG chat), session close and the `/api/memories` CRUD, all behind `can_discover`; `main.py` includes it
+- `service.py` — `_extract_memories_from_session(session, ...)` extracts and deduplicates memories; called from explicit session close (`router.py`) and from `_session_expiry_loop`
+- `prompts.py` — the default Discovery system prompt (overridden by the `discovery_system_prompt` setting)
 
 **Session management rule:**
 - HTTP route handlers receive `session: AsyncSession = Depends(get_session)` — the session lifecycle is managed by FastAPI's dependency injection.
