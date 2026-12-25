@@ -49,7 +49,7 @@ class _FakeClient:
 def fake_client():
     _FakeClient.instances = []
     _FakeClient.fail = None
-    with patch("backend.firefly.router.FireflyClient", _FakeClient):
+    with patch("backend.firefly.routes.context.FireflyClient", _FakeClient):
         yield _FakeClient
     _FakeClient.fail = None
 
@@ -133,7 +133,7 @@ async def test_info_when_enabled(app_client, restore_settings, fake_client) -> N
         "firefly_enabled": True, "firefly_url": "http://ff.test", "firefly_token": b"stored",
     })
 
-    with patch("backend.firefly.router.client_from_config", lambda c: _FakeClient(c.firefly_url, "stored")):
+    with patch("backend.firefly.routes.context.client_from_config", lambda c: _FakeClient(c.firefly_url, "stored")):
         resp = await app_client.get("/api/firefly/info")
     assert resp.status_code == 200
     body = resp.json()
@@ -182,9 +182,9 @@ async def test_connection_test_does_not_echo_remote_body(app_client) -> None:
     """The test endpoint may target any URL; it must not relay the remote server's text."""
     import httpx
 
-    from backend.firefly import router as ff_router
+    from backend.firefly.routes import context as ff_context
 
-    real = ff_router.FireflyClient
+    real = ff_context.FireflyClient
 
     def handler(req: httpx.Request) -> httpx.Response:
         return httpx.Response(403, json={"message": "INTERNAL-SECRET-PAGE-CONTENT"})
@@ -192,7 +192,7 @@ async def test_connection_test_does_not_echo_remote_body(app_client) -> None:
     def factory(url: str, token: str):
         return real(url, token, transport=httpx.MockTransport(handler))
 
-    with patch("backend.firefly.router.FireflyClient", factory):
+    with patch("backend.firefly.routes.context.FireflyClient", factory):
         resp = await app_client.post("/api/firefly/test", json={"url": "http://10.0.0.1", "token": "x"})
     assert resp.json()["status"] == "error"
     assert "HTTP 403" in resp.json()["detail"]
@@ -220,7 +220,7 @@ async def test_info_does_not_echo_remote_body(app_client, restore_settings) -> N
     def handler(req: httpx.Request) -> httpx.Response:
         return httpx.Response(500, json={"message": "INTERNAL-SECRET"})
 
-    with patch("backend.firefly.router.client_from_config",
+    with patch("backend.firefly.routes.context.client_from_config",
                lambda c: FireflyClient(c.firefly_url, "stored", transport=httpx.MockTransport(handler))):
         resp = await app_client.get("/api/firefly/info")
     assert resp.json()["connected"] is False

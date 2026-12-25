@@ -85,7 +85,7 @@ def ff(db_engine):
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     FakeFirefly.reset()
     _firefly_router.reset_caches()
-    with patch("backend.firefly.router.client_from_config", lambda _c: FakeFirefly()), \
+    with patch("backend.firefly.routes.context.client_from_config", lambda _c: FakeFirefly()), \
          patch("backend.database.AsyncSessionLocal", factory):
         yield factory
     _settings_svc._config = saved

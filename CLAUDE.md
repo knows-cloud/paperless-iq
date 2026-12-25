@@ -74,7 +74,8 @@ backend/
   rerankers.py       — LLMReranker + LocalCrossEncoderReranker + BedrockReranker (off by default)
   memory_store.py    — ChromaMemoryStore + QdrantMemoryStore + make_memory_store() factory
   alembic/           — schema migrations (env.py + versions/); run at startup (D-02 sibling)
-  firefly/           — optional Firefly III module (D-28): client.py, router.py (make_router)
+  firefly/           — optional Firefly III module (D-28): client.py, router.py (make_router, composition only),
+                       routes/ (one module per area; context.py = shared state + client_from_config)
 
 frontend/src/
   pages/SettingsPage.tsx          — ~510-line orchestrator (all state + handleSubmit)
