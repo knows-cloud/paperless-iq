@@ -256,7 +256,7 @@ frontend/src/
 Tab components (`settings/*.tsx`):
 - Are **pure display** — no `useQuery`, no `useMutation`, no API calls. Exceptions:
   - `MemoriesTab` owns its fire-and-forget memory CRUD (lifting would require 4+ extra callback props for trivial state)
-  - `AccessControlTab` owns its `/api/piq-users` CRUD and maintenance action calls (same reasoning; these don't feed into `handleSubmit`)
+  - `AccessControlTab` owns its `/api/piq-users` CRUD (same reasoning; the maintenance actions are callbacks from `SettingsPage`)
   - `FireflyTab` queries the Firefly rule groups; `PromptsFieldsTab` calls the prompt translation
 - Receive props via explicit TypeScript `interface Props`
 - **Never** define constants that are also needed by `SettingsPage` — put shared constants in `constants.ts`

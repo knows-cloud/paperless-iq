@@ -102,11 +102,11 @@
 
 **Rationale:** Settings is a single form (one `<form>` element, one `onSubmit`). The form must capture values from all tabs in a single submit, which requires all state to live in one place. Co-locating state with the component that owns the submit also prevents the tab-switch footgun: with a multi-form approach, switching tabs before saving would silently lose data.
 
-**Exceptions:** none of these calls feeds back into the main `handleSubmit` path.
-- `MemoriesTab`: memory CRUD (`updateMemory`, `deleteMemory`, `clearMemories`); lifting it would require 4+ extra callback props for no architectural gain
-- `AccessControlTab`: its own `/api/piq-users` CRUD and maintenance actions
+**Exceptions:**
+- `MemoriesTab`: memory CRUD (`updateMemory`, `deleteMemory`, `clearMemories`); lifting it would require 4+ extra callback props for no architectural gain; does not feed into `handleSubmit`
+- `AccessControlTab`: its own `/api/piq-users` CRUD (the maintenance actions are callbacks from `SettingsPage`)
 - `FireflyTab`: queries the Firefly rule groups (`useQuery`)
-- `PromptsFieldsTab`: calls the prompt translation
+- `PromptsFieldsTab`: calls the prompt translation; the result goes into `promptText` through the setter prop and is saved by `handleSubmit`
 
 **Rule:**
 - Tab components must not import `useQuery` or `useMutation` (except `FireflyTab`)
