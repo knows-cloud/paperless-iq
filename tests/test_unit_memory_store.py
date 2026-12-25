@@ -16,6 +16,7 @@ from backend.memory_store import (
     SIMILARITY_THRESHOLD,
     make_memory_store,
 )
+from backend.models import PaperlessIQConfig
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
@@ -110,7 +111,7 @@ def test_make_memory_store_local_selects_chroma(monkeypatch) -> None:
             captured["persist"] = persist_directory
 
     monkeypatch.setattr(ms, "ChromaMemoryStore", _StubChroma)
-    cfg = type("C", (), {"vector_store_backend": "local"})()
+    cfg = PaperlessIQConfig(llm_provider="ollama", llm_model="m")
     store = ms.make_memory_store(cfg, _MockLLMProvider())
     assert isinstance(store, _StubChroma)
     assert captured["persist"] == "/data/chroma"

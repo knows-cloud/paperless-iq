@@ -264,8 +264,9 @@ class SettingsService:
         try:
             data = self._config.model_dump(mode="json")
             # Encrypt credential fields before writing to disk
+            values = dict(self._config)
             for field in CREDENTIAL_FIELDS:
-                raw = getattr(self._config, field)
+                raw = values[field]
                 if raw:
                     plaintext = raw.decode("latin-1") if isinstance(raw, bytes) else str(raw)
                     data[field] = _encrypt_creds(plaintext)

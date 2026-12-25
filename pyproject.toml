@@ -61,7 +61,7 @@ target-version = "py312"
 extend-exclude = ["backend/alembic", ".venv"]
 
 [tool.ruff.lint]
-extend-select = ["TID", "SLF001"]
+extend-select = ["B009", "TID", "SLF001"]
 # BLE001/S110: this codebase's established resilience pattern is a broad
 # `except Exception` around network calls, best-effort cleanup and provider
 # adapters, so one document/request failure doesn't take down a batch job or

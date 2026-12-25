@@ -68,8 +68,8 @@ def _build_llm_provider(
             api_key_enc=api_key_enc,
             model=model,
             secret_key=secret_key,
-            base_url=getattr(config, "openai_base_url", None) or None,
-            embed_model=getattr(config, "embedding_model", None) or "text-embedding-3-small",
+            base_url=config.openai_base_url or None,
+            embed_model=config.embedding_model or "text-embedding-3-small",
         )
 
     if provider_name == "bedrock":
@@ -133,19 +133,7 @@ def _as_text(raw: Any) -> str:
     return str(raw)
 
 
-def role_credentials(config: Any, role: str) -> str:
-    """Credentials for ``role``, falling back to the LLM section when empty.
-
-    Empty means inherit (D-27): an install that predates per-role settings has
-    every role field empty and therefore resolves exactly as it did before.
-    """
-    own = _as_text(getattr(config, f"{role}_credentials", None))
-    if own:
-        return own
-    return _as_text(getattr(config, "llm_credentials", None))
-
-
-def effective_embed_endpoint(config: Any) -> str:
+def effective_embed_endpoint(config: PaperlessIQConfig) -> str:
     """The URL embeddings will actually be requested from.
 
     Used to decide whether a settings change invalidates the index. Comparing
@@ -157,21 +145,21 @@ def effective_embed_endpoint(config: Any) -> str:
     Credentials are deliberately excluded — rotating a key against the same
     endpoint yields identical vectors and must not prompt a re-index.
     """
-    ep = getattr(config, "embed_provider", "ollama")
-    own = (getattr(config, "embed_base_url", "") or "").strip()
+    ep = config.embed_provider
+    own = (config.embed_base_url or "").strip()
     if own:
         return own
     if ep == "ollama":
         return config.ollama_url or os.environ.get("OLLAMA_URL", "http://localhost:11434")
     if ep == "openai":
-        return getattr(config, "openai_base_url", "") or ""
+        return config.openai_base_url or ""
     # Bedrock resolves by region, and a Titan/Cohere model is the same vector
     # space in every region, so there is no endpoint to compare.
     return ""
 
 
 def resolve_embed_provider(
-    config: Any, providers: Any, secret_key: str | None = None
+    config: PaperlessIQConfig, providers: Any, secret_key: str | None = None
 ) -> Any | None:
     """Return the embedding provider for ``config.embed_provider``.
 
@@ -185,9 +173,9 @@ def resolve_embed_provider(
     - openai  → reuses the chat OpenAIProvider only when the embed role adds
                 nothing of its own; otherwise builds a standalone instance
     """
-    ep = getattr(config, "embed_provider", "ollama")
-    own_url = (getattr(config, "embed_base_url", "") or "").strip()
-    own_creds = _as_text(getattr(config, "embed_credentials", None))
+    ep = config.embed_provider
+    own_url = (config.embed_base_url or "").strip()
+    own_creds = _as_text(config.embed_credentials)
 
     if ep == "ollama":
         embed_model = config.embedding_model or "nomic-embed-text"
@@ -214,7 +202,7 @@ def resolve_embed_provider(
                 provider.set_embed_model(embed_model)
                 return provider
 
-        raw = own_creds or _as_text(getattr(config, "llm_credentials", None))
+        raw = own_creds or _as_text(config.llm_credentials)
         if raw:
             try:
                 creds = json.loads(raw)
@@ -256,12 +244,12 @@ def resolve_embed_provider(
                 return provider
 
         api_key = own_creds
-        if not api_key and not own_url and getattr(config, "llm_provider", "") == "openai":
+        if not api_key and not own_url and config.llm_provider == "openai":
             # Inherit the chat key only when the chat provider is OpenAI *and*
             # the embed role has not named a different endpoint. Forwarding the
             # user's key to a host they only asked us to embed against would be
             # a credential leak, not a convenience.
-            api_key = _as_text(getattr(config, "llm_credentials", None))
+            api_key = _as_text(config.llm_credentials)
         if not api_key and own_url:
             # A self-hosted endpoint (vLLM, LocalAI, …) legitimately needs no
             # key. "EMPTY" is the placeholder those servers document, and the
@@ -277,7 +265,7 @@ def resolve_embed_provider(
                 "settings, or use 'openai' as the LLM provider so the key can be shared."
             )
 
-        base_url = own_url or (getattr(config, "openai_base_url", "") or "")
+        base_url = own_url or (config.openai_base_url or "")
         return OpenAIProvider(
             api_key_enc=encrypt_credential(api_key, secret_key),
             model="",  # unused — this instance is embed-only
@@ -332,7 +320,7 @@ class ProviderRegistry(dict):
         return self._llm
 
 
-def _resolve_embed_provider(config: Any, providers: Any) -> Any | None:
+def _resolve_embed_provider(config: PaperlessIQConfig, providers: Any) -> Any | None:
     """Resolve the embedding provider for ``config``.
 
     Delegates to the registry's role accessor when given a
@@ -359,7 +347,7 @@ def build_providers(
     return ProviderRegistry(config, secret_key)
 
 
-def _llm_provider(providers: Any, config: Any) -> Any | None:
+def _llm_provider(providers: Any, config: PaperlessIQConfig) -> Any | None:
     """Resolve the chat provider from a registry or a bare name-keyed dict."""
     if not providers:
         return None

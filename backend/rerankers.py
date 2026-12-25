@@ -36,6 +36,7 @@ import math
 import threading
 from typing import Any
 
+from backend.models import PaperlessIQConfig
 from backend.protocols import LLMProvider, Reranker
 
 logger = logging.getLogger(__name__)
@@ -357,17 +358,17 @@ class TEIReranker(_BaseHTTPReranker):
         return out
 
 
-def _rerank_base_url(config: Any) -> str:
+def _rerank_base_url(config: PaperlessIQConfig) -> str:
     """The rerank endpoint, inheriting the OpenAI base URL when empty (D-27)."""
-    own = (getattr(config, "rerank_base_url", "") or "").strip()
+    own = (config.rerank_base_url or "").strip()
     if own:
         return own
-    if getattr(config, "llm_provider", "") == "openai":
-        return (getattr(config, "openai_base_url", "") or "").strip()
+    if config.llm_provider == "openai":
+        return (config.openai_base_url or "").strip()
     return ""
 
 
-def _rerank_api_key(config: Any) -> str:
+def _rerank_api_key(config: PaperlessIQConfig) -> str:
     """The rerank API key, inheriting the chat key when empty (D-27).
 
     Inheritance is deliberately narrow: it applies only when the rerank role
@@ -378,18 +379,18 @@ def _rerank_api_key(config: Any) -> str:
 
     An empty key is valid: self-hosted vLLM and TEI usually need no auth.
     """
-    raw = getattr(config, "rerank_api_key", None)
+    raw = config.rerank_api_key
     if raw:
         return raw.decode("latin-1") if isinstance(raw, bytes) else str(raw)
-    own_url = (getattr(config, "rerank_base_url", "") or "").strip()
-    if not own_url and getattr(config, "llm_provider", "") == "openai":
-        creds = getattr(config, "llm_credentials", None)
+    own_url = (config.rerank_base_url or "").strip()
+    if not own_url and config.llm_provider == "openai":
+        creds = config.llm_credentials
         if creds:
             return creds.decode("latin-1") if isinstance(creds, bytes) else str(creds)
     return ""
 
 
-def _rerank_provider(providers: Any, config: Any) -> Any | None:
+def _rerank_provider(providers: Any, config: PaperlessIQConfig) -> Any | None:
     """Resolve the provider backing the rerank role.
 
     Accepts a ``ProviderRegistry`` (role accessor) or a bare name-keyed dict.
@@ -402,13 +403,13 @@ def _rerank_provider(providers: Any, config: Any) -> Any | None:
     return providers.get(config.llm_provider)
 
 
-def build_reranker(config: Any, providers: Any) -> Reranker | None:
+def build_reranker(config: PaperlessIQConfig, providers: Any) -> Reranker | None:
     """Construct the configured reranker, or None when reranking is disabled
     or cannot be satisfied. Never raises — a failure disables reranking."""
-    if not getattr(config, "rerank_enabled", False):
+    if not config.rerank_enabled:
         return None
 
-    method = getattr(config, "rerank_method", "llm")
+    method = config.rerank_method
     try:
         if method == "llm":
             provider = _rerank_provider(providers, config)

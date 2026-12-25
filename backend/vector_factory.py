@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from backend.models import PaperlessIQConfig
 from backend.protocols import LLMProvider, VectorStore
 from backend.rerankers import build_reranker
 from backend.vectors import (
@@ -30,21 +31,21 @@ def _plaintext(value: Any) -> str:
 
 
 def make_vector_store(
-    config: Any,
+    config: PaperlessIQConfig,
     embed_provider: LLMProvider,
     embed_concurrency: int,
     providers: dict | None = None,
 ) -> VectorStore | None:
     """Build the configured vector store, or None when it can't be satisfied."""
-    backend = getattr(config, "vector_store_backend", "local")
+    backend = config.vector_store_backend
     reranker = build_reranker(config, providers)
-    embed_batch_size = getattr(config, "embed_batch_size", 1)
+    embed_batch_size = config.embed_batch_size
 
     if backend == "qdrant":
         return QdrantVectorStore(
             llm_provider=embed_provider,
             url=config.qdrant_url,
-            api_key=_plaintext(getattr(config, "qdrant_api_key", b"")),
+            api_key=_plaintext(config.qdrant_api_key),
             collection_name=config.qdrant_collection,
             chunk_size=config.chunk_size,
             chunk_overlap=config.chunk_overlap,
@@ -62,7 +63,7 @@ def make_vector_store(
         )
 
     if backend == "bedrock_kb":
-        kb_id = getattr(config, "bedrock_kb_id", None)
+        kb_id = config.bedrock_kb_id
         if not kb_id:
             logger.warning("bedrock_kb backend selected but bedrock_kb_id is empty; no vector store.")
             return None

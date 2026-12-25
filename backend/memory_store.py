@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 import chromadb
 
 if TYPE_CHECKING:
+    from backend.models import PaperlessIQConfig
     from backend.protocols import LLMProvider
 
 logger = logging.getLogger(__name__)
@@ -303,16 +304,16 @@ class QdrantMemoryStore(MemoryStore):
         return len(items)
 
 
-def make_memory_store(config: Any, llm_provider: LLMProvider) -> MemoryStore:
+def make_memory_store(config: PaperlessIQConfig, llm_provider: LLMProvider) -> MemoryStore:
     """Build the memory store matching the configured vector backend."""
-    backend = getattr(config, "vector_store_backend", "local")
-    collection = getattr(config, "qdrant_memory_collection", "piq_memories")
+    backend = config.vector_store_backend
+    collection = config.qdrant_memory_collection
     if backend == "qdrant":
-        raw_key = getattr(config, "qdrant_api_key", b"")
+        raw_key = config.qdrant_api_key
         api_key = raw_key.decode("utf-8") if isinstance(raw_key, bytes) else str(raw_key or "")
         return QdrantMemoryStore(
             llm_provider,
-            url=getattr(config, "qdrant_url", "http://qdrant:6333"),
+            url=config.qdrant_url,
             api_key=api_key,
             collection_name=collection,
         )

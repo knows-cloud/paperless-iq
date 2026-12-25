@@ -110,6 +110,7 @@ frontend/src/
 | Re-embed inline in a route/merge | `schedule_reembed()` chokepoint (D-22) |
 | Put grooming entity vectors in a vector collection | JSON on `EntityDescriptionORM`; `query_chunks_by_vector` for entity→doc (D-21) |
 | `get_document_ocr_text()` inside `analyze()` | `doc_meta.get("content", "")` |
+| `getattr(config, "x", default)` | `config.x`; the default lives in `PaperlessIQConfig` (D-35) |
 | Inherit from `LLMProvider` in a provider adapter | Implement the `typing.Protocol` structurally |
 | Construct `ChromaVectorStore` / `QdrantVectorStore` in `main.py` | `make_vector_store(config, provider, concurrency, providers)` |
 | `vs._collection`, `vs._llm`, `vs._embed_sem` from outside `backend/vectors/` | Use Protocol methods: `vs.count()`, `vs.set_embed_provider()`, `vs.embed_health_check()`, `vs.get_indexed_chunk_counts()` |
@@ -120,7 +121,8 @@ frontend/src/
 
 Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub** and
 fix every `FAIL` — do not rely on CI to catch it. It checks that `uv.lock` matches
-`pyproject.toml` (fix: `uv lock`), runs ruff, bandit, pytest, the outgoing-data check,
+`pyproject.toml` (fix: `uv lock`), runs ruff, the config-access check
+(`scripts/check-config-getattr.sh`, D-35), bandit, pytest, the outgoing-data check,
 `tsc`, ESLint and the i18n check (`check-backend` / `check-frontend` run one side),
 prints one line per gate and names the log of a failed one. It needs `uv` and `npm` on
 PATH and `npm ci` run once in `frontend/`. A green run does not guarantee a green CI: CI
@@ -205,8 +207,8 @@ reads it at runtime via the installed package dist-info. `frontend/package.json`
 be kept in sync manually — never bump one without the other.
 CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests the
 `outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
-`pip-audit`, `ruff check backend`, `bandit -rq backend --severity-level medium`, then
-pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
+`pip-audit`, `ruff check backend`, `scripts/check-config-getattr.sh`,
+`bandit -rq backend --severity-level medium`, then pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
 the frontend job runs `tsc`, `eslint`, `npm run check:i18n`, `npm run build`,
 `npm run smoke` (the built app in headless Chrome), and **last** a delta audit
 (`.github/scripts/check-npm-audit-delta.py`) that fails only on advisories the PR

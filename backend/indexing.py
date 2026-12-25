@@ -16,6 +16,7 @@ from sqlalchemy import select
 from backend.app_state import get_app_state
 from backend.audit_log import AuditLogService
 from backend.database import AsyncSessionLocal
+from backend.models import PaperlessIQConfig
 from backend.ollama_queue import OllamaQueue
 from backend.orm_models import DocumentTrackingORM
 from backend.paperless_client import PaperlessNGXClient
@@ -58,7 +59,7 @@ async def _heal_dim_mismatch(vs: Any, embed_provider: Any) -> bool:
 async def _background_index(
     paperless_client: PaperlessNGXClient,
     vector_store: VectorStore,
-    config: Any,
+    config: PaperlessIQConfig,
     queue: OllamaQueue | None = None,
 ) -> None:
     """Index processed documents into the vector store in the background.
@@ -298,7 +299,7 @@ async def schedule_reembed(
     of already-indexed documents.  ``source`` labels the trigger in the audit
     log (e.g. "approval", "webhook", "drift").
     """
-    mode = getattr(_settings_svc.config, "embed_refresh_mode", "immediate")
+    mode = _settings_svc.config.embed_refresh_mode
     if mode == "immediate":
         await vs.upsert(doc_id, content, meta)
         await _record_document_embed(doc_id, meta.get("title"), source, tag_ids=meta.get("tag_ids"))
@@ -454,7 +455,7 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
     ``last_embedded_at``), so it never double-embeds unchanged documents.
     """
     config = _settings_svc.config
-    days = getattr(config, "content_drift_reindex_days", 0)
+    days = config.content_drift_reindex_days
     if days <= 0:
         return
     vs = get_app_state(app).vector_store
@@ -541,7 +542,7 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
     anything re-embeds them.
     """
     config = _settings_svc.config
-    days = getattr(config, "content_drift_reindex_days", 0)
+    days = config.content_drift_reindex_days
     if days <= 0:
         return
     vs = get_app_state(app).vector_store
