@@ -114,8 +114,8 @@ All blocking (boto3) calls use `loop.run_in_executor(None, fn)` with `asyncio.ge
 ### `backend/protocols.py`
 `LLMProvider`, `VectorStore`, and `Reranker` as `typing.Protocol` (structural subtyping). Implementations are not required to inherit from these — they just need to match the method signatures. This keeps the adapters decoupled.
 
-### `backend/vector_store.py`
-Three `VectorStore` implementations plus shared module-level helpers:
+### `backend/vectors/`
+Three `VectorStore` implementations, one module each; the package exports the classes and the chunking defaults:
 
 | Class | Backend | Notes |
 |-------|---------|-------|
@@ -123,9 +123,9 @@ Three `VectorStore` implementations plus shared module-level helpers:
 | `QdrantVectorStore` | Qdrant (self-hosted or Qdrant Cloud) | Async client (D-06); lazy collection bootstrap; `location=":memory:"` for tests |
 | `BedrockKnowledgeBaseStore` | Amazon Bedrock Knowledge Base | Delegates embedding storage to managed KB; read-only query |
 
-Shared helpers (used by all backends): `_build_embed_prefix`, `_build_base_meta`, `_maybe_rerank`, `_assemble_doc_results`, `_assemble_chunk_results`.
+Shared helpers in `base.py` (with the `_EmbeddingBackedStore` base class of the Chroma and Qdrant stores): `_build_embed_prefix`, `_build_base_meta`, `_maybe_rerank`, `_assemble_doc_results`, `_assemble_chunk_results`.
 
-Chunking is handled by `_chunk` → `_chunk_text` (char windows) or `_chunk_text_sentences` (sentence-aware packing).
+Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_chunk_text_sentences` (sentence-aware packing).
 
 `dump_points`/`load_points` on each store enables backend-agnostic migration without re-embedding.
 

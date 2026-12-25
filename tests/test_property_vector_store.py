@@ -18,13 +18,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from backend.models import SearchResult
-from backend.vector_store import (
+from backend.vectors import (
     ChromaVectorStore,
     DEFAULT_CHUNK_SIZE,
     DEFAULT_CHUNK_OVERLAP,
-    _chunk,
-    _chunk_text_sentences,
 )
+from backend.vectors.chunking import _chunk, _chunk_text_sentences
 
 # ---------------------------------------------------------------------------
 # Deterministic mock LLM provider

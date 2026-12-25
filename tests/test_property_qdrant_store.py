@@ -13,7 +13,7 @@ import hashlib
 import pytest
 
 from backend.models import SearchResult
-from backend.vector_store import QdrantVectorStore
+from backend.vectors import QdrantVectorStore
 
 # Local (:memory:) Qdrant logs a benign "payload indexes have no effect" warning.
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")

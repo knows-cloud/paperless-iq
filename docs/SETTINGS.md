@@ -55,7 +55,7 @@ the active mode**:
 - The thing that judges **absolute** relevance is the **reranker** (see
   [Re-ranking](#re-ranking)). If results feel insufficiently relevant, enable reranking
   rather than chasing a higher `min_score`.
-- Implementation: [`vector_store.py` → `_point_scores`](../backend/vector_store.py).
+- Implementation: [`vectors/qdrant.py` → `_point_scores`](../backend/vectors/qdrant.py).
 
 > The in-app tooltip currently calls this a "normalised cosine score," which is only
 > accurate in the dense-only case. Treat the table above as the real behaviour.

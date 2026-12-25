@@ -114,7 +114,7 @@ async def test_reranker_empty_passages() -> None:
 
 def _make_store(reranker):
     import chromadb
-    from backend.vector_store import ChromaVectorStore, DEFAULT_CHUNK_SIZE, DEFAULT_CHUNK_OVERLAP
+    from backend.vectors import ChromaVectorStore, DEFAULT_CHUNK_SIZE, DEFAULT_CHUNK_OVERLAP
 
     store = ChromaVectorStore.__new__(ChromaVectorStore)
     store._llm = _MockProvider()
