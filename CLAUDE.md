@@ -124,9 +124,10 @@ Run `make check` (without `make`: `scripts/check.sh`) **before pushing to GitHub
 fix every `FAIL` — do not rely on CI to catch it. It checks that `uv.lock` matches
 `pyproject.toml` (fix: `uv lock`), runs ruff, pyright, the config-access check
 (`scripts/check-config-getattr.sh`, D-35), vulture (unused backend code, D-39), bandit, pytest, the outgoing-data check,
-`tsc`, ESLint, knip (unused frontend code), the i18n check and jscpd (duplicate code in
-`backend/` and `frontend/src/`, D-38). `check-backend` / `check-frontend` run one side; the
-outgoing-data check and jscpd run for both. It prints one line per gate and names the log of
+`tsc`, ESLint, knip (unused frontend code), the i18n check, jscpd (duplicate code in
+`backend/` and `frontend/src/`, D-38) and the file-size guard (Python max. 600 lines, TSX
+max. 400, D-40). `check-backend` / `check-frontend` run one side; the
+outgoing-data check, the file-size guard and jscpd run for both. It prints one line per gate and names the log of
 a failed one. It needs `uv`, `node` and `npm` on PATH and `npm ci` run once in `frontend/`.
 A green run does not guarantee a green CI: CI also runs the dependency audits, the frontend
 build with a browser smoke test (`npm run build`, `npm run smoke`) and, when Python
@@ -216,7 +217,7 @@ be kept in sync manually — never bump one without the other.
 CI mirrors the lint/test gates (`.github/workflows/test.yml`): on pull requests the
 `outgoing` job runs `scripts/check-outgoing.sh` over the PR's commits; the backend job runs
 `pip-audit`, `ruff check backend`, `pyright`, `scripts/check-config-getattr.sh`,
-`vulture`, `bandit -rq backend --severity-level medium`, then pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
+`vulture`, `scripts/check-file-size.py`, `bandit -rq backend --severity-level medium`, then pytest; the `extras` job smoke-tests the optional extras when Python dependencies change;
 the frontend job runs `tsc`, `eslint`, `npm run check:i18n`, `npm run build`,
 `npm run smoke` (the built app in headless Chrome), `npm run knip`, `npm run jscpd`, and **last** a delta audit
 (`.github/scripts/check-npm-audit-delta.py`) that fails only on advisories the PR
