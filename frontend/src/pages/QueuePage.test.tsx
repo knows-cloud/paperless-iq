@@ -6,7 +6,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import i18n from "i18next";
-import "../i18n";
 import { renderPage } from "../test/render";
 import QueuePage from "./QueuePage";
 
@@ -114,5 +113,18 @@ describe("QueuePage tag diff", () => {
     );
 
     expect((await approve()).tags).toEqual(["kept", "dropped", "added"]);
+  });
+
+  it("lets a grooming suggestion that also removes drop current tags", async () => {
+    const evidence = {
+      scanned_at: "2030-01-01T00:00:00Z",
+      actions: [
+        { action: "add", entity_name: "added", score: 0.9 },
+        { action: "remove", entity_name: "obsolete", score: 0.9 },
+      ],
+    };
+    await loadQueue(suggestion("s", 1, { analysis_mode: "grooming", evidence_json: JSON.stringify(evidence) }));
+
+    expect((await approve()).tags).toEqual(["kept", "added"]);
   });
 });

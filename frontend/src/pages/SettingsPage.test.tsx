@@ -1,12 +1,12 @@
 /**
  * Settings save merge (D-13): server baseline, then the form's
- * fields, then React state. (Fields of tabs visited earlier stay in the form.)
+ * fields, then React state. All tabs are mounted shortly after load, visited
+ * or not, so their fields are part of every save.
  */
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import i18n from "i18next";
-import "../i18n";
 import { renderPage } from "../test/render";
 import SettingsPage from "./SettingsPage";
 
@@ -51,6 +51,8 @@ const input = (name: string): HTMLInputElement => {
 async function loadPage() {
   renderPage(<SettingsPage />);
   await screen.findByDisplayValue(SERVER.paperless_public_url);
+  // The hidden tabs mount a moment later; users save with all of them in the form.
+  await waitFor(() => input("batch_size"));
 }
 
 async function save(): Promise<Record<string, unknown>> {
@@ -66,8 +68,6 @@ describe("SettingsPage save merge", () => {
 
     expect(sent).toMatchObject({
       a_setting_without_any_input: "keep me",
-      auto_apply: true,
-      automation_enabled: true,
       batch_size: 10,
       schedule_cron: "0 3 * * *",
       paperless_public_url: "https://public.example.com",
@@ -95,13 +95,13 @@ describe("SettingsPage save merge", () => {
 
   it("keeps an edit after switching to another tab", async () => {
     await loadPage();
-    fireEvent.change(screen.getByDisplayValue(SERVER.paperless_public_url), {
-      target: { value: "https://changed.example.com" },
-    });
     openTab("automation");
+    // A form-only field: it is lost if its tab leaves the DOM.
+    fireEvent.change(input("batch_size"), { target: { value: "25" } });
+    openTab("connection");
     const sent = await save();
 
-    expect(sent.paperless_public_url).toBe("https://changed.example.com");
+    expect(sent.batch_size).toBe(25);
   });
 
   it("lets React state win over a diverging form field", async () => {

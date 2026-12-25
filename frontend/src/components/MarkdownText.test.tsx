@@ -61,7 +61,7 @@ describe("MarkdownText blocks", () => {
   });
 
   it("groups consecutive lines into one list or quote, also at the end of the text", () => {
-    const { container } = render(<MarkdownText text={"1. one\n2. two\n\n> a\n> b"} />);
+    const { container } = render(<MarkdownText text={"> a\n> b\n\n1. one\n2. two"} />);
 
     expect(container.querySelectorAll("ol")).toHaveLength(1);
     expect(container.querySelectorAll("ol li")).toHaveLength(2);

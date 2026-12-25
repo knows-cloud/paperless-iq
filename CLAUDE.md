@@ -136,8 +136,9 @@ dependencies change, a smoke test of the optional extras.
 
 Frontend tests (vitest + Testing Library, jsdom) sit next to the code as `*.test.tsx` and
 cover logic, not looks (no snapshots). Render pages with `src/test/render.tsx` and mock
-`../api`. Do not use `MantineProvider env="test"`: it unmounts inactive tabs, the app
-keeps visited ones in the DOM, which the settings save depends on (D-13).
+`../api`. Do not use `MantineProvider env="test"`: it unmounts inactive tabs. The app
+mounts all tabs shortly after load, visited or not, so their fields are part of every
+settings save (D-13).
 
 Ruff runs an extended rule set (D-36): the legacy `per-file-ignores` in `pyproject.toml`
 only shrink — fix a finding or add a `# noqa` with a reason, never a new entry.
