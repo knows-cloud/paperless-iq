@@ -22,7 +22,6 @@ from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
-from uuid import UUID
 
 import httpx
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, status
@@ -30,7 +29,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,18 +59,16 @@ from backend.auth import (
 from backend.database import AsyncSessionLocal, get_session
 from backend.discovery.router import make_router as _make_discovery_router
 from backend.firefly.router import make_router as _make_firefly_router
-from backend.grooming import GroomingService
 from backend.indexing import (
     _background_index,
     _flush_dirty_reembeds,
     _heal_dim_mismatch,
     _reindex_document,
-    schedule_reembed,
 )
 from backend.keystore import get_machine_key
 from backend.manual_analysis import ManualAnalysisService
 from backend.memory_store import make_memory_store
-from backend.models import MetadataSuggestion, VisionAnalysisResult
+from backend.models import VisionAnalysisResult
 from backend.ollama_queue import OllamaQueue, Priority
 from backend.orm_models import (
     DocumentTrackingORM,
@@ -89,6 +85,8 @@ from backend.provider_registry import (
     resolve_embed_provider,
 )
 from backend.rate_limiter import RateLimiter
+from backend.routers.grooming import make_router as _make_grooming_router
+from backend.routers.queue import make_router as _make_queue_router
 from backend.scheduler import (
     _audit_cleanup_loop,
     _automation_loop,
@@ -555,6 +553,8 @@ _firefly_router = _make_firefly_router(
 )
 app.include_router(_firefly_router)
 app.include_router(_make_discovery_router(require_perm))
+app.include_router(_make_queue_router(require_perm))
+app.include_router(_make_grooming_router(require_perm))
 
 
 @app.get("/health", tags=["system"])
@@ -637,340 +637,6 @@ async def auth_me(request: Request) -> dict:
     return {"user": user, "auth_required": auth_required}
 
 
-# ---------------------------------------------------------------------------
-# Approval Queue endpoints
-# ---------------------------------------------------------------------------
-
-class ApproveBody(BaseModel):
-    edits: dict[str, Any] | None = None
-    apply_content: bool = False
-
-
-class BulkIdsBody(BaseModel):
-    ids: list[UUID]
-
-
-def _queue_service(
-    request: Request, session: Annotated[AsyncSession, Depends(get_session)]
-) -> ApprovalQueueService:
-    return ApprovalQueueService(session, get_app_state(request.app).paperless_client)
-
-
-def _audit_service(session: Annotated[AsyncSession, Depends(get_session)]) -> AuditLogService:
-    return AuditLogService(session)
-
-
-@app.post("/api/queue", tags=["queue"], response_model=MetadataSuggestion,
-          dependencies=[Depends(require_perm("can_analyze"))])
-async def enqueue_suggestion(
-    suggestion: MetadataSuggestion,
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-) -> MetadataSuggestion:
-    """Enqueue a metadata suggestion for review."""
-    return await svc.enqueue(suggestion)
-
-
-@app.get("/api/queue", tags=["queue"],
-         dependencies=[Depends(require_perm("can_view_queue", "can_approve"))])
-async def list_queue(
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-    status: str | None = Query(default=None),
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
-) -> dict:
-    """List queue entries, optionally filtered by status."""
-    items, total = await svc.list(status=status, page=page, page_size=page_size)
-    return {
-        "items": [s.model_dump(mode="json") for s in items],
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    }
-
-
-@app.post("/api/queue/{suggestion_id}/approve", tags=["queue"], response_model=MetadataSuggestion,
-          dependencies=[Depends(require_perm("can_approve"))])
-async def approve_suggestion(
-    suggestion_id: UUID,
-    request: Request,
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-    body: ApproveBody = Body(default_factory=ApproveBody),
-) -> MetadataSuggestion:
-    """Approve a suggestion, optionally with field edits."""
-    actor = getattr(request.state, "user", None)
-    change_source = f"user:{actor}" if actor else "human"
-    try:
-        result = await svc.approve(
-            suggestion_id,
-            edits=body.edits,
-            merge_tags=False,    # frontend computes the complete final tag set
-            create_missing=True, # user reviewed and approved — always create missing entities
-            change_source=change_source,
-            apply_content=body.apply_content,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-
-    # Index the approved document into the vector store in the background
-    vs = get_app_state(request.app).vector_store
-    pc = get_app_state(request.app).paperless_client
-    if vs and pc:
-        async def _index_bg() -> None:
-            try:
-                content = await pc.get_document_ocr_text(result.document_id)
-                if content:
-                    meta = {
-                        "title": result.title or "",
-                        "tags": result.tags,
-                        "correspondent": result.correspondent or "",
-                        "document_type": result.document_type or "",
-                        "custom_fields": result.custom_fields or {},
-                    }
-                    await schedule_reembed(result.document_id, content, meta, vs, source="approval")
-            except Exception:
-                logger.debug("Post-approve indexing failed for doc %d", result.document_id, exc_info=True)
-        asyncio.create_task(_index_bg())
-
-    return result
-
-
-@app.post("/api/queue/{suggestion_id}/reject", tags=["queue"], response_model=MetadataSuggestion,
-          dependencies=[Depends(require_perm("can_approve"))])
-async def reject_suggestion(
-    suggestion_id: UUID,
-    request: Request,
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-) -> MetadataSuggestion:
-    """Reject a suggestion."""
-    actor = getattr(request.state, "user", None)
-    change_source = f"user:{actor}" if actor else "human"
-    try:
-        return await svc.reject(suggestion_id, change_source=change_source)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-
-
-@app.post("/api/queue/bulk-approve", tags=["queue"],
-          dependencies=[Depends(require_perm("can_approve"))])
-async def bulk_approve(
-    body: BulkIdsBody,
-    request: Request,
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-) -> dict:
-    """Bulk-approve a list of suggestions."""
-    actor = getattr(request.state, "user", None)
-    try:
-        results = await svc.bulk_approve(
-            body.ids,
-            change_source=f"user:{actor}" if actor else "human",
-            create_missing=True,  # human reviewed and approved — same as single approve
-        )
-        return {"approved": [s.model_dump(mode="json") for s in results]}
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-
-
-@app.post("/api/queue/bulk-reject", tags=["queue"],
-          dependencies=[Depends(require_perm("can_approve"))])
-async def bulk_reject(
-    body: BulkIdsBody,
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-) -> dict:
-    """Bulk-reject a list of suggestions."""
-    try:
-        results = await svc.bulk_reject(body.ids)
-        return {"rejected": [s.model_dump(mode="json") for s in results]}
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
-
-
-@app.post("/api/queue/empty", tags=["queue"],
-          dependencies=[Depends(require_perm("can_approve"))])
-async def empty_queue(
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-) -> dict:
-    """Reject all pending suggestions (empty the queue).
-
-    Clutter-clearing, not judgment: grooming dismissal memory is NOT written,
-    so a later scan may re-suggest what was wiped here.
-    """
-    pending, _total = await svc.list(status="pending", page=1, page_size=10000)
-    rejected = 0
-    for s in pending:
-        try:
-            await svc.reject(s.id, record_dismissals=False)
-            rejected += 1
-        except ValueError:
-            pass
-    return {"rejected_count": rejected}
-
-
-@app.get("/api/tracking/stats", tags=["queue"],
-         dependencies=[Depends(require_perm("can_view_queue", "can_approve"))])
-async def tracking_stats(
-    session: Annotated[AsyncSession, Depends(get_session)],
-) -> dict:
-    """Return document tracking and suggestion statistics."""
-    tracked = (await session.execute(select(func.count()).select_from(DocumentTrackingORM))).scalar_one()
-    pending = (await session.execute(select(func.count()).select_from(SuggestionORM).where(SuggestionORM.status == "pending"))).scalar_one()
-    approved = (await session.execute(select(func.count()).select_from(SuggestionORM).where(SuggestionORM.status == "approved"))).scalar_one()
-    rejected = (await session.execute(select(func.count()).select_from(SuggestionORM).where(SuggestionORM.status == "rejected"))).scalar_one()
-    return {
-        "tracked_documents": tracked,
-        "suggestions_pending": pending,
-        "suggestions_approved": approved,
-        "suggestions_rejected": rejected,
-    }
-
-
-@app.post("/api/tracking/reset", tags=["queue"],
-          dependencies=[Depends(require_perm("can_settings"))])
-async def reset_tracking(
-    session: Annotated[AsyncSession, Depends(get_session)],
-) -> dict:
-    """Clear the document tracking table so all inbox documents are re-processed.
-
-    Does NOT delete suggestions — only resets the 'seen' status so the
-    inbox monitor will pick up documents again.
-    """
-    result = await session.execute(sa_delete(DocumentTrackingORM))
-    await session.commit()
-    cleared = result.rowcount
-    logger.info("Reset document tracking: cleared %d entries.", cleared)
-    return {"cleared": cleared}
-
-
-@app.post("/api/tracking/reset-rejected", tags=["queue"],
-          dependencies=[Depends(require_perm("can_settings"))])
-async def reset_rejected(
-    session: Annotated[AsyncSession, Depends(get_session)],
-) -> dict:
-    """Delete all rejected suggestions and clear their tracking entries.
-
-    This allows rejected documents to be re-analyzed by the inbox monitor.
-    """
-    # Get document IDs of rejected suggestions
-    r = await session.execute(
-        select(SuggestionORM.document_id).where(SuggestionORM.status == "rejected")
-    )
-    rejected_doc_ids = [row[0] for row in r.all()]
-
-    # Delete rejected suggestions
-    del_result = await session.execute(
-        sa_delete(SuggestionORM).where(SuggestionORM.status == "rejected")
-    )
-    deleted_suggestions = del_result.rowcount
-
-    # Clear tracking for those documents so they get re-processed
-    if rejected_doc_ids:
-        await session.execute(
-            sa_delete(DocumentTrackingORM).where(
-                DocumentTrackingORM.document_id.in_(rejected_doc_ids)
-            )
-        )
-
-    await session.commit()
-    logger.info("Reset rejected: deleted %d suggestions, cleared tracking for %d documents.",
-                deleted_suggestions, len(rejected_doc_ids))
-    return {"deleted_suggestions": deleted_suggestions, "cleared_tracking": len(rejected_doc_ids)}
-
-
-class ReanalyzeBody(BaseModel):
-    suggestion_id: UUID
-
-
-@app.post("/api/queue/reanalyze", tags=["queue"],
-          dependencies=[Depends(require_perm("can_analyze"))])
-async def reanalyze_queue_item(
-    body: ReanalyzeBody,
-    request: Request,
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-    session: Annotated[AsyncSession, Depends(get_session)],
-) -> dict:
-    """Re-analyze a queued document: analyze fresh first, then reject old and enqueue new."""
-    manual_svc: ManualAnalysisService | None = get_app_state(request.app).manual_analysis_svc
-    if manual_svc is None:
-        raise HTTPException(status_code=503, detail="Analysis service not configured.")
-
-    # Get the old suggestion to find the document ID
-    row = await session.get(SuggestionORM, str(body.suggestion_id))
-    if row is None:
-        raise HTTPException(status_code=404, detail="Suggestion not found.")
-    doc_id = row.document_id
-
-    # Analyze fresh FIRST — if this fails, the old suggestion stays
-    try:
-        queue: OllamaQueue | None = get_app_state(request.app).ollama_queue
-        if queue:
-            suggestion = await queue.submit(
-                Priority.ANALYSIS,
-                lambda: manual_svc.analyze(doc_id),
-                label=f"Re-analyzing doc {doc_id}",
-            )
-        else:
-            suggestion = await manual_svc.analyze(doc_id)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Re-analysis failed (original kept): {exc}")
-
-    # Only reject the old one after successful analysis. This is a swap, not a
-    # judgment — don't record grooming dismissals.
-    try:
-        await svc.reject(body.suggestion_id, record_dismissals=False)
-    except ValueError:
-        pass
-
-    enqueued = await svc.enqueue(suggestion)
-    return enqueued.model_dump(mode="json")
-
-
-@app.post("/api/queue/reanalyze-all", tags=["queue"],
-          dependencies=[Depends(require_perm("can_analyze"))])
-async def reanalyze_all_queue(
-    request: Request,
-    svc: Annotated[ApprovalQueueService, Depends(_queue_service)],
-) -> dict:
-    """Re-analyze all pending queue items in the background.
-
-    Each item is re-analyzed individually: the old suggestion is only
-    rejected after the new analysis succeeds.
-    """
-    manual_svc: ManualAnalysisService | None = get_app_state(request.app).manual_analysis_svc
-    if manual_svc is None:
-        raise HTTPException(status_code=503, detail="Analysis service not configured.")
-
-    pending, _ = await svc.list(status="pending", page=1, page_size=10000)
-    items = [(s.id, s.document_id) for s in pending]
-
-    oq: OllamaQueue | None = get_app_state(request.app).ollama_queue
-
-    async def _reanalyze_bg() -> None:
-        for old_id, doc_id in items:
-            try:
-                if oq:
-                    suggestion = await oq.submit(
-                        Priority.ANALYSIS,
-                        lambda did=doc_id: manual_svc.analyze(did),
-                        label=f"Re-analyzing doc {doc_id}",
-                    )
-                else:
-                    suggestion = await manual_svc.analyze(doc_id)
-                async with AsyncSessionLocal() as session:
-                    q = ApprovalQueueService(session, get_app_state(app).paperless_client)
-                    # Reject old only after successful analysis — a swap, not
-                    # a judgment: don't record grooming dismissals.
-                    try:
-                        await q.reject(old_id, record_dismissals=False)
-                    except ValueError:
-                        pass
-                    await q.enqueue(suggestion)
-                    logger.info("Re-analyzed doc %d successfully.", doc_id)
-            except Exception:
-                logger.exception("Re-analysis failed for doc %d (original kept)", doc_id)
-
-    asyncio.create_task(_reanalyze_bg())
-    return {"detail": f"Re-analyzing {len(items)} documents in background."}
-
-
 @app.get("/api/documents/{document_id}/tags", tags=["documents"])
 async def get_document_existing_tags(document_id: int, request: Request) -> list[str]:
     """Fetch the existing tag names for a document from Paperless NGX."""
@@ -1016,6 +682,9 @@ async def proxy_document_preview(document_id: int, request: Request) -> Response
 # ---------------------------------------------------------------------------
 # Audit Log endpoints
 # ---------------------------------------------------------------------------
+
+def _audit_service(session: Annotated[AsyncSession, Depends(get_session)]) -> AuditLogService:
+    return AuditLogService(session)
 
 
 @app.get("/api/audit", tags=["audit"])
@@ -1088,11 +757,6 @@ async def export_audit_log(
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=audit_log.json"},
     )
-
-
-# ---------------------------------------------------------------------------
-# Semantic Search endpoint
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
@@ -2476,263 +2140,6 @@ async def trigger_embed_refresh(request: Request) -> dict:
 
     asyncio.create_task(_flush_bg())
     return {"detail": "Re-embed flush started."}
-
-
-# ---------------------------------------------------------------------------
-# Library Grooming — entities, descriptions, generation, dedup (Steps 1–4)
-# ---------------------------------------------------------------------------
-
-def _grooming_svc(
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-) -> GroomingService:
-    pc = get_app_state(request.app).paperless_client
-    providers = get_app_state(request.app).providers
-    vs = get_app_state(request.app).vector_store
-    return GroomingService(session, pc, providers, _settings_svc.config, vector_store=vs)
-
-
-_VALID_ENTITY_TYPES = {"tag", "correspondent", "document_type"}
-
-
-def _check_etype(entity_type: str) -> None:
-    if entity_type not in _VALID_ENTITY_TYPES:
-        raise HTTPException(status_code=400, detail=f"entity_type must be one of {sorted(_VALID_ENTITY_TYPES)}")
-
-
-@app.get("/api/grooming/entities", tags=["grooming"],
-         dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_list_entities(
-    entity_type: str = Query(...),
-    svc: GroomingService = Depends(_grooming_svc),
-) -> list[dict]:
-    """Sync entities from Paperless and return the enriched list."""
-    _check_etype(entity_type)
-    return await svc.sync_and_list_entities(entity_type)
-
-
-class EntityPatch(BaseModel):
-    description: str | None = None
-    excluded: bool | None = None
-
-
-@app.patch("/api/grooming/entities/{entity_type}/{entity_id}", tags=["grooming"],
-           dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_patch_entity(
-    entity_type: str,
-    entity_id: int,
-    body: EntityPatch,
-    svc: GroomingService = Depends(_grooming_svc),
-) -> dict:
-    """Update description and/or excluded flag for one entity."""
-    _check_etype(entity_type)
-    return await svc.update_entity(entity_type, entity_id, body.description, body.excluded)
-
-
-# ── Description generation ─────────────────────────────────────────────────
-
-class GenerateBody(BaseModel):
-    entity_type: str | None = None
-    entity_id: int | None = None
-    overwrite: bool = False
-
-
-@app.post("/api/grooming/generate", tags=["grooming"],
-          dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_generate(
-    body: GenerateBody,
-    svc: GroomingService = Depends(_grooming_svc),
-) -> dict:
-    """Generate LLM descriptions.
-
-    - With ``entity_id``: generate for one entity (synchronous, returns immediately).
-    - Without ``entity_id``: start a background bulk task (202, 409 if running).
-    """
-    if body.entity_type:
-        _check_etype(body.entity_type)
-
-    if body.entity_id is not None:
-        # Single entity — synchronous
-        if body.entity_type is None:
-            raise HTTPException(status_code=400, detail="entity_type required when entity_id is provided")
-        description = await svc.generate_description_for(body.entity_type, body.entity_id)
-        return {"description": description}
-
-    # Bulk generation
-    from backend.grooming import _generate_lock
-    if _generate_lock.locked():
-        raise HTTPException(status_code=409, detail="Bulk generation already running.")
-    count = await svc.count_pending_generate(body.entity_type, body.overwrite)
-    await svc.start_bulk_generate(body.entity_type, body.overwrite)
-    return {"detail": f"Bulk generation started for ~{count} entities.", "count": count}
-
-
-@app.get("/api/grooming/generate/status", tags=["grooming"],
-         dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_generate_status() -> dict:
-    return GroomingService.get_generate_status()
-
-
-@app.post("/api/grooming/generate/cancel", tags=["grooming"],
-          dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_generate_cancel(svc: GroomingService = Depends(_grooming_svc)) -> dict:
-    svc.cancel_bulk_generate()
-    return {"detail": "Cancellation requested."}
-
-
-# ── Deduplication ──────────────────────────────────────────────────────────
-
-@app.get("/api/grooming/{entity_type}/dedup", tags=["grooming"],
-         dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_dedup_candidates(
-    entity_type: str,
-    svc: GroomingService = Depends(_grooming_svc),
-) -> list[dict]:
-    """Return duplicate clusters for the given entity type."""
-    _check_etype(entity_type)
-    return await svc.get_dedup_candidates(entity_type)
-
-
-class DedupDismissBody(BaseModel):
-    entity_id: int
-    other_entity_id: int
-
-
-@app.post("/api/grooming/{entity_type}/dedup/dismiss", tags=["grooming"],
-          dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_dedup_dismiss(
-    entity_type: str,
-    body: DedupDismissBody,
-    svc: GroomingService = Depends(_grooming_svc),
-) -> Response:
-    """Permanently dismiss a dedup pair so it is never shown again."""
-    _check_etype(entity_type)
-    await svc.dismiss_dedup_pair(entity_type, body.entity_id, body.other_entity_id)
-    return Response(status_code=204)
-
-
-_MERGE_COUNT_FILTERS = {
-    "tag": "tags__id__in",
-    "correspondent": "correspondent__id__in",
-    "document_type": "document_type__id__in",
-}
-
-
-@app.get("/api/grooming/{entity_type}/merge/count", tags=["grooming"],
-         dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_merge_count(
-    entity_type: str,
-    request: Request,
-    remove_ids: list[int] = Query(default=[]),
-) -> dict[str, int]:
-    """Count the documents carrying at least one of ``remove_ids`` (merge preview)."""
-    _check_etype(entity_type)
-    if not remove_ids:
-        raise HTTPException(status_code=400, detail="remove_ids must not be empty")
-    pc = get_app_state(request.app).paperless_client
-    if pc is None:
-        raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
-    try:
-        documents = await pc.count_documents(
-            {_MERGE_COUNT_FILTERS[entity_type]: ",".join(map(str, remove_ids))}
-        )
-    except httpx.HTTPError as exc:
-        # Never pass the Paperless status on: a 401 would log the PIQ user out.
-        raise HTTPException(status_code=502, detail="Paperless NGX request failed") from exc
-    return {"documents": documents}
-
-
-class MergeBody(BaseModel):
-    keep_id: int
-    remove_ids: list[int]
-
-
-@app.post("/api/grooming/{entity_type}/merge", tags=["grooming"],
-          dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_merge(
-    entity_type: str,
-    body: MergeBody,
-    request: Request,
-    svc: GroomingService = Depends(_grooming_svc),
-) -> dict:
-    """Merge entities: reassign documents from remove_ids to keep_id, delete losers."""
-    _check_etype(entity_type)
-    if not body.remove_ids:
-        raise HTTPException(status_code=400, detail="remove_ids must not be empty")
-    actor = getattr(request.state, "user", "unknown")
-    result = await svc.merge_entities(entity_type, body.keep_id, body.remove_ids, actor)
-
-    # Schedule re-embed for affected documents (handled via schedule_reembed during approval;
-    # for merges we mark dirty directly since we don't have the content here)
-    if result["documents_updated"] > 0:
-        vs = get_app_state(request.app).vector_store
-        if vs and getattr(_settings_svc.config, "embed_refresh_mode", "immediate") != "immediate":
-            # Bulk-stamp dirty: fetch all doc IDs that were reassigned
-            # (already written to Paperless; stamp reembed_dirty_since)
-            pass  # Handled by webhook events on the Paperless side
-
-    return result
-
-
-# ── Mismatch scan (Step 5) ──────────────────────────────────────────────────
-
-class ScanBody(BaseModel):
-    entity_types: list[str] = ["tag", "correspondent", "document_type"]
-    dry_run: bool = False
-
-
-def _check_scan_available(request: Request) -> None:
-    """Raise when the scan cannot run: Bedrock KB backend (no vector queries),
-    open embed circuit breaker, or no vector store at all."""
-    config = _settings_svc.config
-    if getattr(config, "vector_store_backend", "local") == "bedrock_kb":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Scan is unavailable on the Bedrock KB backend (no vector queries).",
-        )
-    vs = get_app_state(request.app).vector_store
-    if vs is None:
-        raise HTTPException(status_code=503, detail="Vector store not configured.")
-    oq = get_app_state(request.app).ollama_queue
-    if oq is not None and oq.cached_health.get("embed") is False:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Embedding service unavailable — scan paused until it recovers.",
-        )
-
-
-@app.post("/api/grooming/scan", tags=["grooming"],
-          dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_scan(
-    body: ScanBody,
-    request: Request,
-    svc: GroomingService = Depends(_grooming_svc),
-) -> dict:
-    """Run the mismatch scan: dry_run returns the scored candidate list
-    without enqueueing; otherwise a background task enqueues suggestions
-    (202; 409 while one runs)."""
-    for et in body.entity_types:
-        _check_etype(et)
-    if not body.entity_types:
-        raise HTTPException(status_code=400, detail="entity_types must not be empty")
-    _check_scan_available(request)
-
-    from backend.grooming import _scan_lock
-    if _scan_lock.locked():
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A scan is already running.")
-
-    if body.dry_run:
-        candidates = await svc.run_scan_dry(body.entity_types)
-        return {"dry_run": True, "candidates": candidates}
-
-    await svc.start_scan(body.entity_types)
-    return {"detail": "Scan started.", "dry_run": False}
-
-
-@app.get("/api/grooming/scan/status", tags=["grooming"],
-         dependencies=[Depends(require_perm("can_groom"))])
-async def grooming_scan_status() -> dict:
-    return GroomingService.get_scan_status()
 
 
 # ---------------------------------------------------------------------------

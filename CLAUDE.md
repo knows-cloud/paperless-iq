@@ -55,6 +55,7 @@ backend/
   indexing.py        — vector indexing, schedule_reembed(), drift re-index (D-22)
   scheduler.py       — every background loop + cron loop (D-02, D-31)
   discovery/         — router.py (make_router: search, chat, sessions, memories), service.py, prompts.py
+  routers/           — queue.py (queue, tracking, re-analyze) + grooming.py, each with make_router(require_perm)
   app_state.py       — AppState + get_app_state(app): the only way to reach app.state (D-30)
   analyzer.py        — DocumentAnalyzer pipeline (fetch → prompt → LLM → persist)
   paperless_client.py — PaperlessNGXClient: the one way to talk to Paperless (D-15)
