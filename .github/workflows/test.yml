@@ -64,6 +64,10 @@ jobs:
       - name: Dead code check (vulture)
         run: uv run vulture
 
+      # Also checks frontend/; once is enough.
+      - name: File-size guard
+        run: python3 scripts/check-file-size.py
+
       - name: Security scan backend (bandit)
         run: uv run bandit -rq backend --severity-level medium
 

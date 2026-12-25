@@ -443,3 +443,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** Leftover code is a typical drift of AI-written changes. Tests are not scanned, so code that only a test calls is reported as well.
 
 **Rule:** Delete what vulture reports. Add an allowlist entry only when a framework or `getattr()` reaches the name, or when keeping it is a deliberate choice — and write down which. An entry matches by name across `backend/`, so it can hide a second unused definition with the same name.
+
+---
+
+## D-40 · File size is a gate; legacy files may only shrink
+
+**Decision:** `scripts/check-file-size.py` (stdlib only) runs in `scripts/check.sh` and in the CI backend job. It fails on a Python file over 600 lines or a TSX file over 400. Files that were already larger are listed with their exact size in `scripts/file-size-allowlist.txt`; a listed file fails when its size differs from the entry, is within the limit, or no longer exists.
+
+**Rationale:** New code tends to be appended to the file that is already open. Requiring the exact size means a file that shrank cannot silently grow back.
+
+**Rule:** Put new code in a new or neighbouring module. Lower an entry when its file shrinks; never raise one or add a file — the script cannot tell a raised number from an old one, so review must catch it. A moved or renamed legacy file takes its entry with it.

@@ -50,6 +50,7 @@ if [[ $target != frontend ]]; then
 fi
 # Repository-wide, so they run for every target.
 gate outgoing scripts/check-outgoing.sh
+gate file-size python3 scripts/check-file-size.py
 # Scans backend/ and frontend/src/ (frontend/.jscpd.json).
 gate jscpd in_frontend npm run jscpd
 if [[ $target != backend ]]; then
