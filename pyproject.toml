@@ -65,7 +65,7 @@ extend-select = ["TID", "SLF001"]
 # BLE001/S110: this codebase's established resilience pattern is a broad
 # `except Exception` around network calls, best-effort cleanup and provider
 # adapters, so one document/request failure doesn't take down a batch job or
-# the whole process — see e.g. backend/main.py's version-check and
+# the whole process — see e.g. backend/routers/system.py's version check and
 # backend/approval_queue.py's Paperless NGX calls. bandit already gates on
 # this at --severity-level medium for the equivalent B110 findings; mirror
 # that acceptance here instead of sprinkling 50+ `# noqa` comments.

@@ -837,13 +837,14 @@ async def test_all_grooming_routes_403_without_can_groom(app_client, db_engine, 
     /api/grooming/* route (GROOMING_PLAN §12)."""
     import backend.auth as auth_mod
     import backend.main as m
+    import backend.permissions as permissions
     from backend.orm_models import UserPermissionsORM
 
     # Enforce auth (PAPERLESS_URL set) and route the middleware's direct
     # AsyncSessionLocal use to the test engine.
     monkeypatch.setenv("PAPERLESS_URL", "http://paperless.test")
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
-    monkeypatch.setattr(m, "AsyncSessionLocal", factory)
+    monkeypatch.setattr(permissions, "AsyncSessionLocal", factory)
     monkeypatch.setattr(m._settings_svc.config, "grooming_enabled", True)
 
     async with factory() as session:

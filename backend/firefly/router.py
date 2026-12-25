@@ -1,8 +1,8 @@
 """HTTP routes of the Firefly III module (D-28).
 
 ``main.py`` includes the router returned by :func:`make_router`; nothing else
-in ``main.py`` knows about Firefly. Dependencies that live in ``main.py``
-(config access, permission checks) are injected to avoid an import cycle.
+in ``main.py`` knows about Firefly. Config access and permission checks are
+injected by ``main.py``.
 """
 
 from __future__ import annotations

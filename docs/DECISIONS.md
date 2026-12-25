@@ -326,11 +326,11 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-28 · Feature modules ship as an `APIRouter` package; `main.py` only includes it
 
-**Decision:** New, optional feature areas live in their own package under `backend/<module>/` with a `router.py` exposing `make_router(get_config, require_perm) -> APIRouter`. `main.py` contains exactly one `app.include_router(...)` line per module and nothing else module-specific. Dependencies that live in `main.py` (config access, `require_perm`) are **injected** into the factory instead of imported, because the module is imported by `main.py` and importing back would create a cycle. The first module is Firefly III (`backend/firefly/`).
+**Decision:** New, optional feature areas live in their own package under `backend/<module>/` with a `router.py` exposing `make_router(get_config, require_perm) -> APIRouter`. `main.py` contains exactly one `app.include_router(...)` line per module and nothing else module-specific. `main.py` passes config access and `require_perm` into the factory; the module never imports `main.py` (that would be a cycle). The first module is Firefly III (`backend/firefly/`).
 
 **Rationale:** `main.py` held every route, both automation loops and the background tasks in one file. An optional integration with its own client, data model and UI has no reason to grow it further, and keeping it in a package means it can be disabled, tested and reviewed on its own.
 
-**Rule:** A module is **off by default** (`<module>_enabled = False`) and must not change behaviour for installs that don't enable it. Module routes use the same `require_perm` dependency and session rules (D-05) as core routes. Module settings stay on `PaperlessIQConfig` (one settings blob, D-13), and module secrets follow the four `settings_service.py` touchpoints from D-27. A module permission (`can_groom`, `can_firefly`) is registered in `_MODULE_PERMS` in `main.py` and is only effective while its module switch is on; module routes additionally return 404 while the module is off, so they stay closed in no-auth dev mode too. A credential that belongs to a URL is bound to that URL: changing the URL without re-entering the credential clears it. Note for debugging: since FastAPI 0.16x an included router appears in `app.routes` as a single `_IncludedRouter` entry, not as its individual paths.
+**Rule:** A module is **off by default** (`<module>_enabled = False`) and must not change behaviour for installs that don't enable it. Module routes use the same `require_perm` dependency and session rules (D-05) as core routes. Module settings stay on `PaperlessIQConfig` (one settings blob, D-13), and module secrets follow the four `settings_service.py` touchpoints from D-27. A module permission (`can_groom`, `can_firefly`) is registered in `_MODULE_PERMS` in `permissions.py` and is only effective while its module switch is on; module routes additionally return 404 while the module is off, so they stay closed in no-auth dev mode too. A credential that belongs to a URL is bound to that URL: changing the URL without re-entering the credential clears it. Note for debugging: since FastAPI 0.16x an included router appears in `app.routes` as a single `_IncludedRouter` entry, not as its individual paths.
 
 ---
 
@@ -371,3 +371,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The bank importer knows one account per bank string. For a refund it creates a new account of the other direction, named after the raw string, without any error.
 
 **Rule:** Accounts with own spellings or patterns, and the user's own accounts, are never candidates. Same type beats other type, exact spelling beats pattern, a tie does nothing. The plan is applied to a copy of the accounts until nothing matches, so a second run is a no-op; keep that property. Similar names (`duplicate_groups`) are suggestions only and never merged automatically.
+
+---
+
+## D-33 · No routes or loops directly in `main.py`
+
+**Decision:** `backend/main.py` holds only logging setup, `lifespan()`, the middleware and the router registrations. Routes live in `backend/routers/`, `backend/discovery/` or a feature package (D-28), loops in `backend/scheduler.py` (D-31). Permission checks live in `backend/permissions.py`, static frontend serving in `backend/frontend_static.py`.
+
+**Rationale:** Every change to a route touched the same file, so unrelated branches collided in it.
+
+**Rule:** A new route goes into a router module exposing a `make_router` factory, never onto `app` in `main.py`. Routers do not import `main.py`. `mount_frontend(app)` stays the last registration, because its route catches every path. Tests patch a name in the module that *uses* it.

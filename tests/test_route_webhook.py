@@ -33,7 +33,7 @@ async def test_webhook_wrong_secret_returns_403(app_client, monkeypatch) -> None
     mock_config = MagicMock()
     mock_config.webhook_secret = "correct-secret"
 
-    with patch("backend.main._settings_svc") as mock_svc:
+    with patch("backend.routers.system._settings_svc") as mock_svc:
         mock_svc.config = mock_config
         payload = {"doc_url": "http://paperless.local/documents/99/"}
         resp = await app_client.post(
@@ -52,7 +52,7 @@ async def test_webhook_correct_secret_passes(app_client) -> None:
     mock_config = MagicMock()
     mock_config.webhook_secret = "my-secret"
 
-    with patch("backend.main._settings_svc") as mock_svc:
+    with patch("backend.routers.system._settings_svc") as mock_svc:
         mock_svc.config = mock_config
         payload = {"doc_url": "http://paperless.local/documents/5/"}
         resp = await app_client.post(
