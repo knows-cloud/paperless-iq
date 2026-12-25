@@ -381,3 +381,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** Every change to a route touched the same file, so unrelated branches collided in it.
 
 **Rule:** A new route goes into a router module exposing a `make_router` factory, never onto `app` in `main.py`. Routers do not import `main.py`. `mount_frontend(app)` stays the last registration, because its route catches every path. Tests patch a name in the module that *uses* it.
+
+---
+
+## D-34 · One retrieval pipeline for the embedding-backed vector stores
+
+**Decision:** `ChromaVectorStore` and `QdrantVectorStore` only fetch candidates (`_search`) and write. Reranking, the score threshold, grouping per document and metadata aggregation live in `_EmbeddingBackedStore` (`backend/vectors/base.py`). Chunk hits are typed `Candidate` objects, not dicts.
+
+**Rationale:** The same post-processing existed once per backend, so every retrieval change had to be built twice and could drift.
+
+**Rule:** A retrieval change goes into `base.py`. Backend modules hold only what depends on the database: the query itself, filters, and turning its raw score into [0,1].

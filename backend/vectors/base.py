@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 import os
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from typing import Any
 
 from backend.models import SearchResult
@@ -19,6 +21,44 @@ PAPERLESS_URL = os.getenv("PAPERLESS_URL", "http://localhost:8000")
 def _deeplink(doc_id: int) -> str:
     base = PAPERLESS_URL.rstrip("/")
     return f"{base}/documents/{doc_id}/details"
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """One chunk hit from a backend search; ``score`` is normalised to [0,1]."""
+
+    document_id: int
+    title: str
+    passage: str
+    score: float
+    chunk_index: int = 0
+    tags_json: str = "[]"
+    tag_ids_json: str = "[]"
+    correspondent: str = ""
+    document_type: str = ""
+    custom_fields_json: str = "{}"
+
+    @classmethod
+    def from_payload(
+        cls, payload: Mapping[str, Any], *, document_id: int, passage: str | None, score: float
+    ) -> Candidate:
+        """Build from the stored per-chunk fields (see ``_build_base_meta``)."""
+        return cls(
+            document_id=document_id or 0,
+            title=payload.get("title") or "",
+            passage=passage or "",
+            score=score,
+            chunk_index=payload.get("chunk_index") or 0,
+            tags_json=payload.get("tags_json") or "[]",
+            tag_ids_json=payload.get("tag_ids_json") or "[]",
+            correspondent=payload.get("correspondent") or "",
+            document_type=payload.get("document_type") or "",
+            custom_fields_json=payload.get("custom_fields_json") or "{}",
+        )
+
+    @property
+    def deeplink_url(self) -> str:
+        return _deeplink(self.document_id)
 
 
 def _build_embed_prefix(metadata: dict) -> str:
@@ -83,7 +123,7 @@ async def _maybe_rerank(
 
 
 def _assemble_doc_results(
-    candidates: list[dict[str, Any]],
+    candidates: list[Candidate],
     rerank_scores: list[float] | None,
     min_score: float,
     top_n: int,
@@ -91,62 +131,171 @@ def _assemble_doc_results(
     """Group candidate chunks by document (best score per doc), drop those
     below min_score, sort by score desc, and return up to top_n results.
 
-    Each candidate carries ``document_id``, ``title``, ``passage`` and a
-    normalised ``score`` in [0,1]; ``rerank_scores`` (aligned to ``candidates``)
-    overrides the score when present. Shared by every backend.
+    ``rerank_scores`` (aligned to ``candidates``) overrides the score when
+    present. Shared by every backend.
     """
-    seen: dict[int, dict[str, Any]] = {}
+    seen: dict[int, Candidate] = {}
     for i, c in enumerate(candidates):
-        doc_id = c["document_id"]
+        doc_id = c.document_id
         if not doc_id:
             continue
-        score = rerank_scores[i] if rerank_scores is not None else c["score"]
-        if doc_id not in seen or score > seen[doc_id]["score"]:
-            seen[doc_id] = {"score": score, "passage": c["passage"], "title": c["title"]}
+        score = rerank_scores[i] if rerank_scores is not None else c.score
+        if doc_id not in seen or score > seen[doc_id].score:
+            seen[doc_id] = replace(c, score=score)
 
     results: list[SearchResult] = []
-    for doc_id, info in sorted(seen.items(), key=lambda x: x[1]["score"], reverse=True):
-        if info["score"] < min_score:
+    for doc_id, info in sorted(seen.items(), key=lambda x: x[1].score, reverse=True):
+        if info.score < min_score:
             continue
         results.append(SearchResult(
             document_id=doc_id,
-            document_title=info["title"],
-            passage=info["passage"] or "",
-            score=info["score"],
+            document_title=info.title,
+            passage=info.passage,
+            score=info.score,
             deeplink_url=_deeplink(doc_id),
         ))
     return results[:top_n]
 
 
 def _assemble_chunk_results(
-    candidates: list[dict[str, Any]],
+    candidates: list[Candidate],
     rerank_scores: list[float] | None,
     min_score: float,
-) -> list[dict[str, Any]]:
+) -> list[Candidate]:
     """Filter ungrouped chunk candidates by min_score; when reranked, override
     the score and re-sort by it (vector order is already distance-sorted)."""
-    out: list[dict[str, Any]] = []
+    out: list[Candidate] = []
     for i, c in enumerate(candidates):
-        score = rerank_scores[i] if rerank_scores is not None else c["score"]
+        score = rerank_scores[i] if rerank_scores is not None else c.score
         if score < min_score:
             continue
-        out.append({**c, "score": score})
+        out.append(replace(c, score=score))
     if rerank_scores is not None:
-        out.sort(key=lambda c: c["score"], reverse=True)
+        out.sort(key=lambda c: c.score, reverse=True)
     return out
 
 
-class _EmbeddingBackedStore:
-    """Shared embedding plumbing for stores that embed via an ``LLMProvider``.
+def _aggregate_metadata(candidates: list[Candidate], top_n: int) -> dict[str, Any]:
+    """Entity names (tags, correspondents, types, custom-field values) of the
+    first ``top_n`` distinct documents among ``candidates`` (best first)."""
+    tags: set[str] = set()
+    correspondents: set[str] = set()
+    document_types: set[str] = set()
+    custom_fields: dict[str, set[str]] = {}
+    seen_doc_ids: set[int] = set()
 
-    Subclasses set ``_llm``, ``_embed_concurrency``, ``_embed_batch_size`` and
-    ``_embed_sem`` in their constructor.
+    for c in candidates:
+        if c.document_id in seen_doc_ids:
+            continue
+        seen_doc_ids.add(c.document_id)
+        if len(seen_doc_ids) > top_n:
+            break
+        try:
+            tag_list = json.loads(c.tags_json)
+        except (json.JSONDecodeError, TypeError):
+            tag_list = []
+        tags.update(t for t in tag_list if t)
+        if c.correspondent:
+            correspondents.add(c.correspondent)
+        if c.document_type:
+            document_types.add(c.document_type)
+        try:
+            cf_dict = json.loads(c.custom_fields_json)
+        except (json.JSONDecodeError, TypeError):
+            cf_dict = {}
+        for cf_name, cf_value in cf_dict.items():
+            if cf_value is not None and str(cf_value).strip():
+                custom_fields.setdefault(cf_name, set()).add(str(cf_value))
+
+    return {
+        "tags": tags,
+        "correspondents": correspondents,
+        "document_types": document_types,
+        "custom_fields": custom_fields,
+    }
+
+
+class _EmbeddingBackedStore:
+    """Shared embedding and retrieval pipeline for stores that embed via an
+    ``LLMProvider``.
+
+    Subclasses implement ``_search`` (fetch candidates) and the writes, and set
+    ``_llm``, ``_embed_concurrency``, ``_embed_batch_size``, ``_embed_sem``,
+    ``_reranker``, ``_rerank_top_k``, ``_min_score`` and
+    ``_overfetch_multiplier`` in their constructor. Reranking, the score
+    threshold, grouping and metadata aggregation live here only.
     """
 
     _llm: LLMProvider
     _embed_concurrency: int
     _embed_batch_size: int
     _embed_sem: asyncio.Semaphore
+    _reranker: Reranker | None
+    _rerank_top_k: int
+    _min_score: float
+    _overfetch_multiplier: int
+
+    async def _search(
+        self,
+        query: str | list[float],
+        limit: int,
+        *,
+        exclude_tag_id: int | None = None,
+        entity_filter: dict | None = None,
+    ) -> list[Candidate]:
+        """Up to ``limit`` chunks nearest to ``query`` (text or vector), best first."""
+        raise NotImplementedError
+
+    def _candidate_count(self, top_n: int) -> int:
+        """How many chunks to fetch from the vector index before post-processing.
+
+        With a reranker, pull the top rerank_top_k candidates; otherwise
+        over-fetch to surface enough unique documents.
+        """
+        if self._reranker is not None:
+            return max(self._rerank_top_k, top_n)
+        return top_n * self._overfetch_multiplier
+
+    async def query(self, text: str, top_n: int) -> list[SearchResult]:
+        """Up to ``top_n`` documents, each with its best matching passage.
+
+        When a reranker is configured, candidates are re-scored before grouping.
+        """
+        candidates = await self._search(text, self._candidate_count(top_n))
+        rerank_scores = await _maybe_rerank(
+            self._reranker, text, [c.passage for c in candidates]
+        )
+        return _assemble_doc_results(candidates, rerank_scores, self._min_score, top_n)
+
+    async def query_chunks(self, text: str, top_n_chunks: int) -> list[Candidate]:
+        """The most relevant chunks, not grouped: several may share a document."""
+        candidates = await self._search(text, top_n_chunks)
+        rerank_scores = await _maybe_rerank(
+            self._reranker, text, [c.passage for c in candidates]
+        )
+        return _assemble_chunk_results(candidates, rerank_scores, self._min_score)
+
+    async def query_chunks_by_vector(
+        self,
+        vector: list[float],
+        top_n_chunks: int,
+        entity_filter: dict | None = None,
+    ) -> list[Candidate]:
+        """Vector-input chunk query for the grooming scan — no embed, no rerank,
+        no min score (scan thresholds need raw cosine-derived scores)."""
+        return await self._search(vector, top_n_chunks, entity_filter=entity_filter)
+
+    async def query_similar_metadata(
+        self,
+        text: str,
+        top_n: int,
+        exclude_tag_id: int | None = None,
+    ) -> dict[str, set[str]]:
+        """Entity metadata of the ``top_n`` most similar documents."""
+        candidates = await self._search(
+            text, top_n * self._overfetch_multiplier, exclude_tag_id=exclude_tag_id
+        )
+        return _aggregate_metadata(candidates, top_n)
 
     async def _embed(self, text: str, *, is_query: bool = False) -> list[float]:
         return await self._llm.embed(text, is_query=is_query)

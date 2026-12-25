@@ -3,22 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from typing import Any
 
 import chromadb
 
-from backend.models import SearchResult
 from backend.protocols import LLMProvider, Reranker
 from backend.vectors.base import (
-    _assemble_chunk_results,
-    _assemble_doc_results,
+    Candidate,
     _build_base_meta,
     _build_embed_prefix,
-    _deeplink,
     _EmbeddingBackedStore,
-    _maybe_rerank,
     _meta_has_tag,
 )
 from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk
@@ -148,34 +143,43 @@ class ChromaVectorStore(_EmbeddingBackedStore):
             except Exception:
                 pass
 
-    def _candidate_count(self, top_n: int) -> int:
-        """How many chunks to fetch from the vector index before post-processing.
+    async def _search(
+        self,
+        query: str | list[float],
+        limit: int,
+        *,
+        exclude_tag_id: int | None = None,
+        entity_filter: dict | None = None,
+    ) -> list[Candidate]:
+        """Nearest chunks, scored ``1 - cosine_distance / 2``.
 
-        With a reranker, pull the top rerank_top_k candidates; otherwise
-        over-fetch to surface enough unique documents.
+        Chroma can filter on the scalar ``correspondent`` / ``document_type``
+        fields but not on tag ids (they live in ``tag_ids_json``, a JSON
+        string) — a ``tag_id`` filter raises NotImplementedError so the caller
+        falls back to absolute-threshold rules. ``exclude_tag_id`` is applied
+        after the search for the same reason.
         """
-        if self._reranker is not None:
-            return max(self._rerank_top_k, top_n)
-        return top_n * self._overfetch_multiplier
+        where: dict[str, Any] | None = None
+        if entity_filter:
+            if "tag_id" in entity_filter:
+                raise NotImplementedError("Chroma cannot filter chunks by tag id")
+            where = {
+                k: v for k, v in entity_filter.items()
+                if k in ("correspondent", "document_type")
+            } or None
 
-    async def query(self, text: str, top_n: int) -> list[SearchResult]:
-        """Find the most relevant document chunks and group by document.
-
-        Returns up to top_n documents, each with the best matching passage.
-        When a reranker is configured, candidates are re-scored before grouping.
-        """
-        embedding = await self._embed(text, is_query=True)
+        vector = await self._embed(query, is_query=True) if isinstance(query, str) else query
         loop = asyncio.get_running_loop()
         count = self._collection.count()
         if count == 0:
             return []
 
-        n_chunks = min(self._candidate_count(top_n), count)
         results = await loop.run_in_executor(
             None,
             lambda: self._collection.query(
-                query_embeddings=[embedding],
-                n_results=n_chunks,
+                query_embeddings=[vector],
+                n_results=min(limit, count),
+                where=where,
                 include=["documents", "metadatas", "distances"],
             ),
         )
@@ -188,104 +192,28 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         metadatas = results["metadatas"][0] if results["metadatas"] else []
         distances = results["distances"][0] if results["distances"] else []
 
-        # Build candidates with a normalised score (1 - dist/2 ∈ [0,1]),
-        # resolving doc_id from metadata or the "docid_chunkidx" id format.
-        candidates: list[dict[str, Any]] = []
+        candidates: list[Candidate] = []
         for i, chunk_id in enumerate(ids):
-            meta = metadatas[i] if i < len(metadatas) else {}
+            meta = (metadatas[i] if i < len(metadatas) else None) or {}
+            # Excluded documents (e.g. inbox tag) must not feed suggestions.
+            if exclude_tag_id is not None and _meta_has_tag(meta, exclude_tag_id):
+                continue
+            # Resolve doc_id from metadata or the "docid_chunkidx" id format.
             doc_id = meta.get("document_id", 0)
             if not doc_id:
                 try:
                     doc_id = int(chunk_id.split("_")[0])
-                except (ValueError, IndexError):
-                    continue
+                except ValueError:
+                    doc_id = 0
             dist = distances[i] if i < len(distances) else 1.0
-            candidates.append({
-                "document_id": doc_id,
-                "title": meta.get("title", ""),
-                "passage": documents[i] if i < len(documents) else "",
-                "score": 1.0 - (dist / 2.0),
-            })
+            candidates.append(Candidate.from_payload(
+                meta,
+                document_id=doc_id,
+                passage=documents[i] if i < len(documents) else "",
+                score=1.0 - (dist / 2.0),
+            ))
+        return candidates
 
-        rerank_scores = await _maybe_rerank(
-            self._reranker, text, [c["passage"] for c in candidates]
-        )
-        return _assemble_doc_results(candidates, rerank_scores, self._min_score, top_n)
-
-    async def query_similar_metadata(
-        self,
-        text: str,
-        top_n: int,
-        exclude_tag_id: int | None = None,
-    ) -> dict[str, set[str]]:
-        """Query similar document chunks and return parent document metadata.
-
-        Groups chunks by document and collects entity names from the top-N
-        unique documents.
-        """
-        embedding = await self._embed(text, is_query=True)
-        loop = asyncio.get_running_loop()
-        count = self._collection.count()
-        if count == 0:
-            return {"tags": set(), "correspondents": set(), "document_types": set()}
-
-        n_chunks = min(top_n * self._overfetch_multiplier, count)
-        results = await loop.run_in_executor(
-            None,
-            lambda: self._collection.query(
-                query_embeddings=[embedding],
-                n_results=n_chunks,
-                include=["metadatas"],
-            ),
-        )
-
-        all_tags: set[str] = set()
-        all_correspondents: set[str] = set()
-        all_document_types: set[str] = set()
-        all_custom_fields: dict[str, set[str]] = {}
-        seen_doc_ids: set[int] = set()
-
-        if results["metadatas"] and results["metadatas"][0]:
-            for meta in results["metadatas"][0]:
-                doc_id = meta.get("document_id", 0)
-                if doc_id in seen_doc_ids:
-                    continue
-                # Skip documents carrying the excluded tag (e.g. the inbox tag)
-                # so suggestions don't come from un-reviewed documents.
-                if exclude_tag_id is not None and _meta_has_tag(meta, exclude_tag_id):
-                    continue
-                seen_doc_ids.add(doc_id)
-                if len(seen_doc_ids) > top_n:
-                    break
-
-                tags_json = meta.get("tags_json", "[]")
-                try:
-                    tag_list = json.loads(tags_json) if isinstance(tags_json, str) else tags_json
-                except (json.JSONDecodeError, TypeError):
-                    tag_list = []
-                for t in tag_list:
-                    if t:
-                        all_tags.add(t)
-                corr = meta.get("correspondent", "")
-                if corr:
-                    all_correspondents.add(corr)
-                dt = meta.get("document_type", "")
-                if dt:
-                    all_document_types.add(dt)
-                try:
-                    cf_dict = json.loads(meta.get("custom_fields_json") or "{}")
-                except (json.JSONDecodeError, TypeError):
-                    cf_dict = {}
-                for cf_name, cf_value in cf_dict.items():
-                    if cf_value is not None and str(cf_value).strip():
-                        all_custom_fields.setdefault(cf_name, set()).add(str(cf_value))
-
-        return {
-            "tags": all_tags,
-            "correspondents": all_correspondents,
-            "document_types": all_document_types,
-            "custom_fields": all_custom_fields,
-        }
 
     async def count(self) -> int:
         """Return the number of chunks in the store."""
@@ -316,115 +244,6 @@ class ChromaVectorStore(_EmbeddingBackedStore):
             except (ValueError, IndexError):
                 pass
         return doc_chunk_counts, doc_expected_chunks
-
-    async def query_chunks(self, text: str, top_n_chunks: int) -> list[dict[str, Any]]:
-        """Return the top-N most relevant chunks (not grouped by document).
-
-        Each result includes document_id, title, passage, score, and deeplink.
-        Multiple chunks from the same document may appear.
-        """
-        embedding = await self._embed(text, is_query=True)
-        loop = asyncio.get_running_loop()
-        count = self._collection.count()
-        if count == 0:
-            return []
-
-        results = await loop.run_in_executor(
-            None,
-            lambda: self._collection.query(
-                query_embeddings=[embedding],
-                n_results=min(top_n_chunks, count),
-                include=["documents", "metadatas", "distances"],
-            ),
-        )
-
-        if not results["ids"] or not results["ids"][0]:
-            return []
-
-        ids = results["ids"][0]
-        documents = results["documents"][0] if results["documents"] else []
-        metadatas = results["metadatas"][0] if results["metadatas"] else []
-        distances = results["distances"][0] if results["distances"] else []
-
-        candidates: list[dict[str, Any]] = []
-        for i, chunk_id in enumerate(ids):
-            meta = metadatas[i] if i < len(metadatas) else {}
-            doc_id = meta.get("document_id", 0)
-            dist = distances[i] if i < len(distances) else 1.0
-            candidates.append({
-                "document_id": doc_id,
-                "title": meta.get("title", ""),
-                "passage": documents[i] if i < len(documents) else "",
-                "score": 1.0 - (dist / 2.0),
-                "deeplink_url": _deeplink(doc_id),
-                "chunk_index": meta.get("chunk_index", 0),
-            })
-
-        rerank_scores = await _maybe_rerank(
-            self._reranker, text, [c["passage"] for c in candidates]
-        )
-        return _assemble_chunk_results(candidates, rerank_scores, self._min_score)
-
-    async def query_chunks_by_vector(
-        self,
-        vector: list[float],
-        top_n_chunks: int,
-        entity_filter: dict | None = None,
-    ) -> list[dict[str, Any]]:
-        """Vector-input chunk query for the grooming scan — no embed, no rerank
-        (scan thresholds need raw cosine-derived scores).
-
-        Chroma can filter on the scalar ``correspondent`` / ``document_type``
-        fields but not on tag ids (they live in ``tag_ids_json``, a JSON
-        string) — a ``tag_id`` filter raises NotImplementedError so the caller
-        falls back to absolute-threshold rules.
-        """
-        where: dict[str, Any] | None = None
-        if entity_filter:
-            if "tag_id" in entity_filter:
-                raise NotImplementedError("Chroma cannot filter chunks by tag id")
-            where = {
-                k: v for k, v in entity_filter.items()
-                if k in ("correspondent", "document_type")
-            } or None
-
-        loop = asyncio.get_running_loop()
-        count = self._collection.count()
-        if count == 0:
-            return []
-
-        results = await loop.run_in_executor(
-            None,
-            lambda: self._collection.query(
-                query_embeddings=[vector],
-                n_results=min(top_n_chunks, count),
-                where=where,
-                include=["documents", "metadatas", "distances"],
-            ),
-        )
-        if not results["ids"] or not results["ids"][0]:
-            return []
-
-        ids = results["ids"][0]
-        documents = results["documents"][0] if results["documents"] else []
-        metadatas = results["metadatas"][0] if results["metadatas"] else []
-        distances = results["distances"][0] if results["distances"] else []
-
-        out: list[dict[str, Any]] = []
-        for i in range(len(ids)):
-            meta = metadatas[i] if i < len(metadatas) else {}
-            dist = distances[i] if i < len(distances) else 1.0
-            out.append({
-                "document_id": meta.get("document_id", 0),
-                "title": meta.get("title", ""),
-                "passage": documents[i] if i < len(documents) else "",
-                "score": 1.0 - (dist / 2.0),
-                "tags_json": meta.get("tags_json", "[]"),
-                "tag_ids_json": meta.get("tag_ids_json", "[]"),
-                "correspondent": meta.get("correspondent", ""),
-                "document_type": meta.get("document_type", ""),
-            })
-        return out
 
     async def reindex_all(self, documents: list[dict[str, Any]]) -> None:
         """Re-index all documents with chunking. Clears existing data first."""

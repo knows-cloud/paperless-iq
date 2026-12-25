@@ -954,17 +954,17 @@ class GroomingService:
                 titles: dict[int, str] = {}
                 payload_incumbent: dict[int, str] = {}
                 for r in results:
-                    d = r["document_id"]
+                    d = r.document_id
                     if not d:
                         continue
-                    if r["score"] > doc_scores.get(d, -1.0):
-                        doc_scores[d] = r["score"]
-                        passages[d] = (r.get("passage") or "")[:_EVIDENCE_PASSAGE_CHARS]
-                        titles[d] = r.get("title", "")
-                    if r["score"] >= add_threshold:
+                    if r.score > doc_scores.get(d, -1.0):
+                        doc_scores[d] = r.score
+                        passages[d] = r.passage[:_EVIDENCE_PASSAGE_CHARS]
+                        titles[d] = r.title
+                    if r.score >= add_threshold:
                         supporting[d] = supporting.get(d, 0) + 1
                     if entity_type in ("correspondent", "document_type"):
-                        payload_incumbent[d] = r.get(entity_type, "") or ""
+                        payload_incumbent[d] = getattr(r, entity_type)
 
                 assigned = await self._fetch_entity_docs(
                     filter_params[entity_type], row.entity_id, limit=10_000
@@ -986,9 +986,9 @@ class GroomingService:
                         )
                         cohort_scores = {doc_id: 0.0 for doc_id in assigned_ids}
                         for r in cohort_results:
-                            d = r["document_id"]
-                            if d in cohort_scores and r["score"] > cohort_scores[d]:
-                                cohort_scores[d] = r["score"]
+                            d = r.document_id
+                            if d in cohort_scores and r.score > cohort_scores[d]:
+                                cohort_scores[d] = r.score
                         cohort_percentiles = compute_cohort_percentiles(cohort_scores)
                     except NotImplementedError:
                         pass  # Chroma tag cohorts — absolute rules only

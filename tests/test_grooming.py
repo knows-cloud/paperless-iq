@@ -38,6 +38,7 @@ from backend.grooming import (
     compute_cohort_percentiles,
 )
 from backend.paperless_client import PaperlessNGXClient
+from backend.vectors import Candidate
 from backend.orm_models import (
     AuditLogORM,
     EntityDescriptionORM,
@@ -320,7 +321,7 @@ class FakeVectorStore:
     ``supports_tag_filter`` flag).
     """
 
-    def __init__(self, results_by_entity: dict[int, list[dict]], supports_tag_filter: bool = True) -> None:
+    def __init__(self, results_by_entity: dict[int, list[Candidate]], supports_tag_filter: bool = True) -> None:
         self._results = results_by_entity
         self._supports_tag_filter = supports_tag_filter
 
@@ -331,21 +332,20 @@ class FakeVectorStore:
                 if not self._supports_tag_filter:
                     raise NotImplementedError("no tag filter")
                 tid = entity_filter["tag_id"]
-                results = [r for r in results if tid in json.loads(r.get("tag_ids_json", "[]"))]
+                results = [r for r in results if tid in json.loads(r.tag_ids_json)]
             for key in ("correspondent", "document_type"):
                 if key in entity_filter:
-                    results = [r for r in results if r.get(key) == entity_filter[key]]
+                    results = [r for r in results if getattr(r, key) == entity_filter[key]]
         return results[:top_n_chunks]
 
 
 def _chunk(doc_id: int, score: float, *, title: str = "", tag_ids: list[int] | None = None,
-           correspondent: str = "", document_type: str = "", passage: str = "p") -> dict:
-    return {
-        "document_id": doc_id, "title": title or f"Doc {doc_id}", "passage": passage,
-        "score": score, "tags_json": "[]",
-        "tag_ids_json": json.dumps(tag_ids or []),
-        "correspondent": correspondent, "document_type": document_type,
-    }
+           correspondent: str = "", document_type: str = "", passage: str = "p") -> Candidate:
+    return Candidate(
+        document_id=doc_id, title=title or f"Doc {doc_id}", passage=passage,
+        score=score, tag_ids_json=json.dumps(tag_ids or []),
+        correspondent=correspondent, document_type=document_type,
+    )
 
 
 def _config(**overrides) -> SimpleNamespace:

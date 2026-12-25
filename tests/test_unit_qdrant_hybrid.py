@@ -76,7 +76,7 @@ async def test_hybrid_query_chunks() -> None:
     await store.upsert(3, "loan agreement mortgage terms", {"title": "Loan"})
     chunks = await store.query_chunks("mortgage loan", top_n_chunks=5)
     assert chunks
-    assert all(0.0 <= c["score"] <= 1.0 for c in chunks)
+    assert all(0.0 <= c.score <= 1.0 for c in chunks)
 
 
 @pytest.mark.asyncio
