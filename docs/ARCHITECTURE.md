@@ -38,12 +38,13 @@ graph TD
 The FastAPI application entry-point. Contains:
 - HTTP route handlers (`@app.get/post/put/delete`), except those in a router package (`discovery/`, `firefly/`, `routers/`)
 - `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, settings seed, launch of the background tasks
-- Helper utilities such as `_paperless_list()` (HTTP error mapping around `PaperlessNGXClient.list_all`) and the auth middleware
+- The auth and rate-limit middleware and `require_perm`
 
 The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `indexing.py`, `scheduler.py`, `discovery/router.py` and `routers/grooming.py` share it.
 
 ### `backend/routers/`
-Each module exposes `make_router(require_perm)`; `main.py` includes the router.
+Each module exposes `make_router(require_perm)` (`documents.py` also takes the app, for its routes without a `Request`); `main.py` includes the router.
+- `documents.py` — `/api/documents*` (list, tags, preview, page count, content update), `/api/analyze*`, `/api/ollama/vision-support` and `/api/paperless/*` (entity lists, connection test); `_paperless_list()` maps `PaperlessNGXClient.list_all` errors to HTTP responses
 - `queue.py` — `/api/queue*` (enqueue, list, approve/reject, bulk, empty, re-analyze) and `/api/tracking/*`
 - `grooming.py` — `/api/grooming/*` (entities, description generation, dedup, merge, mismatch scan), all behind `can_groom`
 
