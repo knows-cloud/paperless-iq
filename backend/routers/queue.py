@@ -29,6 +29,7 @@ from backend.orm_models import DocumentTrackingORM, SuggestionORM
 
 logger = logging.getLogger(__name__)
 
+
 class ApproveBody(BaseModel):
     edits: dict[str, Any] | None = None
     apply_content: bool = False
