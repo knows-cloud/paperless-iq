@@ -13,7 +13,7 @@ from backend.vectors import SimilarDocument
 _MAX_VALUE_CHARS = 120
 
 
-def _one_line(value: object) -> str:
+def one_line(value: object) -> str:
     return " ".join(str(value).split())
 
 
@@ -65,7 +65,7 @@ def _custom_values(fields: Mapping[str, Any], definitions: Mapping[str, Mapping[
             # No dict lookup: a stale index entry can hold a list, which is unhashable.
             value = next((o.get("label") for o in options if o.get("id") == stored), stored)
         if value is not None and str(value).strip():
-            parts.append(f"{name}: {_one_line(value)[:_MAX_VALUE_CHARS]}")
+            parts.append(f"{name}: {one_line(value)[:_MAX_VALUE_CHARS]}")
     return parts
 
 
@@ -88,11 +88,11 @@ def similar_examples_block(
             ("storage path", doc.storage_path),
             ("date", doc.created),
         )
-        parts = [f"{label}: {_one_line(value)}" for label, value in labelled if value]
+        parts = [f"{label}: {one_line(value)}" for label, value in labelled if value]
         lines.append(f"{number}. " + " | ".join(parts + _custom_values(doc.custom_fields, definitions)))
     lines.append("Votes among these documents:")
     lines += [
-        f"  {kind} {_one_line(name)}: {count} of {len(documents)}"
+        f"  {kind} {one_line(name)}: {count} of {len(documents)}"
         for kind, ranked in _votes(documents).items()
         for name, count in ranked
     ]

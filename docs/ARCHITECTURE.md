@@ -83,6 +83,7 @@ Command line harness with two runs, `python -m backend.eval retrieval` (see [Dis
 Key responsibilities:
 - `analyze(document_id)` — full pipeline: fetch metadata, build prompt, call LLM, parse JSON, apply creation policy, persist suggestion
 - `_fetch_entity_context()` → `tuple[str, list[str], list[str], list[str]]` — fetches all tags / correspondents / document types from Paperless NGX in parallel, returns both the formatted prompt string and the raw lists (to avoid duplicate API calls in `_apply_creation_policy`)
+- `entity_hints.py` — grooming descriptions and exclusions for those lists, matched by entity ID; `_apply_creation_policy` still gets the complete lists (D-48)
 - `_build_field_instructions()` — assembles per-field instruction text from `config.field_descriptions`
 - `_apply_creation_policy(suggestion, …, all_tags, all_correspondents, all_document_types)` — accepts pre-fetched entity lists as keyword args to skip redundant API calls; falls back to fetching individually if not provided
 

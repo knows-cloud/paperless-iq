@@ -56,6 +56,7 @@ _SUGGESTION_SETTINGS = {
     "chunk_size",
     "chunk_overlap",
     "search_overfetch_multiplier",
+    "grooming_enabled",
     "smart_entity_selection",
     "similar_docs_count",
     "similar_docs_min_score",

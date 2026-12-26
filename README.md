@@ -84,7 +84,7 @@ With Qdrant you get:
 
 The Library page gives administrators tools to keep the entity space clean and the LLM context tight. It is gated behind the `can_groom` permission flag.
 
-- **Entity descriptions** — write or auto-generate LLM descriptions for every tag, correspondent, and document type. These descriptions are injected into the smart entity selection prompt so the LLM can distinguish between similarly-named entities and make better-informed picks from the shortlist.
+- **Entity descriptions** — write or auto-generate LLM descriptions for every tag, correspondent, and document type. While grooming is enabled, these descriptions are added to the analysis prompt so the LLM can distinguish between similarly-named entities, and excluded entities are not offered.
 - **Deduplication** — detects near-duplicate entities using a combination of fuzzy name matching and embedding cosine similarity (both thresholds configurable). One click merges duplicates in Paperless-NGX, consolidating all document assignments automatically.
 - **Mismatch scan** — re-analyses already-approved documents against the current entity set and flags ones where the LLM would now suggest different tags, correspondents, or document types. Useful after bulk merges or entity renames to catch stale assignments.
 - **Scheduled scans** — mismatch scans run automatically on a configurable cron schedule; on-demand scan also available.
@@ -185,7 +185,7 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 - **Configurable retention** — audit entries are automatically pruned after a configurable number of days (minimum 90)
 
 ### Library — Entity Grooming
-- **Entity descriptions** — write or LLM-generate descriptions for every tag, correspondent, and document type; injected into smart entity selection prompts so the LLM distinguishes similarly-named entities
+- **Entity descriptions** — write or LLM-generate descriptions for every tag, correspondent, and document type; added to the analysis prompt so the LLM distinguishes similarly-named entities; excluded ones are not offered
 - **Deduplication** — finds near-duplicate entity names via fuzzy string matching and embedding cosine similarity; merge candidates in Paperless-NGX with one click, reassigning all documents automatically
 - **Dismissals** — suppress individual dedup pairs that are intentionally distinct (dismissed pairs are not re-surfaced)
 - **Mismatch scan** — re-analyses approved documents against the current entity set and surfaces ones where the LLM would now suggest different metadata; runs on-demand or on a cron schedule
