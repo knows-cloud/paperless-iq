@@ -246,6 +246,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         *,
         exclude_tag_id: int | None = None,
         entity_filter: dict[str, Any] | None = None,
+        exclude_doc_id: int | None = None,
     ) -> list[Candidate]:
         """Up to ``limit`` chunks nearest to ``query`` (text or vector), best first."""
         raise NotImplementedError
@@ -294,10 +295,14 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         text: str,
         top_n: int,
         exclude_tag_id: int | None = None,
+        exclude_doc_id: int | None = None,
     ) -> dict[str, set[str]]:
         """Entity metadata of the ``top_n`` most similar documents."""
         candidates = await self._search(
-            text, top_n * self._overfetch_multiplier, exclude_tag_id=exclude_tag_id
+            text,
+            top_n * self._overfetch_multiplier,
+            exclude_tag_id=exclude_tag_id,
+            exclude_doc_id=exclude_doc_id,
         )
         return _aggregate_metadata(candidates, top_n)
 

@@ -96,10 +96,12 @@ class VectorStore(Protocol):
         text: str,
         top_n: int,
         exclude_tag_id: int | None = None,
+        exclude_doc_id: int | None = None,
     ) -> dict[str, set[str]]:
         """Collect entity metadata (tags/correspondents/types/custom fields)
         from the top-N most similar documents. ``exclude_tag_id`` lets a backend
-        omit documents carrying a given tag (e.g. the inbox tag)."""
+        omit documents carrying a given tag (e.g. the inbox tag),
+        ``exclude_doc_id`` one document (usually the one being analyzed)."""
         ...
 
     async def query_chunks_by_vector(

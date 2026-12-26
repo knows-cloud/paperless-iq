@@ -100,13 +100,19 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 101. Public: `build_stack()`, `run_retrieval()`, `main()`
+Lines: 179. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
 
 ## `backend/eval/retrieval.py`
 
 Discovery retrieval evaluation: send cases through ``POST /api/discover`` and score them (D-43).
 
 Lines: 211. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
+
+## `backend/eval/suggestions.py`
+
+Suggestion quality evaluation: analyze curated documents blind and compare with their metadata (D-44).
+
+Lines: 270. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
 
 ## `backend/firefly/__init__.py`
 
@@ -376,7 +382,7 @@ Lines: 91. Public: `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 150. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 152. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -520,7 +526,7 @@ Lines: 20. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 394. Public: `Candidate`
+Lines: 399. Public: `Candidate`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -532,7 +538,7 @@ Lines: 75. Public: `BedrockKnowledgeBaseStore`
 
 Local ChromaDB vector store.
 
-Lines: 316. Public: `ChromaVectorStore`
+Lines: 321. Public: `ChromaVectorStore`
 
 ## `backend/vectors/chunking.py`
 
@@ -544,7 +550,7 @@ Lines: 81. Public: none
 
 Qdrant vector store.
 
-Lines: 503. Public: `QdrantVectorStore`
+Lines: 511. Public: `QdrantVectorStore`
 
 ## `backend/version.py`
 
