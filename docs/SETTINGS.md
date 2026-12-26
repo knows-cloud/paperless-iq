@@ -328,7 +328,7 @@ Vocabulary maintenance — entity descriptions, duplicate detection, and a simil
 is **off by default** and gated behind a dedicated `can_groom` permission. The Library
 page is hidden for everyone (admins included) until `grooming_enabled` is on. The scan
 is **zero-LLM / zero-embed** (it reuses stored entity vectors); the only LLM spend is
-description generation. See **D-21/D-22/D-23** for the design decisions.
+description generation. See **D-42/D-22/D-23** for the design decisions.
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|

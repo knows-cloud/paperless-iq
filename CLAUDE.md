@@ -13,7 +13,8 @@ codebase consistent.
 | `docs/SETTINGS.md` | User-facing reference for every setting and its caveats; mirrored to the GitHub Wiki |
 | `docs/RELEASING.md` | How to cut a release, where the version lives |
 
-**Always read `docs/DECISIONS.md` before starting a refactor.** Its rules fix real bugs.
+**Before a refactor, read the index at the top of `docs/DECISIONS.md` and every section that
+applies.** Its rules fix real bugs.
 
 Three directories have their own `CLAUDE.md` with local rules. It is only loaded when you
 work there, so **read it before you change anything in that directory**:
