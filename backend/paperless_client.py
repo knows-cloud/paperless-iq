@@ -310,8 +310,6 @@ class PaperlessNGXClient:
 
         entity_type must be one of: "tags", "correspondents", "document_types",
         "storage_paths".
-
-        Validates: Requirements 2.6, 2.8
         """
         names, _ = await self.list_entities_with_map(entity_type)
         return names
@@ -322,8 +320,6 @@ class PaperlessNGXClient:
         """
         Like ``list_entities``, but returns ``(names, id_to_name)`` so callers can
         resolve integer IDs from document metadata without a second round-trip.
-
-        Validates: Requirements 2.6, 2.8
         """
         id_to_name = {
             item["id"]: item["name"]
@@ -338,8 +334,6 @@ class PaperlessNGXClient:
 
         Returns a list of dicts with ``id``, ``name``, ``data_type`` and
         ``extra_data`` per field.
-
-        Validates: Requirements 12.4
         """
         fields = await self.list_all("custom_fields", ("data_type", "extra_data"))
         for field in fields:

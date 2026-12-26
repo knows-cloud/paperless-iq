@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 837. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 828. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -34,7 +34,7 @@ Lines: 70. Public: `AppState`, `get_app_state()`
 
 Approval queue service for Paperless IQ.
 
-Lines: 825. Public: `creation_policy_map()`, `ApprovalQueueService`
+Lines: 811. Public: `creation_policy_map()`, `ApprovalQueueService`
 
 ## `backend/audit_log.py`
 
@@ -286,7 +286,7 @@ Lines: 1317. Public: `compute_cohort_percentiles()`, `classify_tag_entity()`, `c
 
 Inbox monitor and automation scheduler for Paperless IQ.
 
-Lines: 177. Public: `InboxMonitor`, `Scheduler`
+Lines: 173. Public: `InboxMonitor`, `Scheduler`
 
 ## `backend/indexing.py`
 
@@ -310,7 +310,7 @@ Lines: 391. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
 
 Manual analysis service for Paperless IQ.
 
-Lines: 112. Public: `ManualAnalysisService`
+Lines: 106. Public: `ManualAnalysisService`
 
 ## `backend/memory_store.py`
 
@@ -340,7 +340,7 @@ Lines: 412. Public: `SuggestionORM`, `AuditLogORM`, `DocumentTrackingORM`, `Sett
 
 The one client for the Paperless NGX REST API.
 
-Lines: 347. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `PaperlessNGXClient`
+Lines: 341. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `PaperlessNGXClient`
 
 ## `backend/pdf_utils.py`
 
@@ -472,13 +472,13 @@ Lines: 397. Public: none
 
 Settings service for Paperless IQ.
 
-Lines: 459. Public: `SettingsService`
+Lines: 457. Public: `SettingsService`
 
 ## `backend/translation.py`
 
 Translation service for Paperless IQ.
 
-Lines: 175. Public: `TranslationService`
+Lines: 159. Public: `TranslationService`
 
 ## `backend/vector_factory.py`
 

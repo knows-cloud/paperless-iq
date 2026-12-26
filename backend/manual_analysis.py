@@ -2,8 +2,6 @@
 
 Provides single-document analysis with optional provider/model/mode overrides,
 and document listing with tag filter support.
-
-Validates: Requirements 6.1, 6.2, 6.3, 6.4
 """
 
 from __future__ import annotations
@@ -23,8 +21,6 @@ class ManualAnalysisService:
     """Handles manual (on-demand) document analysis with optional overrides.
 
     Overrides apply to a single run only and do not modify the global config.
-
-    Validates: Requirements 6.1, 6.2, 6.3
     """
 
     def __init__(
@@ -48,8 +44,6 @@ class ManualAnalysisService:
         """Run analysis for a single document with optional overrides.
 
         Overrides are used for this run only. The global config is not modified.
-
-        Validates: Requirements 6.1, 6.2
         """
         # Build a temporary config with overrides applied
         overrides: dict[str, Any] = {}
