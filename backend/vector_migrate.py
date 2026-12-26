@@ -1,4 +1,4 @@
-"""Backend-agnostic embedding migration (QDRANT_PLAN §8).
+"""Backend-agnostic embedding migration.
 
 Copies stored vectors from one store to another **without re-embedding**, so
 switching backend (e.g. Chroma → Qdrant) preserves the existing index. Relies

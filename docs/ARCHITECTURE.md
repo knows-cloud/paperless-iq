@@ -64,9 +64,7 @@ All background loops; `lifespan()` creates the tasks.
 - `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 
 ### `backend/discovery/`
-- `router.py` — `make_router(require_perm)`: `GET /api/search`, `POST /api/discover` (RAG chat), session close and the `/api/memories` CRUD, all behind `can_discover`; `main.py` includes it
-- `service.py` — `_extract_memories_from_session(session, ...)` extracts and deduplicates memories; called from explicit session close (`router.py`) and from `_session_expiry_loop`
-- `prompts.py` — the default Discovery system prompt (overridden by the `discovery_system_prompt` setting)
+All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Memory extraction (`_extract_memories_from_session`) is called from explicit session close and from `_session_expiry_loop`. The `discovery_system_prompt` setting overrides the default system prompt.
 
 **Session management rule:**
 - HTTP route handlers receive `session: AsyncSession = Depends(get_session)` — the session lifecycle is managed by FastAPI's dependency injection.
@@ -113,12 +111,7 @@ Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_
 `make_vector_store(config, embed_provider, concurrency, providers)` — single construction point for all three backends. Wires search-tuning knobs (overfetch, min-score, chunking, HNSW, reranker) consistently. Never construct a store class directly in `main.py` (see D-20).
 
 ### `backend/rerankers.py`
-`Reranker` implementations wired into the shared query post-processing path:
-- `LLMReranker` — listwise prompt to the configured chat provider; no new deps
-- `LocalCrossEncoderReranker` — sentence-transformers cross-encoder; **optional** dep (`pip install 'paperless-iq[rerank-local]'`); torch imported lazily on first call
-- `BedrockReranker` — Bedrock Rerank API; reuses existing Bedrock credentials
-
-`build_reranker(config, providers)` factory; ships disabled (`rerank_enabled=False`).
+`Reranker` implementations wired into the shared query post-processing path, built by `build_reranker(config, providers)`; ships disabled (`rerank_enabled=False`). The local cross-encoder needs an **optional** dependency (`pip install 'paperless-iq[rerank-local]'`) and imports torch lazily on first call.
 
 ### `backend/vector_migrate.py`
 `migrate_embeddings(src, dst)` / `migrate_memories(src, dst)` — copies stored vectors from one backend to another without re-embedding. Used by the settings-reload auto-migration and by `POST /api/vector/migrate`.
@@ -155,7 +148,7 @@ SQLAlchemy 2 ORM declarations. Core tables (the `firefly_*` tables are described
 | `entity_descriptions` | Per-entity description + embedding vector (JSON) + scan bookkeeping (D-21) |
 | `grooming_dismissals` | Permanent rejection memory for dedup pairs and scan actions (D-23) |
 
-Schema changes are applied by **Alembic** (`backend/alembic/`) at startup — `_run_alembic_migrations()` self-heals pre-Alembic and stale-revision databases by stamping the live-schema baseline before upgrading.
+Schema changes are applied by **Alembic** (`backend/alembic/`) at startup — `run_migrations()` in `db_migrate.py` self-heals pre-Alembic and stale-revision databases by stamping the live-schema baseline before upgrading.
 
 ### `backend/models.py`
 Pydantic v2 models. Separate from ORM models — the API serialises Pydantic, persistence uses ORM. Mapping is explicit (`from_attributes=True`).

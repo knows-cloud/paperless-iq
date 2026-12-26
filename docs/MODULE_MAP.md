@@ -488,7 +488,7 @@ Lines: 88. Public: `make_vector_store()`
 
 ## `backend/vector_migrate.py`
 
-Backend-agnostic embedding migration (QDRANT_PLAN §8).
+Backend-agnostic embedding migration.
 
 Lines: 68. Public: `MigrationResult`, `migrate_embeddings()`, `migrate_memories()`
 

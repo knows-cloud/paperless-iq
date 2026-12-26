@@ -466,4 +466,4 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Rationale:** Hand-kept module lists and counts in `docs/ARCHITECTURE.md` drifted from the code.
 
-**Rule:** Never edit the map; regenerate it, also to resolve a merge conflict in it. Do not list modules by hand in `docs/ARCHITECTURE.md`. The first docstring line of a module must say what the module is for in one line.
+**Rule:** Never edit the map; regenerate it, also to resolve a merge conflict in it. `docs/ARCHITECTURE.md` may keep notes on the design and contracts of a module, but no hand-kept lists of backend modules or classes. The first docstring line of a module must say what the module is for in one line.
