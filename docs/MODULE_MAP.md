@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 823. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 795. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -100,7 +100,7 @@ Lines: 34. Public: `document_meta()`
 
 Grooming descriptions and exclusions of entities in the analysis prompt (D-48).
 
-Lines: 85. Public: `EntityHints`, `load_entity_hints()`, `without_excluded()`
+Lines: 131. Public: `EntityHints`, `load_entity_hints()`, `available_section()`, `strip_descriptions()`, `without_excluded()`
 
 ## `backend/eval/__init__.py`
 

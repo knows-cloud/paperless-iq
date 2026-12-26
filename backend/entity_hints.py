@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 from sqlalchemy import select
 
 from backend.database import AsyncSessionLocal
-from backend.models import PaperlessIQConfig
+from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import EntityDescriptionORM
 from backend.similar_examples import one_line
 from backend.vectors import SimilarDocument
+
+logger = logging.getLogger(__name__)
 
 _MAX_DESCRIPTION_CHARS = 120
 _SEPARATOR = " — "
@@ -46,11 +50,19 @@ class EntityHints:
 async def load_entity_hints(
     config: PaperlessIQConfig, id_maps: Mapping[str, Mapping[int, str]]
 ) -> dict[str, EntityHints]:
-    """Hints per entity type of ``id_maps`` (``{type: {id: name}}``); empty while grooming is off."""
+    """Hints per entity type of ``id_maps`` (``{type: {id: name}}``).
+
+    Empty while grooming is off, and if the Library cannot be read.
+    """
+    nothing = {kind: EntityHints() for kind in id_maps}
     if not config.grooming_enabled:
-        return {kind: EntityHints() for kind in id_maps}
-    async with AsyncSessionLocal() as db:
-        rows = (await db.execute(select(EntityDescriptionORM))).scalars().all()
+        return nothing
+    try:
+        async with AsyncSessionLocal() as db:
+            rows = (await db.execute(select(EntityDescriptionORM))).scalars().all()
+    except Exception:
+        logger.warning("Failed to load entity descriptions; proceeding without them.", exc_info=True)
+        return nothing
 
     excluded: dict[str, set[str]] = {kind: set() for kind in id_maps}
     descriptions: dict[str, dict[str, str]] = {kind: {} for kind in id_maps}
@@ -67,6 +79,40 @@ async def load_entity_hints(
         elif description := one_line(row.description or "")[:_MAX_DESCRIPTION_CHARS].rstrip():
             descriptions[row.entity_type][name] = description
     return {kind: EntityHints(frozenset(excluded[kind]), descriptions[kind]) for kind in id_maps}
+
+
+def available_section(
+    hints: Mapping[str, EntityHints],
+    tags: Sequence[str],
+    correspondents: Sequence[str],
+    document_types: Sequence[str],
+    storage_paths: Sequence[str],
+    custom_field_defs: Sequence[Mapping[str, Any]],
+) -> str:
+    """The "Available:" prompt section, or "" if there is nothing to list."""
+    lines = (
+        hints["tag"].available_lines("Tags", tags)
+        + hints["correspondent"].available_lines("Correspondents", correspondents)
+        + hints["document_type"].available_lines("Document types", document_types)
+    )
+    if storage_paths:
+        lines.append(f"  Storage paths: {', '.join(storage_paths)}")
+    if custom_field_defs:
+        cf_parts = [f"{cf['name']} ({cf['data_type']})" for cf in custom_field_defs]
+        lines.append(f"  Custom fields: {', '.join(cf_parts)}")
+    return "Available:\n" + "\n".join(lines) if lines else ""
+
+
+def strip_descriptions(suggestion: MetadataSuggestion, hints: Mapping[str, EntityHints]) -> MetadataSuggestion:
+    """Names only, where the model answered with a whole "name — description" entry."""
+    if not hints:
+        return suggestion
+    update: dict[str, Any] = {"tags": [hints["tag"].bare_name(tag) for tag in suggestion.tags]}
+    if suggestion.correspondent:
+        update["correspondent"] = hints["correspondent"].bare_name(suggestion.correspondent)
+    if suggestion.document_type:
+        update["document_type"] = hints["document_type"].bare_name(suggestion.document_type)
+    return suggestion.model_copy(update=update)
 
 
 def without_excluded(

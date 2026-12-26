@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from backend.entity_hints import EntityHints, load_entity_hints, without_excluded
+from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.paperless_client import PaperlessNGXClient
 from backend.pdf_utils import get_page_count, render_pages
@@ -336,18 +336,6 @@ async def _apply_creation_policy(
     return suggestion
 
 
-def _strip_descriptions(suggestion: MetadataSuggestion, hints: dict[str, EntityHints]) -> MetadataSuggestion:
-    """Names only, where the model answered with a whole "name — description" entry."""
-    if not hints:
-        return suggestion
-    update: dict[str, Any] = {"tags": [hints["tag"].bare_name(t) for t in suggestion.tags]}
-    if suggestion.correspondent:
-        update["correspondent"] = hints["correspondent"].bare_name(suggestion.correspondent)
-    if suggestion.document_type:
-        update["document_type"] = hints["document_type"].bare_name(suggestion.document_type)
-    return suggestion.model_copy(update=update)
-
-
 def _build_suggestion(
     document_id: int,
     parsed: dict[str, Any],
@@ -466,12 +454,7 @@ class DocumentAnalyzer:
             all_storage_paths = []
 
         id_maps = {"tag": tags_id_map, "correspondent": corrs_id_map, "document_type": doctypes_id_map}
-        try:
-            hints = await load_entity_hints(self._config, id_maps)
-        except Exception:
-            logger.warning("Failed to load entity descriptions; proceeding without them.", exc_info=True)
-            hints = {kind: EntityHints() for kind in id_maps}
-        self._hints = hints
+        hints = self._hints = await load_entity_hints(self._config, id_maps)
         offered_tags = hints["tag"].offered(all_tags)
         offered_correspondents = hints["correspondent"].offered(all_correspondents)
         offered_types = hints["document_type"].offered(all_document_types)
@@ -510,19 +493,8 @@ class DocumentAnalyzer:
             except Exception:
                 logger.warning("Smart entity selection failed; falling back to full lists.", exc_info=True)
 
-        sections: list[str] = [examples] if examples else []
-
-        available_lines: list[str] = []
-        available_lines += hints["tag"].available_lines("Tags", tags)
-        available_lines += hints["correspondent"].available_lines("Correspondents", correspondents)
-        available_lines += hints["document_type"].available_lines("Document types", document_types)
-        if all_storage_paths:
-            available_lines.append(f"  Storage paths: {', '.join(all_storage_paths)}")
-        if custom_field_defs:
-            cf_parts = [f"{cf['name']} ({cf['data_type']})" for cf in custom_field_defs]
-            available_lines.append(f"  Custom fields: {', '.join(cf_parts)}")
-        if available_lines:
-            sections.append("Available:\n" + "\n".join(available_lines))
+        available = available_section(hints, tags, correspondents, document_types, all_storage_paths, custom_field_defs)
+        sections = [section for section in (examples, available) if section]
 
         # Inject current document state so the LLM outputs the full desired set
         if doc_meta:
@@ -726,7 +698,7 @@ class DocumentAnalyzer:
             prompt_used=prompt,
             raw_llm_response=raw_response,
         )
-        suggestion = _strip_descriptions(suggestion, self._hints)
+        suggestion = strip_descriptions(suggestion, self._hints)
 
         suggestion = await _apply_creation_policy(
             suggestion=suggestion,
