@@ -174,8 +174,9 @@ frontend/src/
 ├── main.tsx                 # React root
 │
 ├── components/
-│   └── MarkdownText.tsx      # renderInline + MarkdownText component + Source type
-│                             # Used by DiscoveryPage for LLM answer rendering
+│   ├── MarkdownText.tsx      # renderInline + MarkdownText component + Source type
+│   │                         # Used by DiscoveryPage for LLM answer rendering
+│   └── SourceCard.tsx        # One cited document in the Discovery sources panel
 │
 ├── pages/
 │   ├── LoginPage.tsx

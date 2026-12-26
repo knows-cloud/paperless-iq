@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Text, Group, Box, Paper, Badge, Anchor } from "@mantine/core";
 import { Source } from "./MarkdownText";
 
 /** One cited document in the sources panel of the Discovery page. */
 export function SourceCard({ src, index, highlighted }: { src: Source; index: number; highlighted: boolean }) {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const PREVIEW = 220;
   const needsTruncation = src.snippet.length > PREVIEW;
@@ -41,7 +43,7 @@ export function SourceCard({ src, index, highlighted }: { src: Source; index: nu
 
         <Box style={{ flex: 1, minWidth: 0 }}>
           <Text size="sm" fw={600} mb={4} style={{ wordBreak: "break-word", lineHeight: 1.35 }}>
-            {src.title || `Document #${src.document_id}`}
+            {src.title || t("discovery.documentFallback", { id: String(src.document_id) })}
           </Text>
 
           <Group gap={6} wrap="wrap">
@@ -52,7 +54,7 @@ export function SourceCard({ src, index, highlighted }: { src: Source; index: nu
               {Math.round(src.score * 100)}%
             </Badge>
             <Anchor href={src.deeplink_url} target="_blank" rel="noopener noreferrer" size="xs" ml="auto">
-              Open ↗
+              {t("discovery.open")} ↗
             </Anchor>
           </Group>
 
@@ -76,7 +78,9 @@ export function SourceCard({ src, index, highlighted }: { src: Source; index: nu
                   mt={4}
                   onClick={() => setExpanded(e => !e)}
                 >
-                  {expanded ? "▲ Less" : `▼ +${src.snippet.length - PREVIEW} chars`}
+                  {expanded
+                    ? `▲ ${t("discovery.showLess")}`
+                    : `▼ ${t("discovery.moreChars", { count: String(src.snippet.length - PREVIEW) })}`}
                 </Anchor>
               )}
             </Box>

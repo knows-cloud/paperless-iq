@@ -18,15 +18,6 @@ interface Message {
   error?: string;
 }
 
-const SUGGESTED_QUERIES = [
-  "What contracts are currently active and when do they expire?",
-  "Which documents mention a notice period or cancellation clause?",
-  "What are the payment terms in my contracts?",
-  "Find documents that mention a penalty or liability clause",
-  "Which documents involve automatic renewal?",
-  "What insurance policies do I have and what do they cover?",
-];
-
 // ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
@@ -113,6 +104,14 @@ export default function DiscoveryPage() {
 
   const hasInput = input.trim().length > 0;
   const hasSources = latestSources.length > 0;
+  const suggestions = [
+    t("discovery.suggestions.contracts"),
+    t("discovery.suggestions.noticePeriod"),
+    t("discovery.suggestions.paymentTerms"),
+    t("discovery.suggestions.penalty"),
+    t("discovery.suggestions.renewal"),
+    t("discovery.suggestions.insurance"),
+  ];
 
   return (
     <>
@@ -153,7 +152,7 @@ export default function DiscoveryPage() {
               disabled={loading}
               style={{ flexShrink: 0 }}
             >
-              ✦ New conversation
+              ✦ {t("discovery.newConversation")}
             </Button>
           )}
         </Group>
@@ -180,7 +179,7 @@ export default function DiscoveryPage() {
                   <Text size="lg" fw={600}>{t("discovery.emptyTitle")}</Text>
                   <Text size="sm" c="dimmed" mb="md">{t("discovery.emptyHint")}</Text>
                   <Group gap={6} wrap="wrap">
-                    {SUGGESTED_QUERIES.map((q, i) => (
+                    {suggestions.map((q, i) => (
                       <Button
                         key={i}
                         variant="outline"
@@ -276,7 +275,9 @@ export default function DiscoveryPage() {
                       {msg.sources && msg.sources.length > 0 && (
                         <Group gap={4} mt={4} pl={2}>
                           <Text size="xs" c="dimmed">
-                            {msg.sources.length} {msg.sources.length === 1 ? "source" : "sources"} →
+                            {msg.sources.length === 1
+                              ? t("discovery.oneSource")
+                              : t("discovery.sourceCount", { count: String(msg.sources.length) })} →
                           </Text>
                           {msg.sources.map((src, j) => (
                             <Box
@@ -317,7 +318,7 @@ export default function DiscoveryPage() {
                   onClick={openSources}
                   style={{ borderRadius: 20 }}
                 >
-                  📄 Sources ({latestSources.length})
+                  📄 {t("discovery.sourcesButton", { count: String(latestSources.length) })}
                 </Button>
               </Group>
             )}
@@ -372,14 +373,14 @@ export default function DiscoveryPage() {
                   color={hasInput && !loading ? "teal" : "gray"}
                   disabled={loading || !hasInput}
                   onClick={() => handleSubmit()}
-                  title="Send (Enter)"
+                  title={t("discovery.sendButton")}
                   style={{ flexShrink: 0, transition: "transform 0.1s" }}
                 >
                   {loading ? <Loader size="xs" /> : <span style={{ fontSize: "1rem" }}>↑</span>}
                 </ActionIcon>
               </Box>
               <Text size="xs" c="dimmed" mt={4} ml={4}>
-                Enter · Shift+Enter for newline
+                {t("discovery.inputHint")}
               </Text>
             </Box>
           </Box>
@@ -407,7 +408,7 @@ export default function DiscoveryPage() {
                     rel="noopener noreferrer"
                     size="xs"
                   >
-                    Open Paperless ↗
+                    {t("discovery.openPaperless")} ↗
                   </Anchor>
                 )}
               </Group>
@@ -440,7 +441,7 @@ export default function DiscoveryPage() {
                 rel="noopener noreferrer"
                 size="xs"
               >
-                Open Paperless ↗
+                {t("discovery.openPaperless")} ↗
               </Anchor>
             )}
           </Group>
