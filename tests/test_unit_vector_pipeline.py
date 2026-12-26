@@ -31,12 +31,16 @@ class _FakeStore(_EmbeddingBackedStore):
         self._min_score = min_score
         self._rerank_top_k = 7
         self._overfetch_multiplier = 3
+        self._chunk_size = 10
+        self._chunk_overlap = 0
+        self._chunk_strategy = "char"
+        self.hits_by_query: dict[object, list[Candidate]] = {}
         self.calls: list[tuple[object, int, int | None, dict | None]] = []
 
     async def _search(self, query, limit, *, exclude_tag_id=None, entity_filter=None, exclude_doc_id=None):
         self.excluded_doc_id = exclude_doc_id
         self.calls.append((query, limit, exclude_tag_id, entity_filter))
-        return self._hits
+        return self.hits_by_query.get(query, self._hits) if isinstance(query, str) else self._hits
 
 
 @pytest.mark.asyncio
@@ -93,6 +97,25 @@ async def test_similar_metadata_aggregates_first_top_n_documents() -> None:
 
     await store.query_similar_metadata("q", top_n=2, exclude_doc_id=1)
     assert store.excluded_doc_id == 1
+
+
+@pytest.mark.asyncio
+async def test_similar_metadata_queries_head_chunks_and_merges_by_max_score() -> None:
+    head, second, third, rest = "a" * 10, "b" * 10, "c" * 10, "d" * 10
+    store = _FakeStore([])
+    store.hits_by_query = {
+        head: [_hit(1, 0.9, correspondent="C1"), _hit(3, 0.5, correspondent="C3")],
+        second: [_hit(2, 0.3, correspondent="C2")],
+        third: [_hit(2, 0.8, correspondent="C2")],
+        rest: [_hit(4, 1.0, correspondent="C4")],
+    }
+    meta = await store.query_similar_metadata(
+        head + second + third + rest, top_n=2, exclude_tag_id=9, exclude_doc_id=7
+    )
+    # Document 2 ranks by its best hit (0.8), ahead of document 3 (0.5).
+    assert meta["correspondents"] == {"C1", "C2"}
+    assert store.calls == [(chunk, 6, 9, None) for chunk in (head, second, third)]
+    assert store.excluded_doc_id == 7
 
 
 @pytest.mark.asyncio

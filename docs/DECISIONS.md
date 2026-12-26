@@ -52,6 +52,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-42 | Grooming entity vectors live in SQLite, not a vector collection | Entity vectors stay on `EntityDescriptionORM`, not in a vector collection. |
 | D-43 | The retrieval eval measures the `/api/discover` route | The harness calls the route; never copy retrieval logic into `backend/eval/`. |
 | D-44 | The suggestion eval analyzes through the application's service, blind and read-only | The analyzer must get neither the metadata nor the index entry of the document under test; the harness never writes to Paperless. |
+| D-45 | Similar documents are searched with the head of a document | Never embed a whole document as a search query. |
 
 ---
 
@@ -540,3 +541,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The current metadata of a curated document is the expected answer. If it reaches the prompt, directly or because the indexed document is its own nearest neighbour, the figures measure copying.
 
 **Rule:** The client hands out an allow list of document keys. Add a key only if a new, not yet reviewed document would have it too. Never copy analysis logic into `backend/eval/`.
+
+---
+
+## D-45 · Similar documents are searched with the head of a document
+
+**Decision:** `query_similar_metadata` splits the text with the indexing chunk settings, searches the first three chunks one by one and ranks each document by its best hit.
+
+**Rationale:** The whole OCR text (up to the context window) went into one embedding call. Models cut it off silently or reject it, and the analyzer then falls back to the full entity lists. Sender and subject are at the top of a document.
+
+**Rule:** Never embed a whole document as a search query. The number of head chunks is a constant in `vectors/base.py`, not a setting.

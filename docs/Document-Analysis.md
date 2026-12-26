@@ -14,7 +14,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 1. **Fetch** — the backend fetches the document's metadata from Paperless NGX in a single API call. The OCR text is already included in the response (`content` field) — no separate content request is made.
 
-2. **Smart entity pre-selection** — instead of sending your full list of tags, correspondents, and document types to the LLM (which can be hundreds of items), the vector store is queried for the most similar previously-indexed documents. The entities that appear on those similar documents are included in the prompt, plus the most used ones as a fallback, keeping the LLM context tight and suggestions accurate. The document being analyzed is never one of them. Controlled by `similar_docs_count` and `frequency_fallback_count` in Settings.
+2. **Smart entity pre-selection** — instead of sending your full list of tags, correspondents, and document types to the LLM (which can be hundreds of items), the vector store is queried for the most similar previously-indexed documents, using the first three chunks of the document's text (sender, subject) rather than the whole text. The entities that appear on those similar documents are included in the prompt, plus the most used ones as a fallback, keeping the LLM context tight and suggestions accurate. The document being analyzed is never one of them. Controlled by `similar_docs_count` and `frequency_fallback_count` in Settings.
 
 3. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
 
@@ -127,7 +127,7 @@ In a source checkout with its own database and index: `uv run python -m backend.
 - **Documents:** those without the configured inbox tag. The same ones are picked on every run; new documents in the archive replace only a few of them. Set the inbox tag first, otherwise unsorted documents are scored too.
 - **Blind:** the analyzer gets the OCR text only, and the document is left out of the similar-documents search. Per-document-type prompt templates therefore do not apply.
 - **Read-only:** nothing is written to Paperless and no suggestion is added to the approval queue.
-- **Cost:** one LLM call and the embedding of one search query per document. It uses the normal OCR analysis, not Vision mode, and needs an embedding provider and a vector index, so run it while no indexing is running (local Chroma store).
+- **Cost:** one LLM call and up to three search query embeddings per document. It uses the normal OCR analysis, not Vision mode, and needs an embedding provider and a vector index, so run it while no indexing is running (local Chroma store).
 
 The table on stdout shows document IDs, figures and the **names of your custom fields**; check those names before you share it. The JSON file also holds the current and suggested values and the settings used. Treat it as private.
 

@@ -12,8 +12,12 @@ from typing import Any, cast
 
 from backend.models import SearchResult
 from backend.protocols import LLMProvider, Reranker
+from backend.vectors.chunking import _chunk  # pyright: ignore[reportPrivateUsage]  # shared within backend.vectors
 
 logger = logging.getLogger(__name__)
+
+# The head of a document carries sender and subject; only these chunks look for similar ones (D-45).
+_QUERY_HEAD_CHUNKS = 3
 
 PAPERLESS_URL = os.getenv("PAPERLESS_URL", "http://localhost:8000")
 
@@ -225,9 +229,10 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
 
     Subclasses implement ``_search`` (fetch candidates) and the writes, and set
     ``_llm``, ``_embed_concurrency``, ``_embed_batch_size``, ``_embed_sem``,
-    ``_reranker``, ``_rerank_top_k``, ``_min_score`` and
-    ``_overfetch_multiplier`` in their constructor. Reranking, the score
-    threshold, grouping and metadata aggregation live here only.
+    ``_reranker``, ``_rerank_top_k``, ``_min_score``,
+    ``_overfetch_multiplier``, ``_chunk_size``, ``_chunk_overlap`` and
+    ``_chunk_strategy`` in their constructor. Reranking, the score threshold,
+    grouping and metadata aggregation live here only.
     """
 
     _llm: LLMProvider
@@ -238,6 +243,9 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     _rerank_top_k: int
     _min_score: float
     _overfetch_multiplier: int
+    _chunk_size: int
+    _chunk_overlap: int
+    _chunk_strategy: str
 
     async def _search(
         self,
@@ -297,13 +305,21 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         exclude_tag_id: int | None = None,
         exclude_doc_id: int | None = None,
     ) -> dict[str, set[str]]:
-        """Entity metadata of the ``top_n`` most similar documents."""
-        candidates = await self._search(
-            text,
-            top_n * self._overfetch_multiplier,
-            exclude_tag_id=exclude_tag_id,
-            exclude_doc_id=exclude_doc_id,
-        )
+        """Entity metadata of the ``top_n`` documents most similar to the head of ``text``.
+
+        The first chunks are searched one by one and a document ranks by its best
+        hit. With hybrid search, scores are relative to each chunk's result set.
+        """
+        chunks = _chunk(text, self._chunk_size, self._chunk_overlap, self._chunk_strategy)
+        candidates: list[Candidate] = []
+        for chunk in chunks[:_QUERY_HEAD_CHUNKS]:
+            candidates += await self._search(
+                chunk,
+                top_n * self._overfetch_multiplier,
+                exclude_tag_id=exclude_tag_id,
+                exclude_doc_id=exclude_doc_id,
+            )
+        candidates.sort(key=lambda c: c.score, reverse=True)
         return _aggregate_metadata(candidates, top_n)
 
     async def _embed(self, text: str, *, is_query: bool = False) -> list[float]:
