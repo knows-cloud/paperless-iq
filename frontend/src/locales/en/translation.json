@@ -408,6 +408,8 @@
   "automation.policies.title": "Creation Policies",
   "automation.policies.description": "Controls whether the LLM can suggest values that don't yet exist in Paperless NGX. \"Existing only\" filters them out; \"Allow new\" keeps them and creates the entity when the suggestion is applied.",
   "automation.policies.alert": "Only relevant when auto-apply is enabled. For manual review, new values are always created when you approve. With auto-apply and \"Allow new\", entities are created automatically without review.",
+  "metadataRules.similarDocsMinScore.description": "Similar documents scoring below this (0–1) are not used as examples. 0 = off.",
+  "metadataRules.similarDocsMinScore.label": "Minimum similarity of examples",
   "metadataRules.title": "Smart Entity Selection",
   "metadataRules.description": "When enabled, Paperless IQ finds processed documents similar to the one being analyzed and sends only their tags, correspondents, and types to the LLM as candidates. This reduces prompt size and significantly improves suggestion accuracy.",
   "metadataRules.similarDocs.label": "Similar documents to consider",

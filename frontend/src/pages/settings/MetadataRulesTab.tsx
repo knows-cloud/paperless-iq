@@ -29,6 +29,16 @@ export function MetadataRulesTab({ s }: Props) {
               style={{ flex: 1, minWidth: "180px" }}
             />
             <NumberInput
+              label={t("metadataRules.similarDocsMinScore.label")}
+              name="similar_docs_min_score"
+              min={0}
+              max={1}
+              step={0.05}
+              defaultValue={Number(s.similar_docs_min_score ?? 0)}
+              description={t("metadataRules.similarDocsMinScore.description")}
+              style={{ flex: 1, minWidth: "180px" }}
+            />
+            <NumberInput
               label={t("metadataRules.frequencyFallback.label")}
               name="frequency_fallback_count"
               min={0}

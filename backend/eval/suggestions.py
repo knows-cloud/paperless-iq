@@ -19,6 +19,7 @@ from backend.manual_analysis import ManualAnalysisService
 from backend.models import PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import LLMProvider, VectorStore
+from backend.vectors import SimilarDocument
 
 # Metadata field of a suggestion -> the entity list that names its ID.
 _SINGLE_FIELDS = {
@@ -64,11 +65,12 @@ class _WithoutOwnDocument:
         top_n: int,
         exclude_tag_id: int | None = None,
         exclude_doc_id: int | None = None,  # noqa: ARG002 - the document under test is always excluded
-    ) -> dict[str, set[str]]:
+        min_score: float = 0.0,
+    ) -> list[SimilarDocument]:
         # The analyzer swallows errors of this call, so remember them here.
         self.outcome = "failed"
         result = await self._store.query_similar_metadata(
-            text, top_n, exclude_tag_id=exclude_tag_id, exclude_doc_id=self.document_id
+            text, top_n, exclude_tag_id=exclude_tag_id, exclude_doc_id=self.document_id, min_score=min_score
         )
         self.outcome = "used"
         return result

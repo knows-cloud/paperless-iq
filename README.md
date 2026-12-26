@@ -36,7 +36,7 @@ Paperless IQ goes deeper on every dimension — more providers, more control, st
 
 Every document is sent to the LLM with its OCR text. The LLM returns structured JSON: title, tags, correspondent, document type, storage path, and any custom fields. Suggestions land in an approval queue so nothing touches your archive without your sign-off.
 
-**Smart entity selection** keeps prompts tight and accuracy high: instead of listing all 500 of your tags, ChromaDB or Qdrant finds the 10–20 documents most similar to the one being analysed, and only the entities that appear on those documents go into the prompt. The LLM picks from a focused, relevant shortlist — not a phone book.
+**Smart entity selection** keeps prompts tight and accuracy high: instead of listing all 500 of your tags, ChromaDB or Qdrant finds the 10–20 documents most similar to the one being analysed, and those documents (as ranked examples with their metadata) and their entities go into the prompt, plus the most used entities. The LLM picks from a focused, relevant shortlist — not a phone book.
 
 **Per-field instructions** let you teach the LLM your conventions: "always use the full legal company name for correspondent", "storage path format: `invoices/YYYY/MM`". Per-document-type prompt overrides handle invoices differently from contracts, letters differently from receipts.
 

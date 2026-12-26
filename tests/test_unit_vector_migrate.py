@@ -79,7 +79,7 @@ async def test_migrate_chroma_to_qdrant_preserves_vectors() -> None:
     results = await dst.query("tax document about income", top_n=5)
     assert any(r.document_id == 1 for r in results)
     meta = await dst.query_similar_metadata("tax", top_n=5)
-    assert "finance" in meta["tags"]
+    assert "finance" in {t for d in meta for t in d.tags}
 
 
 @pytest.mark.asyncio

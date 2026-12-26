@@ -132,9 +132,9 @@ async def test_query_similar_metadata_collects_entities() -> None:
          "correspondent": "Acme Insurance", "document_type": "Policy"},
     )
     meta = await store.query_similar_metadata("insurance", top_n=5)
-    assert "insurance" in meta["tags"]
-    assert "Acme Insurance" in meta["correspondents"]
-    assert "Policy" in meta["document_types"]
+    assert "insurance" in {t for d in meta for t in d.tags}
+    assert "Acme Insurance" in {d.correspondent for d in meta}
+    assert "Policy" in {d.document_type for d in meta}
 
 
 @pytest.mark.asyncio
@@ -153,12 +153,12 @@ async def test_exclude_tag_id_filters_inbox_docs() -> None:
 
     # Without exclusion both contribute.
     meta_all = await store.query_similar_metadata("insurance", top_n=5)
-    assert "Acme Inbox" in meta_all["correspondents"]
+    assert "Acme Inbox" in {d.correspondent for d in meta_all}
 
     # Excluding tag 99 drops doc 1's entities.
     meta_excl = await store.query_similar_metadata("insurance", top_n=5, exclude_tag_id=99)
-    assert "Acme Inbox" not in meta_excl["correspondents"]
-    assert "Acme Curated" in meta_excl["correspondents"]
+    assert "Acme Inbox" not in {d.correspondent for d in meta_excl}
+    assert "Acme Curated" in {d.correspondent for d in meta_excl}
 
 
 @pytest.mark.asyncio
@@ -169,10 +169,10 @@ async def test_exclude_doc_id_drops_only_that_document() -> None:
     await store.upsert(3, "insurance policy inbox", {"correspondent": "Inbox", "tag_ids": [99]})
 
     meta = await store.query_similar_metadata("insurance", top_n=5, exclude_doc_id=1)
-    assert meta["correspondents"] == {"Other", "Inbox"}
+    assert {d.correspondent for d in meta} == {"Other", "Inbox"}
 
     meta = await store.query_similar_metadata("insurance", top_n=5, exclude_tag_id=99, exclude_doc_id=1)
-    assert meta["correspondents"] == {"Other"}
+    assert {d.correspondent for d in meta} == {"Other"}
 
 
 @pytest.mark.asyncio
@@ -193,8 +193,8 @@ async def test_exclude_tag_id_survives_migration() -> None:
     # tag_ids was dropped on dump and re-derived from tag_ids_json on load —
     # so the must_not filter still excludes doc 1 after migrating.
     meta = await dst.query_similar_metadata("loans", top_n=5, exclude_tag_id=99)
-    assert "Inbox Bank" not in meta["correspondents"]
-    assert "Curated Bank" in meta["correspondents"]
+    assert "Inbox Bank" not in {d.correspondent for d in meta}
+    assert "Curated Bank" in {d.correspondent for d in meta}
 
 
 @pytest.mark.asyncio

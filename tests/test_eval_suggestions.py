@@ -132,7 +132,7 @@ async def test_analyzer_sees_neither_the_metadata_nor_the_own_index_entry(tmp_pa
 
     for case, prompt in zip(_report(tmp_path)["cases"], provider.prompts, strict=True):
         assert case["similar_search"] == "used"
-        neighbours = prompt.split("Similar documents use the following:")[1].split("\n\n")[0]
+        neighbours = prompt.split("Most similar curated documents")[1].split("\n\n")[0]
         assert case["current"]["correspondent"] not in neighbours
         assert "Correspondent: none" in prompt
 

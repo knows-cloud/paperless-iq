@@ -295,10 +295,10 @@ async def test_exclude_doc_id_drops_only_that_document() -> None:
     await store.upsert(3, "insurance policy inbox", {"correspondent": "Inbox", "tag_ids": [99]})
 
     meta = await store.query_similar_metadata("insurance", top_n=5, exclude_doc_id=1)
-    assert meta["correspondents"] == {"Other", "Inbox"}
+    assert {d.correspondent for d in meta} == {"Other", "Inbox"}
 
     meta = await store.query_similar_metadata("insurance", top_n=5, exclude_tag_id=99, exclude_doc_id=1)
-    assert meta["correspondents"] == {"Other"}
+    assert {d.correspondent for d in meta} == {"Other"}
 
 
 @pytest.mark.asyncio
@@ -313,11 +313,11 @@ async def test_chroma_exclude_tag_id_filters_inbox_docs() -> None:
     })
 
     meta_all = await store.query_similar_metadata("insurance", top_n=5)
-    assert "Acme Inbox" in meta_all["correspondents"]
+    assert "Acme Inbox" in {d.correspondent for d in meta_all}
 
     meta_excl = await store.query_similar_metadata("insurance", top_n=5, exclude_tag_id=99)
-    assert "Acme Inbox" not in meta_excl["correspondents"]
-    assert "Acme Curated" in meta_excl["correspondents"]
+    assert "Acme Inbox" not in {d.correspondent for d in meta_excl}
+    assert "Acme Curated" in {d.correspondent for d in meta_excl}
 
 
 # ---------------------------------------------------------------------------

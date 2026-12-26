@@ -13,6 +13,8 @@ from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysis
 from backend.paperless_client import PaperlessNGXClient
 from backend.pdf_utils import get_page_count, render_pages
 from backend.protocols import LLMProvider
+from backend.similar_examples import entity_shortlists, similar_examples_block
+from backend.vectors import SimilarDocument
 
 logger = logging.getLogger(__name__)
 
@@ -413,8 +415,8 @@ class DocumentAnalyzer:
         output the complete desired tag set (including existing tags to keep).
 
         When smart_entity_selection is enabled and a vector store is available,
-        queries similar documents to build a focused entity set (hybrid approach:
-        entities from other similar docs + top-N most frequent as fallback).
+        queries similar documents, lists them as examples and builds a focused
+        entity set (their entities + top-N most frequent as fallback).
 
         Otherwise falls back to sending all entities.
 
@@ -447,8 +449,8 @@ class DocumentAnalyzer:
             all_storage_paths = []
 
         # Smart entity selection: use vector similarity + frequency fallback
-        similar_cf: dict[str, set[str]] = {}
-        using_similar = False
+        tags, correspondents, document_types = all_tags, all_correspondents, all_document_types
+        similar: list[SimilarDocument] = []
         if (
             self._config.smart_entity_selection
             and self._vector_store is not None
@@ -458,77 +460,43 @@ class DocumentAnalyzer:
             and await self._vector_store.count() > 0
         ):
             try:
-                similar_meta = await self._vector_store.query_similar_metadata(
+                similar = await self._vector_store.query_similar_metadata(
                     document_content,
                     self._config.similar_docs_count,
                     exclude_tag_id=self._config.inbox_tag_id, exclude_doc_id=(doc_meta or {}).get("id"),
+                    min_score=self._config.similar_docs_min_score,
                 )
                 # Hybrid: entities from similar docs + top-N frequent as fallback
                 fallback_n = self._config.frequency_fallback_count
-                tags = sorted(similar_meta["tags"]) + [
-                    t for t in all_tags[:fallback_n] if t not in similar_meta["tags"]
-                ]
-                correspondents = sorted(similar_meta["correspondents"]) + [
-                    c for c in all_correspondents[:fallback_n] if c not in similar_meta["correspondents"]
-                ]
-                document_types = sorted(similar_meta["document_types"]) + [
-                    d for d in all_document_types[:fallback_n] if d not in similar_meta["document_types"]
-                ]
-                similar_cf = similar_meta.get("custom_fields", {})
-                using_similar = True
+                tags, correspondents, document_types = entity_shortlists(
+                    similar, all_tags[:fallback_n], all_correspondents[:fallback_n], all_document_types[:fallback_n]
+                )
                 logger.info(
-                    "Smart entity selection: %d tags, %d correspondents, %d doc types, %d cf names "
+                    "Smart entity selection: %d tags, %d correspondents, %d doc types "
                     "(from %d similar docs + frequency fallback)",
-                    len(tags), len(correspondents), len(document_types), len(similar_cf),
-                    self._config.similar_docs_count,
+                    len(tags), len(correspondents), len(document_types), len(similar),
                 )
             except Exception:
                 logger.warning("Smart entity selection failed; falling back to full lists.", exc_info=True)
-                tags, correspondents, document_types = all_tags, all_correspondents, all_document_types
-        else:
-            tags, correspondents, document_types = all_tags, all_correspondents, all_document_types
 
         sections: list[str] = []
+        if similar:
+            sections.append(similar_examples_block(similar, custom_field_defs))
 
-        if using_similar:
-            # Group entities from similar docs under one header
-            similar_lines = []
-            if tags:
-                similar_lines.append(f"  Tags: {', '.join(tags)}")
-            if correspondents:
-                similar_lines.append(f"  Correspondents: {', '.join(correspondents)}")
-            if document_types:
-                similar_lines.append(f"  Document types: {', '.join(document_types)}")
-            if similar_cf:
-                for name, vals in sorted(similar_cf.items()):
-                    if vals:
-                        similar_lines.append(f"  {name}: {', '.join(sorted(vals))}")
-            if similar_lines:
-                sections.append("Similar documents use the following:\n" + "\n".join(similar_lines))
-
-            available_lines = []
-            if all_storage_paths:
-                available_lines.append(f"  Storage paths: {', '.join(all_storage_paths)}")
-            if custom_field_defs:
-                cf_parts = [f"{cf['name']} ({cf['data_type']})" for cf in custom_field_defs]
-                available_lines.append(f"  Custom fields: {', '.join(cf_parts)}")
-            if available_lines:
-                sections.append("Available:\n" + "\n".join(available_lines))
-        else:
-            available_lines = []
-            if tags:
-                available_lines.append(f"  Tags: {', '.join(tags)}")
-            if correspondents:
-                available_lines.append(f"  Correspondents: {', '.join(correspondents)}")
-            if document_types:
-                available_lines.append(f"  Document types: {', '.join(document_types)}")
-            if all_storage_paths:
-                available_lines.append(f"  Storage paths: {', '.join(all_storage_paths)}")
-            if custom_field_defs:
-                cf_parts = [f"{cf['name']} ({cf['data_type']})" for cf in custom_field_defs]
-                available_lines.append(f"  Custom fields: {', '.join(cf_parts)}")
-            if available_lines:
-                sections.append("Available:\n" + "\n".join(available_lines))
+        available_lines: list[str] = []
+        if tags:
+            available_lines.append(f"  Tags: {', '.join(tags)}")
+        if correspondents:
+            available_lines.append(f"  Correspondents: {', '.join(correspondents)}")
+        if document_types:
+            available_lines.append(f"  Document types: {', '.join(document_types)}")
+        if all_storage_paths:
+            available_lines.append(f"  Storage paths: {', '.join(all_storage_paths)}")
+        if custom_field_defs:
+            cf_parts = [f"{cf['name']} ({cf['data_type']})" for cf in custom_field_defs]
+            available_lines.append(f"  Custom fields: {', '.join(cf_parts)}")
+        if available_lines:
+            sections.append("Available:\n" + "\n".join(available_lines))
 
         # Inject current document state so the LLM outputs the full desired set
         if doc_meta:

@@ -116,6 +116,7 @@ _ENV_MAP: dict[str, tuple[str, type]] = {
     "context_window_chars":        ("PIQ_CONTEXT_WINDOW_CHARS", int),
     "smart_entity_selection":      ("PIQ_SMART_ENTITY_SELECTION", bool),
     "similar_docs_count":          ("PIQ_SIMILAR_DOCS_COUNT", int),
+    "similar_docs_min_score":      ("PIQ_SIMILAR_DOCS_MIN_SCORE", float),
     "frequency_fallback_count":    ("PIQ_FREQUENCY_FALLBACK_COUNT", int),
     "embed_provider":              ("PIQ_EMBED_PROVIDER", str),
     "embedding_model":             ("PIQ_EMBEDDING_MODEL", str),

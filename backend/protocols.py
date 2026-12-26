@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from backend.models import SearchResult
-    from backend.vectors import Candidate
+    from backend.vectors import Candidate, SimilarDocument
 
 
 @runtime_checkable
@@ -102,11 +102,13 @@ class VectorStore(Protocol):
         top_n: int,
         exclude_tag_id: int | None = None,
         exclude_doc_id: int | None = None,
-    ) -> dict[str, set[str]]:
-        """Collect entity metadata (tags/correspondents/types/custom fields)
-        from the top-N most similar documents. ``exclude_tag_id`` lets a backend
-        omit documents carrying a given tag (e.g. the inbox tag),
-        ``exclude_doc_id`` one document (usually the one being analyzed)."""
+        min_score: float = 0.0,
+    ) -> list[SimilarDocument]:
+        """The top-N most similar documents with their metadata, best first.
+        ``exclude_tag_id`` lets a backend omit documents carrying a given tag
+        (e.g. the inbox tag), ``exclude_doc_id`` one document (usually the one
+        being analyzed). ``min_score`` drops documents whose dense similarity
+        score is below it."""
         ...
 
     async def query_chunks_by_vector(
