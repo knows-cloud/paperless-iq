@@ -42,6 +42,7 @@ if [[ $target != frontend ]]; then
   # --frozen: a plain uv run would silently rewrite an outdated uv.lock.
   gate ruff uv run --frozen ruff check backend
   gate pyright uv run --frozen pyright
+  gate module-map python3 scripts/gen-module-map.py --check
   gate config-getattr scripts/check-config-getattr.sh
   # Paths, ignores and the allowlist: [tool.vulture] in pyproject.toml.
   gate vulture uv run --frozen vulture

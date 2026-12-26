@@ -7,7 +7,8 @@ codebase consistent.
 
 | File | What it covers |
 |------|---------------|
-| `docs/ARCHITECTURE.md` | System diagram, backend modules, frontend tree, key data flows, async patterns, security |
+| `docs/ARCHITECTURE.md` | System diagram, backend module notes, frontend tree, key data flows, async patterns, security |
+| `docs/MODULE_MAP.md` | Generated: every backend module with summary, size and public names |
 | `docs/DECISIONS.md` | Design decisions — each has Decision, Rationale and an explicit Rule |
 | `docs/SETTINGS.md` | User-facing reference for every setting and its caveats; mirrored to the GitHub Wiki |
 | `docs/RELEASING.md` | How to cut a release, where the version lives |
@@ -56,7 +57,7 @@ firefly/            optional Firefly III module (D-28)
 ```
 
 `orm_models.py` (SQLAlchemy) and `models.py` (Pydantic API models) stay separate (D-14).
-`frontend/` is the React app. All other modules: `docs/ARCHITECTURE.md`.
+`frontend/` is the React app. All other modules: `docs/MODULE_MAP.md`.
 
 ## Backend Invariants
 
@@ -87,6 +88,8 @@ smoke-tests the optional extras when Python dependencies change.
   autouse fixture in `tests/conftest.py`.
 - Update `docs/DECISIONS.md` for changed decisions, `docs/ARCHITECTURE.md` for changed
   module structure.
+- After any backend `.py` change run `python3 scripts/gen-module-map.py` and commit
+  `docs/MODULE_MAP.md` (D-41). On a merge conflict there, regenerate it.
 
 `scripts/check-outgoing.sh` (part of the check, and run on every PR) rejects non-noreply
 commit addresses, Claude session links, private IPv4 addresses and IBANs, **per commit**:

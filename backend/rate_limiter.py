@@ -1,3 +1,5 @@
+"""In-memory token-bucket rate limiter, one bucket per client."""
+
 from __future__ import annotations
 
 import math

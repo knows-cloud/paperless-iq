@@ -457,3 +457,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** New code tends to be appended to the file that is already open. Requiring the exact size means a file that shrank cannot silently grow back.
 
 **Rule:** Put new code in a new or neighbouring module. Lower an entry when its file shrinks; never raise one or add a file — the script cannot tell a raised number from an old one, so review must catch it. A moved or renamed legacy file takes its entry with it.
+
+---
+
+## D-41 · The backend module map is generated and checked for freshness
+
+**Decision:** `scripts/gen-module-map.py` (stdlib only) writes `docs/MODULE_MAP.md`: per backend module the first docstring line, the line count and the public top-level functions and classes. Alembic revisions and empty files are left out. `--check` runs in `scripts/check.sh` and in the CI backend job and fails when the file is stale.
+
+**Rationale:** Hand-kept module lists and counts in `docs/ARCHITECTURE.md` drifted from the code.
+
+**Rule:** Never edit the map; regenerate it, also to resolve a merge conflict in it. Do not list modules by hand in `docs/ARCHITECTURE.md`. The first docstring line of a module must say what the module is for in one line.
