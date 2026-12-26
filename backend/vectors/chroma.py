@@ -151,6 +151,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         *,
         exclude_tag_id: int | None = None,
         entity_filter: dict[str, Any] | None = None,
+        exclude_doc_id: int | None = None,
     ) -> list[Candidate]:
         """Nearest chunks, scored ``1 - cosine_distance / 2``.
 
@@ -160,14 +161,18 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         falls back to absolute-threshold rules. ``exclude_tag_id`` is applied
         after the search for the same reason.
         """
-        where: dict[str, Any] | None = None
+        clauses: list[dict[str, Any]] = []
         if entity_filter:
             if "tag_id" in entity_filter:
                 raise NotImplementedError("Chroma cannot filter chunks by tag id")
-            where = {
-                k: v for k, v in entity_filter.items()
+            clauses = [
+                {k: v} for k, v in entity_filter.items()
                 if k in ("correspondent", "document_type")
-            } or None
+            ]
+        if exclude_doc_id is not None:
+            clauses.append({"document_id": {"$ne": exclude_doc_id}})
+        # Chroma wants exactly one condition per dict; several need ``$and``.
+        where: dict[str, Any] | None = {"$and": clauses} if len(clauses) > 1 else next(iter(clauses), None)
 
         vector = await self._embed(query, is_query=True) if isinstance(query, str) else query
         loop = asyncio.get_running_loop()

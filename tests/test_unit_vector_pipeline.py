@@ -33,7 +33,8 @@ class _FakeStore(_EmbeddingBackedStore):
         self._overfetch_multiplier = 3
         self.calls: list[tuple[object, int, int | None, dict | None]] = []
 
-    async def _search(self, query, limit, *, exclude_tag_id=None, entity_filter=None):
+    async def _search(self, query, limit, *, exclude_tag_id=None, entity_filter=None, exclude_doc_id=None):
+        self.excluded_doc_id = exclude_doc_id
         self.calls.append((query, limit, exclude_tag_id, entity_filter))
         return self._hits
 
@@ -88,6 +89,10 @@ async def test_similar_metadata_aggregates_first_top_n_documents() -> None:
         "custom_fields": {"Year": {"2000"}},
     }
     assert store.calls == [("q", 6, 9, None)]
+    assert store.excluded_doc_id is None
+
+    await store.query_similar_metadata("q", top_n=2, exclude_doc_id=1)
+    assert store.excluded_doc_id == 1
 
 
 @pytest.mark.asyncio

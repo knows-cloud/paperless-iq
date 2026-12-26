@@ -288,6 +288,20 @@ def test_chunk_dispatch_char_is_default() -> None:
 
 
 @pytest.mark.asyncio
+async def test_exclude_doc_id_drops_only_that_document() -> None:
+    store = _make_store()
+    await store.upsert(1, "insurance policy", {"correspondent": "Own", "tag_ids": [99]})
+    await store.upsert(2, "insurance policy copy", {"correspondent": "Other", "tag_ids": [5]})
+    await store.upsert(3, "insurance policy inbox", {"correspondent": "Inbox", "tag_ids": [99]})
+
+    meta = await store.query_similar_metadata("insurance", top_n=5, exclude_doc_id=1)
+    assert meta["correspondents"] == {"Other", "Inbox"}
+
+    meta = await store.query_similar_metadata("insurance", top_n=5, exclude_tag_id=99, exclude_doc_id=1)
+    assert meta["correspondents"] == {"Other"}
+
+
+@pytest.mark.asyncio
 async def test_chroma_exclude_tag_id_filters_inbox_docs() -> None:
     """Chroma post-filters query_similar_metadata on tag_ids_json."""
     store = _make_store()

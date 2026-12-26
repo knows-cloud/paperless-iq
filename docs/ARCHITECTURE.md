@@ -72,7 +72,7 @@ All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Mem
 - Never use `AsyncSessionLocal()` inside a route handler and never use `Depends(get_session)` in a background task.
 
 ### `backend/eval/`
-Command line harness for retrieval quality (`python -m backend.eval retrieval`, see [Discovery](Discovery.md#measuring-retrieval-quality)). It reads settings, providers and index like the app, mounts the Discovery router on its own FastAPI app and never imports `main.py` (D-43).
+Command line harness with two runs, `python -m backend.eval retrieval` (see [Discovery](Discovery.md#measuring-retrieval-quality)) and `python -m backend.eval suggestions` (see [Document Analysis](Document-Analysis.md#measuring-suggestion-quality)). Both read settings, providers and index like the app and never import `main.py`. `retrieval.py` mounts the Discovery router on its own FastAPI app (D-43); `suggestions.py` analyzes curated documents through `ManualAnalysisService` with a read-only Paperless client that hides their metadata (D-44).
 
 ### `backend/paperless_client.py`
 `PaperlessNGXClient` is the one Paperless NGX REST client (D-15): one connection pool, created in `lifespan()` and closed on shutdown. `list_all` follows pagination; `list_entities*` and `list_custom_field_definitions` are uncached; `entity_maps()` is cached for 60 s (`refresh=True` skips it) and `entity_maps_for(document)` reloads on an unknown ID. Non-2xx responses raise `httpx.HTTPStatusError`. The module functions `request_token` / `find_users_as` serve the login in `auth.py`: they run with the user's credentials and return the raw response.
@@ -104,7 +104,7 @@ Three `VectorStore` implementations, one module each; the package exports the cl
 | `QdrantVectorStore` | Qdrant (self-hosted or Qdrant Cloud) | Async client (D-06); lazy collection bootstrap; `location=":memory:"` for tests |
 | `BedrockKnowledgeBaseStore` | Amazon Bedrock Knowledge Base | Delegates embedding storage to managed KB; read-only query |
 
-The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document, metadata aggregation). `Candidate` is one chunk hit with a score in [0,1]; `query_chunks` and `query_chunks_by_vector` return it. `base.py` also holds the shared write helpers `_build_embed_prefix` and `_build_base_meta`.
+The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=, exclude_doc_id=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document, metadata aggregation). `Candidate` is one chunk hit with a score in [0,1]; `query_chunks` and `query_chunks_by_vector` return it. `base.py` also holds the shared write helpers `_build_embed_prefix` and `_build_base_meta`.
 
 Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_chunk_text_sentences` (sentence-aware packing).
 

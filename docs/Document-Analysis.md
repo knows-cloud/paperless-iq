@@ -114,6 +114,37 @@ You can filter by tag to narrow the list, select multiple documents, and queue t
 
 ---
 
+## Measuring suggestion quality
+
+For developers and operators: a command line run that analyzes documents you have already sorted, as if they were new, and compares the suggestions with what is on them. Use it before and after a change to prompts, model or settings.
+
+```bash
+docker compose exec paperless-iq python -m backend.eval suggestions --n 50 --out /data/eval/results
+```
+
+In a source checkout with its own database and index: `uv run python -m backend.eval suggestions` (`PAPERLESS_URL` and `PAPERLESS_TOKEN` must be set; results go to `data/eval/results/`, which git ignores). `--n` defaults to 50.
+
+- **Documents:** those without the configured inbox tag. The same ones are picked on every run; new documents in the archive replace only a few of them. Set the inbox tag first, otherwise unsorted documents are scored too.
+- **Blind:** the analyzer gets the OCR text only, and the document is left out of the similar-documents search. Per-document-type prompt templates therefore do not apply.
+- **Read-only:** nothing is written to Paperless and no suggestion is added to the approval queue.
+- **Cost:** one LLM call and the embedding of one search query per document. It uses the normal OCR analysis, not Vision mode, and needs an embedding provider and a vector index, so run it while no indexing is running (local Chroma store).
+
+The table on stdout shows document IDs, figures and the **names of your custom fields**; check those names before you share it. The JSON file also holds the current and suggested values and the settings used. Treat it as private.
+
+| Metric | Meaning |
+|--------|---------|
+| `correspondent`, `document_type`, `storage_path` | Share of exact matches (ignoring case), among the documents that have a value |
+| `tags_precision`, `tags_recall`, `tags_f1` | Over all tags of all documents; the inbox tag is not counted |
+| `field: <name>` | Share of matches among the documents with a value. Numbers are compared as numbers, without the currency; document links are not scored |
+| `similar search used` | Documents for which similar documents fed the prompt. 0 means smart entity selection is off, the index is empty or the store is Bedrock Knowledge Bases |
+| `similar search failed`, `errors` | A failed analysis counts as a miss. Either of the two makes the exit code 1 |
+
+Check stderr for warnings: if Paperless does not return its entity lists or the LLM answer cannot be read, the scores are too low although `errors` is 0.
+
+The LLM's answers vary between runs, so compare differences over enough documents.
+
+---
+
 ## Audit log
 
 Every metadata write is recorded in the **Audit** page:

@@ -6,11 +6,15 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
+
+from backend.eval import suggestions
 from backend.eval.retrieval import format_table, load_cases, run_cases, summarize
 from backend.keystore import get_machine_key
 from backend.protocols import LLMProvider, VectorStore
@@ -40,6 +44,29 @@ _RECORDED_SETTINGS = {
     "rerank_top_k",
     "target_language",
     "discovery_system_prompt",
+}
+_SUGGESTION_SETTINGS = {
+    "llm_provider",
+    "llm_model",
+    "embed_provider",
+    "embedding_model",
+    "vector_store_backend",
+    "qdrant_hybrid_search",
+    "chunk_strategy",
+    "chunk_size",
+    "chunk_overlap",
+    "search_overfetch_multiplier",
+    "smart_entity_selection",
+    "similar_docs_count",
+    "frequency_fallback_count",
+    "context_window_chars",
+    "target_language",
+    "global_prompt_template",
+    "field_descriptions",
+    "tag_creation_policy",
+    "correspondent_creation_policy",
+    "doctype_creation_policy",
+    "storage_path_creation_policy",
 }
 
 
@@ -71,13 +98,58 @@ async def run_retrieval(cases_path: Path, out_dir: Path, top_n: int) -> int:
         "metrics": summarize(results, top_n),
         "cases": [result.model_dump() for result in results],
     }
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_file = out_dir / f"retrieval-{now:%Y%m%dT%H%M%SZ}.json"
-    out_file.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-    print(format_table(results, top_n))
-    print(f"\nwritten: {out_file}")
+    _write_report(out_dir, "retrieval", now, report, format_table(results, top_n))
     return 1 if any(result.error for result in results) else 0
+
+
+def _write_report(out_dir: Path, name: str, now: datetime, report: Mapping[str, object], table: str) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_file = out_dir / f"{name}-{now:%Y%m%dT%H%M%SZ}.json"
+    out_file.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(table)
+    print(f"\nwritten: {out_file}")
+
+
+def paperless_client() -> suggestions.EvalPaperlessClient:
+    url, token = os.environ.get("PAPERLESS_URL", ""), os.environ.get("PAPERLESS_TOKEN", "")
+    if not url or not token:
+        raise ValueError("PAPERLESS_URL and PAPERLESS_TOKEN must be set.")
+    return suggestions.EvalPaperlessClient(url, token)
+
+
+async def run_suggestions(count: int, out_dir: Path) -> int:
+    """Print the table, write the JSON result. Returns 1 if an analysis or a similarity search failed."""
+    client = paperless_client()
+    try:
+        vector_store, provider = await build_stack()
+        config = _settings_svc.config
+        if config.inbox_tag_id is None:
+            print("warning: no inbox tag is configured, so every document counts as curated", file=sys.stderr)
+        documents = await suggestions.sample_documents(client, config.inbox_tag_id, count)
+        if not documents:
+            raise ValueError("Paperless has no document without the inbox tag.")
+        results = await suggestions.run_documents(documents, client, config, provider, vector_store)
+    finally:
+        await client.aclose()
+
+    now = datetime.now(UTC)
+    report = {
+        "created_at": now.isoformat(),
+        "settings": config.model_dump(mode="json", include=_SUGGESTION_SETTINGS),
+        "metrics": {
+            name: {"value": score.value, "hits": score.hits, "total": score.total}
+            for name, score in suggestions.summarize(results).items()
+        },
+        "cases": [result.model_dump() for result in results],
+    }
+    _write_report(out_dir, "suggestions", now, report, suggestions.format_table(results))
+    return 1 if any(r.error or r.similar_search == "failed" for r in results) else 0
+
+
+def _positive(text: str) -> int:
+    if (number := int(text)) < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -87,12 +159,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     retrieval.add_argument("--cases", type=Path, default=Path("data/eval/discovery_cases.jsonl"))
     retrieval.add_argument("--out", type=Path, default=Path("data/eval/results"))
     retrieval.add_argument("--top-n", type=int, default=5, choices=range(1, 51), metavar="1..50")
+    suggest = commands.add_parser("suggestions", help="evaluate analysis suggestions")
+    suggest.add_argument("--n", type=_positive, default=50, help="number of curated documents")
+    suggest.add_argument("--out", type=Path, default=Path("data/eval/results"))
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.WARNING)
     try:
+        if args.command == "suggestions":
+            return asyncio.run(run_suggestions(args.n, args.out))
         return asyncio.run(run_retrieval(args.cases, args.out, args.top_n))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, httpx.HTTPError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

@@ -1,0 +1,178 @@
+"""Smoke test of the suggestion evaluation harness on synthetic fixtures. No quality claim."""
+
+from __future__ import annotations
+
+import json
+import zlib
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+import backend.eval.__main__ as cli
+from backend.eval.suggestions import EvalPaperlessClient, _WithoutOwnDocument
+from backend.models import PaperlessIQConfig
+from backend.vectors import ChromaVectorStore
+
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "eval" / "paperless.json").read_text(encoding="utf-8"))
+DOCUMENTS = {doc["id"]: doc for doc in FIXTURE["documents"]}
+
+# What the fake LLM proposes, by a word of the document's text.
+ANSWERS: dict[str, dict[str, Any]] = {
+    "Household": {
+        "title": "t",
+        "tags": ["insurance", "inbox"],
+        "correspondent": "example insurance",
+        "document_type": "Contract",
+        "storage_path": "Home",
+        "custom_fields": {"Interval": "yearly"},
+    },
+    "Membership": {
+        "title": "t",
+        "tags": ["Club", "Household"],
+        "correspondent": "Example Insurance",
+        "document_type": "Contract",
+        "custom_fields": {"Amount": "100"},
+    },
+    "washing": {"title": "t", "tags": [], "document_type": "Contract", "custom_fields": {"Amount": "50,00"}},
+}
+
+
+class _Paperless:
+    """Serves the fixture and records every request."""
+
+    def __init__(self) -> None:
+        self.methods: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.methods.append(request.method)
+        parts = request.url.path.strip("/").split("/")[1:]
+        if len(parts) == 2:
+            return httpx.Response(200, json=DOCUMENTS[int(parts[1])])
+        return httpx.Response(200, json={"results": FIXTURE[parts[0]], "next": None})
+
+
+class _FakeProvider:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    async def embed(self, text: str, *, is_query: bool = False) -> list[float]:
+        vector = [0.0] * 64
+        for word in text.lower().split():
+            vector[zlib.crc32(word.encode()) % len(vector)] += 1.0
+        return vector
+
+    async def complete(self, prompt: str, max_tokens: int, **_: Any) -> str:
+        self.prompts.append(prompt)
+        return next(json.dumps(answer) for word, answer in ANSWERS.items() if word in prompt)
+
+
+@pytest.fixture
+async def harness(tmp_path, monkeypatch):
+    """The CLI with a fake Paperless, a fake LLM and a temporary index of the fixture documents."""
+    paperless, provider = _Paperless(), _FakeProvider()
+    store = ChromaVectorStore(provider, persist_directory=str(tmp_path / "chroma"))
+    names = {item["id"]: item["name"] for item in FIXTURE["correspondents"]}
+    for doc in DOCUMENTS.values():
+        meta = {"correspondent": names.get(doc["correspondent"]), "tag_ids": doc["tags"]}
+        await store.upsert(doc["id"], doc["content"], meta)
+
+    async def _build_stack():
+        return store, provider
+
+    config = PaperlessIQConfig(
+        llm_provider="ollama", llm_model="m", inbox_tag_id=1, frequency_fallback_count=0, context_window_chars=10_000
+    )
+    monkeypatch.setattr(cli._settings_svc, "_config", config)
+    monkeypatch.setattr(cli, "build_stack", _build_stack)
+    monkeypatch.setattr(
+        cli,
+        "paperless_client",
+        lambda: EvalPaperlessClient("http://paperless.example.com", "x", transport=httpx.MockTransport(paperless)),
+    )
+    return paperless, provider, store
+
+
+def _report(out_dir: Path) -> dict[str, Any]:
+    return json.loads(next(out_dir.glob("suggestions-*.json")).read_text(encoding="utf-8"))
+
+
+async def test_fixture_run_scores_curated_documents_and_never_writes(tmp_path, capsys, harness):
+    paperless, _, _ = harness
+
+    tables = []
+    for run in ("first", "second"):
+        assert await cli.run_suggestions(50, tmp_path / run) == 0
+        tables.append(capsys.readouterr().out.split("\nwritten:")[0])
+
+    assert tables[0] == tables[1]
+    assert "Example" not in tables[0]  # no names in the shareable table
+    assert set(paperless.methods) == {"GET"}
+
+    report = _report(tmp_path / "second")
+    assert sorted(case["document_id"] for case in report["cases"]) == [101, 102, 103]  # 104 is in the inbox
+    scores = {name: (metric["hits"], metric["total"]) for name, metric in report["metrics"].items()}
+    assert scores == {
+        "correspondent": (1, 3),
+        "document_type": (2, 3),
+        "storage_path": (1, 1),
+        "tags_precision": (2, 3),  # the inbox tag is not counted
+        "tags_recall": (2, 4),
+        "tags_f1": (4, 7),
+        "field: Amount": (1, 2),
+        "field: Interval": (1, 1),
+    }
+
+
+async def test_analyzer_sees_neither_the_metadata_nor_the_own_index_entry(tmp_path, harness):
+    _, provider, _ = harness
+
+    assert await cli.run_suggestions(50, tmp_path) == 0
+
+    for case, prompt in zip(_report(tmp_path)["cases"], provider.prompts, strict=True):
+        assert case["similar_search"] == "used"
+        neighbours = prompt.split("Similar documents use the following:")[1].split("\n\n")[0]
+        assert case["current"]["correspondent"] not in neighbours
+        assert "Correspondent: none" in prompt
+
+
+async def test_failed_similarity_search_fails_the_run(tmp_path, monkeypatch, capsys, harness):
+    async def _broken(*_args: Any, **_kwargs: Any):
+        raise RuntimeError("index unavailable")
+
+    monkeypatch.setattr(harness[2], "query_similar_metadata", _broken)
+
+    assert await cli.run_suggestions(2, tmp_path) == 1
+    assert [case["similar_search"] for case in _report(tmp_path)["cases"]] == ["failed", "failed"]
+
+
+async def test_own_document_stays_excluded_when_the_caller_names_another(harness):
+    real = harness[2]
+    store = _WithoutOwnDocument(real)
+    store.document_id = 101
+    without_own = await real.query_similar_metadata("insurance", 10, exclude_doc_id=101)
+    assert without_own != await real.query_similar_metadata("insurance", 10)
+
+    assert await store.query_similar_metadata("insurance", 10, exclude_doc_id=999) == without_own
+    assert store.outcome == "used"
+
+
+async def test_failed_analysis_is_reported_per_document(tmp_path, monkeypatch, capsys, harness):
+    async def _broken(*_args: Any, **_kwargs: Any):
+        raise RuntimeError("no model")
+
+    monkeypatch.setattr(harness[1], "complete", _broken)
+
+    assert await cli.run_suggestions(50, tmp_path) == 1
+    assert f"{'errors':<30}{3:>6}" in capsys.readouterr().out
+
+
+async def test_client_refuses_to_write():
+    paperless = _Paperless()
+    client = EvalPaperlessClient("http://paperless.example.com", "x", transport=httpx.MockTransport(paperless))
+
+    with pytest.raises(RuntimeError, match="read-only"):
+        await client.patch_document(101, {"title": "t"})
+    assert paperless.methods == []
+    await client.aclose()

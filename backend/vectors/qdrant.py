@@ -283,7 +283,12 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             return [1.0 for _ in raw]
         return [(s - lo) / (hi - lo) for s in raw]
 
-    def _query_filter(self, exclude_tag_id: int | None, entity_filter: dict[str, Any] | None):
+    def _query_filter(
+        self,
+        exclude_tag_id: int | None,
+        entity_filter: dict[str, Any] | None,
+        exclude_doc_id: int | None = None,
+    ):
         from qdrant_client import models
 
         def match(key: str, value: Any):
@@ -300,6 +305,8 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             )
         excluded = [] if exclude_tag_id is None else [exclude_tag_id]
         must_not: list[models.Condition] = [match("tag_ids", t) for t in excluded]
+        if exclude_doc_id is not None:
+            must_not.append(match("document_id", exclude_doc_id))
         if not must and not must_not:
             return None
         return models.Filter(must=must or None, must_not=must_not or None)
@@ -311,6 +318,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         *,
         exclude_tag_id: int | None = None,
         entity_filter: dict[str, Any] | None = None,
+        exclude_doc_id: int | None = None,
     ) -> list[Candidate]:
         """Dense retrieval, or dense+sparse RRF for a text query with hybrid on.
 
@@ -322,7 +330,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             return []
         from qdrant_client import models
 
-        query_filter = self._query_filter(exclude_tag_id, entity_filter)
+        query_filter = self._query_filter(exclude_tag_id, entity_filter, exclude_doc_id)
         dense = await self._embed(query, is_query=True) if isinstance(query, str) else query
         fused_text = query if self._hybrid_search and isinstance(query, str) else None
         if fused_text is not None:

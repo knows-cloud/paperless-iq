@@ -1,0 +1,69 @@
+{
+  "tags": [
+    {"id": 1, "name": "Inbox"},
+    {"id": 2, "name": "Insurance"},
+    {"id": 3, "name": "Household"},
+    {"id": 4, "name": "Club"}
+  ],
+  "correspondents": [
+    {"id": 1, "name": "Example Insurance"},
+    {"id": 2, "name": "Example Sports Club"},
+    {"id": 3, "name": "Example Electronics"}
+  ],
+  "document_types": [
+    {"id": 1, "name": "Contract"},
+    {"id": 2, "name": "Invoice"}
+  ],
+  "storage_paths": [{"id": 1, "name": "Home"}],
+  "custom_fields": [
+    {"id": 1, "name": "Amount", "data_type": "monetary", "extra_data": null},
+    {
+      "id": 2,
+      "name": "Interval",
+      "data_type": "select",
+      "extra_data": {"select_options": [{"id": "a1", "label": "Yearly"}]}
+    }
+  ],
+  "documents": [
+    {
+      "id": 101,
+      "title": "Example household insurance",
+      "content": "Household insurance contract. The notice period is three months.",
+      "tags": [2, 3],
+      "correspondent": 1,
+      "document_type": 1,
+      "storage_path": 1,
+      "custom_fields": [{"field": 2, "value": "a1"}]
+    },
+    {
+      "id": 102,
+      "title": "Example membership",
+      "content": "Membership of a sports club. The annual fee is due in January.",
+      "tags": [4],
+      "correspondent": 2,
+      "document_type": 1,
+      "storage_path": null,
+      "custom_fields": [{"field": 1, "value": "EUR100.00"}]
+    },
+    {
+      "id": 103,
+      "title": "Example invoice",
+      "content": "Invoice for a washing machine. The warranty lasts two years.",
+      "tags": [3],
+      "correspondent": 3,
+      "document_type": 2,
+      "storage_path": null,
+      "custom_fields": [{"field": 1, "value": "EUR500.00"}]
+    },
+    {
+      "id": 104,
+      "title": "Unsorted scan",
+      "content": "Not yet reviewed.",
+      "tags": [1],
+      "correspondent": null,
+      "document_type": null,
+      "storage_path": null,
+      "custom_fields": []
+    }
+  ]
+}

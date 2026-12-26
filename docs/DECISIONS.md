@@ -51,6 +51,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-41 | The backend module map is generated and checked for freshness | Never edit `docs/MODULE_MAP.md`; regenerate it. |
 | D-42 | Grooming entity vectors live in SQLite, not a vector collection | Entity vectors stay on `EntityDescriptionORM`, not in a vector collection. |
 | D-43 | The retrieval eval measures the `/api/discover` route | The harness calls the route; never copy retrieval logic into `backend/eval/`. |
+| D-44 | The suggestion eval analyzes through the application's service, blind and read-only | The analyzer must get neither the metadata nor the index entry of the document under test; the harness never writes to Paperless. |
 
 ---
 
@@ -529,3 +530,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** Retrieval, context building and the prompt live in that route and are about to change. Measuring through its request and response keeps the figures comparable across those changes and needs no second copy of the logic.
 
 **Rule:** Never reimplement retrieval in `backend/eval/`. A change to the request, to `sources` or to how the context reaches the LLM updates the harness in the same branch.
+
+---
+
+## D-44 · The suggestion eval analyzes through the application's service, blind and read-only
+
+**Decision:** `python -m backend.eval suggestions` runs `ManualAnalysisService` on documents without the inbox tag. Its Paperless client returns only ID and OCR text for a document and refuses every request but `GET`. A wrapper around the vector store passes the document's own ID as `exclude_doc_id` to `query_similar_metadata`.
+
+**Rationale:** The current metadata of a curated document is the expected answer. If it reaches the prompt, directly or because the indexed document is its own nearest neighbour, the figures measure copying.
+
+**Rule:** The client hands out an allow list of document keys. Add a key only if a new, not yet reviewed document would have it too. Never copy analysis logic into `backend/eval/`.
