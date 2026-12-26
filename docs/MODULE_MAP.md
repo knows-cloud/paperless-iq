@@ -112,7 +112,7 @@ Lines: 211. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `ru
 
 Suggestion quality evaluation: analyze curated documents blind and compare with their metadata (D-44).
 
-Lines: 270. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
+Lines: 271. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
 
 ## `backend/firefly/__init__.py`
 

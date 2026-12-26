@@ -8,7 +8,7 @@ import json
 import logging
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -103,7 +103,7 @@ async def run_retrieval(cases_path: Path, out_dir: Path, top_n: int) -> int:
     return 1 if any(result.error for result in results) else 0
 
 
-def _write_report(out_dir: Path, name: str, now: datetime, report: dict[str, object], table: str) -> None:
+def _write_report(out_dir: Path, name: str, now: datetime, report: Mapping[str, object], table: str) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / f"{name}-{now:%Y%m%dT%H%M%SZ}.json"
     out_file.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

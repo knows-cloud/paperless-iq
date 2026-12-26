@@ -39,7 +39,7 @@ class EvalPaperlessClient(PaperlessNGXClient):
 
     def __init__(self, base_url: str, token: str, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
         super().__init__(base_url, token, transport=transport)
-        self._http.event_hooks = {"request": [_refuse_writes]}
+        self._http.event_hooks["request"].append(_refuse_writes)
 
     async def get_document(self, document_id: int) -> dict[str, Any]:
         document = await super().get_document(document_id)
@@ -63,7 +63,6 @@ class _WithoutOwnDocument:
         text: str,
         top_n: int,
         exclude_tag_id: int | None = None,
-        exclude_doc_id: int | None = None,  # always replaced by the document under test
     ) -> dict[str, set[str]]:
         # The analyzer swallows errors of this call, so remember them here.
         self.outcome = "failed"
@@ -121,20 +120,22 @@ def _current_metadata(
     definitions: Mapping[int, Mapping[str, Any]],
 ) -> Metadata:
     fields: dict[str, str] = {}
-    for entry in document.get("custom_fields") or []:
-        definition = definitions.get(entry.get("field"))
+    entries: list[dict[str, Any]] = document.get("custom_fields") or []
+    for entry in entries:
+        definition = definitions.get(entry["field"])
         # The LLM cannot know document IDs, so links are not scored.
         if definition is None or definition["data_type"] == "documentlink":
             continue
         value = entry.get("value")
         if definition["data_type"] == "select":
-            options = definition["extra_data"].get("select_options", [])
-            labels = {o.get("id"): o.get("label") for o in options if isinstance(o, dict)}
+            options: list[dict[str, Any]] = definition["extra_data"].get("select_options", [])
+            labels = {option.get("id"): option.get("label") for option in options}
             value = labels.get(value, value)
         if text := _comparable(value, definition["data_type"]):
             fields[definition["name"]] = text
+    tag_ids: list[int] = document.get("tags") or []
     return Metadata(
-        tags=[maps["tags"][i] for i in document.get("tags") or [] if i in maps["tags"]],
+        tags=[maps["tags"][i] for i in tag_ids if i in maps["tags"]],
         custom_fields=fields,
         **{field: maps[kind].get(document.get(field) or 0) for field, kind in _SINGLE_FIELDS.items()},
     )
