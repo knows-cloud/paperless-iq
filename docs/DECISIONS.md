@@ -157,7 +157,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 
 **Exceptions:**
 - `MemoriesTab`: memory CRUD (`updateMemory`, `deleteMemory`, `clearMemories`); lifting it would require 4+ extra callback props for no architectural gain; does not feed into `handleSubmit`
-- `AccessControlTab`: its own `/api/piq-users` CRUD (the maintenance actions are callbacks from `SettingsPage`)
+- `AccessControlTab`: its own `/api/piq-users` CRUD, and the metadata backfill button, which calls `api.backfillPayload()` itself (its busy flag and message concern no one else and do not feed into `handleSubmit`; lifting them would add state and props to the already oversized `SettingsPage`). The other maintenance actions are callbacks from `SettingsPage`
 - `FireflyTab`: queries the Firefly rule groups (`useQuery`)
 - `PromptsFieldsTab`: calls the prompt translation; the result goes into `promptText` through the setter prop and is saved by `handleSubmit`
 

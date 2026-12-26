@@ -107,6 +107,19 @@ async def test_backfill_fills_old_payloads_without_embedding(make_store, tmp_pat
 
 
 @pytest.mark.asyncio
+async def test_backfill_warns_and_skips_paperless_when_nothing_is_indexed(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # An unreachable Qdrant reports no documents, like an empty one.
+    store = _qdrant(_LLM(), tmp_path)
+
+    # Reading from this client would raise AttributeError.
+    await backfill_payload(object(), store)  # type: ignore[arg-type]
+
+    assert [r.levelname for r in caplog.records if r.name == "backend.payload_backfill"] == ["WARNING"]
+
+
+@pytest.mark.asyncio
 async def test_backfill_keeps_storage_path_whose_name_is_unknown(tmp_path: Path) -> None:
     store = _chroma(_LLM(), tmp_path)
     await store.upsert(1, "text", {"storage_path": "Archive"})

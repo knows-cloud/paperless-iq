@@ -376,7 +376,7 @@ Lines: 342. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `Pa
 
 One-off job: add ``storage_path`` / ``created`` to chunks indexed without them.
 
-Lines: 40. Public: `backfill_payload()`
+Lines: 43. Public: `backfill_payload()`
 
 ## `backend/pdf_utils.py`
 

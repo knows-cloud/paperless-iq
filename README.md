@@ -213,7 +213,7 @@ Settings are organised into ten tabs:
 | **Automation** | Enable/disable, auto-apply, poll interval, batch size, cron schedule, creation policies |
 | **Appearance** | Mantine primary colour, typography (font family and size), nav icons, UI language, colour scheme (light/dark/auto) |
 | **Memories** | Enable/disable long-term memory, list/edit/delete individual facts, clear all |
-| **Access Control** | Per-user permission flags (including `can_groom`, `can_firefly`), NG admin sync toggle, maintenance actions (reindex, reset tracking) |
+| **Access Control** | Per-user permission flags (including `can_groom`, `can_firefly`), NG admin sync toggle, maintenance actions (reindex, reset tracking, backfill vector metadata) |
 | **Library & Grooming** | Enable grooming, dedup thresholds, mismatch scan schedule and limits |
 | **Firefly III** | Enable module, URL and token, time zone, schedules, rule re-run, counterparty rule group, import status source, CSV data exchange |
 
