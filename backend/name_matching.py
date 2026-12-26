@@ -33,7 +33,9 @@ def _is_near_spelling(a: str, b: str) -> bool:
         return False
     words_a, words_b = a.split(), b.split()
     # A long common rest must not hide one different word ("... Bank" / "... Bahn").
-    return len(words_a) != len(words_b) or all(_ratio(x, y) >= _WORD_THRESHOLD for x, y in zip(words_a, words_b, strict=True))
+    if len(words_a) != len(words_b):
+        return True
+    return all(_ratio(x, y) >= _WORD_THRESHOLD for x, y in zip(words_a, words_b, strict=True))
 
 
 def _words(name: str) -> list[str]:
