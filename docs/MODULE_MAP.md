@@ -364,7 +364,7 @@ Lines: 464. Public: `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry
 
 The one way to compare entity names, for the creation policy and grooming (D-49).
 
-Lines: 98. Public: `normalise_name()`, `name_similarity()`, `resolve_to_existing()`
+Lines: 109. Public: `normalise_name()`, `name_similarity()`, `resolve_to_existing()`
 
 ## `backend/ollama_queue.py`
 

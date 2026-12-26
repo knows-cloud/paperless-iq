@@ -11,6 +11,7 @@ from functools import lru_cache
 # Strict on purpose: a wrong match files a document wrongly, a miss only leaves the field empty.
 _MIN_CHARS_FOR_LETTER = 7
 _MIN_CHARS_FOR_ENDING = 14
+_ENDING_CHARS = 2
 _MIN_SHORT_FORM_CHARS = 3
 # Not "#", "+" or "&": they can be the whole difference between two names.
 _SEPARATORS = re.compile(r"[\s_/\\|.,;:()\[\]\-\u2013\u2014]+")
@@ -47,7 +48,7 @@ def _is_near_word(a: str, b: str) -> bool:
     extra = len(full) - len(short)
     if extra == 0:
         return a == b
-    if extra == 2:
+    if extra == _ENDING_CHARS:
         return len(short) >= _MIN_CHARS_FOR_ENDING and full.startswith(short)
     return (
         extra == 1
