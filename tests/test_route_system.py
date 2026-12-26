@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from typing import Any
+
 import pytest
 
 
@@ -61,6 +65,52 @@ async def test_reindex_without_vector_store_returns_503(app_client) -> None:
 async def test_vector_migrate_without_services_returns_503(app_client) -> None:
     resp = await app_client.post("/api/vector/migrate")
     assert resp.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_payload_backfill_without_services_returns_503(app_client) -> None:
+    resp = await app_client.post("/api/vector/backfill-payload")
+    assert resp.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_payload_backfill_on_store_without_updates_returns_409(app_client, monkeypatch) -> None:
+    from backend.main import app
+
+    monkeypatch.setattr(app.state, "vector_store", object(), raising=False)
+    monkeypatch.setattr(app.state, "paperless_client", object(), raising=False)
+    resp = await app_client.post("/api/vector/backfill-payload")
+    assert resp.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_payload_backfill_starts_the_job(app_client, monkeypatch) -> None:
+    from backend.main import app
+
+    written = asyncio.Event()
+
+    class _Store:
+        async def get_indexed_chunk_counts(self) -> tuple[dict[int, int], dict[int, int]]:
+            return {1: 1}, {1: 1}
+
+        async def set_document_payload(self, doc_id: int, fields: dict[str, Any]) -> None:
+            written.set()
+
+    class _Paperless:
+        async def entity_maps(self, *, refresh: bool = False) -> dict[str, dict[int, str]]:
+            keys = ("tags", "correspondents", "document_types", "custom_fields", "storage_paths")
+            return {key: {} for key in keys}
+
+        async def document_pages(
+            self, params: dict[str, Any], *, timeout: float = 30
+        ) -> AsyncIterator[list[dict[str, Any]]]:
+            yield [{"id": 1, "created": "2024-01-31"}]
+
+    monkeypatch.setattr(app.state, "vector_store", _Store(), raising=False)
+    monkeypatch.setattr(app.state, "paperless_client", _Paperless(), raising=False)
+    resp = await app_client.post("/api/vector/backfill-payload")
+    assert resp.status_code == 200
+    await asyncio.wait_for(written.wait(), timeout=5)
 
 
 # ---------------------------------------------------------------------------

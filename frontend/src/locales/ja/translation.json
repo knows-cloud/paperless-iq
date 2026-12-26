@@ -454,6 +454,8 @@
   "acl.audit.description": "監査ログエントリの自動削除までの保持期間を制御します。",
   "acl.audit.retention.label": "保持期間（日数、最低30日）",
   "acl.audit.retention.description": "デフォルト：180日（6ヶ月）。これより古いエントリは自動的に削除されます。",
+  "acl.maintenance.backfillPayload": "メタデータを補完",
+  "acl.maintenance.backfillPayloadDesc": "再埋め込みなしで、保存パスと文書の日付をベクトルインデックスに追加します。何度実行しても安全です。",
   "acl.maintenance.description": "内部状態を再構築する管理操作です。慎重に使用してください。",
   "acl.maintenance.vectorStore": "ベクトルストア",
   "acl.maintenance.reindexAll": "すべての文書を再インデックス",

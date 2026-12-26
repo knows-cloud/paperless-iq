@@ -129,6 +129,31 @@ Indexing progress is visible on the **Processing** page. For large archives, it 
 
 ---
 
+## Stored metadata
+
+Besides the vector and the passage, every chunk in ChromaDB and Qdrant carries its document's metadata: `document_id`, `title`, `tags_json`, `tag_ids_json`, `correspondent`, `document_type`, `custom_fields_json` and
+
+| Field | Content |
+|-------|---------|
+| `storage_path` | Name of the Paperless storage path, `""` if none |
+| `created` | Document date as `YYYY-MM-DD`, `""` if unknown |
+| `created_ts` | The same date as an integer (Unix seconds at UTC midnight) for range filters; missing if the date is unknown (a backfill does not remove an older value) |
+
+Bedrock KB manages its own metadata.
+
+### Backfilling an existing index
+
+Documents indexed before `storage_path`, `created` and `created_ts` existed do not have them. **Settings → Access Control → Backfill metadata** (or `POST /api/vector/backfill-payload`, permission `can_settings`) adds them **without re-embedding**:
+
+- It runs in the background and logs its progress to the server log (`Payload backfill: …`).
+- If nothing is indexed or the vector store cannot be reached, it logs a warning and changes nothing.
+- It only touches these three fields of documents that are already indexed.
+- Running it again is safe. It overwrites the fields with the current values from Paperless, so it also repairs values that went stale.
+- A storage path whose name Paperless does not return (for example, no permission to list storage paths) is left as stored.
+- Bedrock KB is not supported (HTTP 409).
+
+---
+
 ## Which backend to choose?
 
 **Start with ChromaDB.** It requires nothing beyond the initial setup and works well for thousands of documents. You can always migrate to Qdrant later without re-embedding.

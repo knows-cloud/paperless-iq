@@ -21,6 +21,7 @@ from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService
 from backend.background import spawn
 from backend.database import AsyncSessionLocal, get_session
+from backend.document_meta import document_meta
 from backend.indexing import schedule_reembed
 from backend.manual_analysis import ManualAnalysisService
 from backend.models import MetadataSuggestion
@@ -107,14 +108,20 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         if vs and pc:
             async def _index_bg() -> None:
                 try:
-                    content = await pc.get_document_ocr_text(result.document_id)
+                    doc = await pc.get_document(result.document_id)
+                    content = doc.get("content") or ""
                     if content:
+                        # Not part of the suggestion (date) or possibly unchanged by it
+                        # (path): take both from the patched document.
+                        stored = document_meta(doc, await pc.entity_maps_for(doc))
                         meta = {
                             "title": result.title or "",
                             "tags": result.tags,
                             "correspondent": result.correspondent or "",
                             "document_type": result.document_type or "",
                             "custom_fields": result.custom_fields or {},
+                            "storage_path": stored["storage_path"],
+                            "created": stored["created"],
                         }
                         await schedule_reembed(result.document_id, content, meta, vs, source="approval")
                 except Exception:

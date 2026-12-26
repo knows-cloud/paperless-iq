@@ -12,6 +12,32 @@ function scrollTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function PayloadBackfill() {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function run() {
+    setBusy(true);
+    try {
+      setMsg((await api.backfillPayload()).detail);
+    } catch (e: unknown) {
+      setMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Group gap="sm" mb="md">
+      <Button variant="light" color="teal" size="sm" loading={busy} onClick={run}>
+        {t("acl.maintenance.backfillPayload")}
+      </Button>
+      <Text size="xs" c="dimmed">{msg ?? t("acl.maintenance.backfillPayloadDesc")}</Text>
+    </Group>
+  );
+}
+
 interface Props {
   s: Record<string, unknown>;
   onReindex: () => void;
@@ -265,6 +291,7 @@ export function AccessControlTab({
             {t("acl.maintenance.reindexSince")}
           </Button>
         </Group>
+        <PayloadBackfill />
         <Divider label={t("acl.maintenance.tracking")} labelPosition="left" mb="sm" />
         <Group gap="sm">
           <Button variant="light" color="orange" size="sm" loading={resettingTracking} onClick={onResetTracking}>

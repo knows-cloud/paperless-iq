@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from typing import Any
@@ -12,9 +13,14 @@ import pytest
 
 import backend.indexing as indexing
 import backend.main as m
+import backend.routers.queue as queue
 import backend.routers.system as system
 import backend.scheduler as scheduler
 from backend.paperless_client import PaperlessNGXClient
+from tests.test_route_queue import (
+    _insert,  # pyright: ignore[reportPrivateUsage]
+    _make_suggestion_orm,  # pyright: ignore[reportPrivateUsage]
+)
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -187,6 +193,37 @@ async def test_reindex_document_reuses_entity_maps(monkeypatch) -> None:
     assert lists_read.count("/api/tags/") == 2
     assert [call.args[2]["tags"] for call in schedule.await_args_list] == [
         ["Invoice"], ["Invoice"], ["Receipt"],
+    ]
+
+
+@pytest.mark.asyncio
+async def test_reindex_and_approval_deliver_storage_path_and_date(
+    app_client, db_engine, monkeypatch
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.startswith("/api/documents/"):
+            doc = {"content": "text", "title": "Stored", "storage_path": 4, "created": "2024-01-31"}
+            return httpx.Response(200, json=doc)
+        return _page([{"id": 4, "name": "Archive"}] if path == "/api/storage_paths/" else [])
+
+    schedule = AsyncMock()
+    monkeypatch.setattr(indexing, "schedule_reembed", schedule)
+    monkeypatch.setattr(queue, "schedule_reembed", schedule)
+    pc = _paperless(handler)
+    await indexing._reindex_document(42, object(), pc)
+
+    m.app.state.paperless_client = pc
+    monkeypatch.setattr(m.app.state, "vector_store", object(), raising=False)
+    row = _make_suggestion_orm()
+    await _insert(db_engine, row)
+    assert (await app_client.post(f"/api/queue/{row.id}/approve")).status_code == 200
+    await asyncio.sleep(0.1)  # the approval indexes in the background
+
+    metas = [call.args[2] for call in schedule.await_args_list]
+    assert [(meta["storage_path"], meta["created"]) for meta in metas] == [
+        ("Archive", "2024-01-31"),
+        ("Archive", "2024-01-31"),
     ]
 
 

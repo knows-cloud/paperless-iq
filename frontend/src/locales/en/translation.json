@@ -454,6 +454,8 @@
   "acl.audit.description": "Controls how long audit log entries are retained before automatic deletion.",
   "acl.audit.retention.label": "Retention period (days, minimum 30)",
   "acl.audit.retention.description": "Default: 180 days (6 months). Entries older than this are deleted automatically.",
+  "acl.maintenance.backfillPayload": "Backfill metadata",
+  "acl.maintenance.backfillPayloadDesc": "Adds storage path and document date to the vector index without re-embedding. Safe to run again.",
   "acl.maintenance.description": "Administrative actions that rebuild internal state. Use with care.",
   "acl.maintenance.vectorStore": "Vector store",
   "acl.maintenance.reindexAll": "Reindex all documents",

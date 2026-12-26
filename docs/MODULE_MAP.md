@@ -90,6 +90,12 @@ Discovery business logic, independent of the HTTP routes.
 
 Lines: 119. Public: none
 
+## `backend/document_meta.py`
+
+The metadata a Paperless document brings into the vector store.
+
+Lines: 34. Public: `document_meta()`
+
 ## `backend/eval/__init__.py`
 
 Offline evaluation harness: ``uv run python -m backend.eval retrieval``.
@@ -316,7 +322,7 @@ Lines: 173. Public: `InboxMonitor`, `Scheduler`
 
 Vector-store indexing: initial index, re-embeds, drift re-index (D-22).
 
-Lines: 663. Public: `schedule_reembed()`
+Lines: 576. Public: `schedule_reembed()`
 
 ## `backend/keystore.py`
 
@@ -328,7 +334,7 @@ Lines: 91. Public: `get_machine_key()`
 
 FastAPI application entry point for Paperless IQ.
 
-Lines: 391. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
+Lines: 393. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
 
 ## `backend/manual_analysis.py`
 
@@ -366,6 +372,12 @@ The one client for the Paperless NGX REST API.
 
 Lines: 342. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `PaperlessNGXClient`
 
+## `backend/payload_backfill.py`
+
+One-off job: add ``storage_path`` / ``created`` to chunks indexed without them.
+
+Lines: 43. Public: `backfill_payload()`
+
 ## `backend/pdf_utils.py`
 
 PDF rendering utilities using pypdfium2.
@@ -382,7 +394,7 @@ Lines: 91. Public: `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 152. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 157. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -462,11 +474,17 @@ HTTP routes of Library Grooming: entities, descriptions, dedup and scan.
 
 Lines: 269. Public: `EntityPatch`, `GenerateBody`, `DedupDismissBody`, `MergeBody`, `ScanBody`, `make_router()`
 
+## `backend/routers/maintenance.py`
+
+Maintenance routes for the vector index.
+
+Lines: 47. Public: `make_router()`
+
 ## `backend/routers/queue.py`
 
 HTTP routes of the approval queue: review, tracking and re-analysis.
 
-Lines: 350. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `make_router()`
+Lines: 357. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `make_router()`
 
 ## `backend/routers/settings.py`
 
@@ -526,7 +544,7 @@ Lines: 20. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 415. Public: `Candidate`
+Lines: 431. Public: `Candidate`, `location_date_meta()`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -538,7 +556,7 @@ Lines: 75. Public: `BedrockKnowledgeBaseStore`
 
 Local ChromaDB vector store.
 
-Lines: 321. Public: `ChromaVectorStore`
+Lines: 336. Public: `ChromaVectorStore`
 
 ## `backend/vectors/chunking.py`
 
@@ -550,7 +568,7 @@ Lines: 81. Public: none
 
 Qdrant vector store.
 
-Lines: 511. Public: `QdrantVectorStore`
+Lines: 520. Public: `QdrantVectorStore`
 
 ## `backend/version.py`
 

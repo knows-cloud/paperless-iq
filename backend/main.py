@@ -43,6 +43,7 @@ from backend.rate_limiter import RateLimiter
 from backend.routers.audit import make_router as _make_audit_router
 from backend.routers.documents import make_router as _make_documents_router
 from backend.routers.grooming import make_router as _make_grooming_router
+from backend.routers.maintenance import make_router as _make_maintenance_router
 from backend.routers.queue import make_router as _make_queue_router
 from backend.routers.settings import make_router as _make_settings_router
 from backend.routers.system import make_router as _make_system_router
@@ -388,4 +389,5 @@ app.include_router(_make_settings_router(require_perm))
 app.include_router(_make_users_router(require_perm))
 app.include_router(_make_audit_router(require_perm))
 app.include_router(_make_system_router(require_perm))
+app.include_router(_make_maintenance_router(require_perm))
 mount_frontend(app)

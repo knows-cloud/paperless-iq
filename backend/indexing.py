@@ -16,6 +16,7 @@ from sqlalchemy import select
 from backend.app_state import get_app_state
 from backend.audit_log import AuditLogService
 from backend.database import AsyncSessionLocal
+from backend.document_meta import document_meta
 from backend.models import PaperlessIQConfig
 from backend.ollama_queue import OllamaQueue
 from backend.orm_models import DocumentTrackingORM
@@ -77,8 +78,6 @@ async def _background_index(
 
         # Fetch entity name lookups for metadata enrichment
         maps = await paperless_client.entity_maps(refresh=True)
-        tag_id_to_name, corr_id_to_name = maps["tags"], maps["correspondents"]
-        dt_id_to_name, cf_id_to_name = maps["document_types"], maps["custom_fields"]
 
         # Get total count first for progress tracking
         with suppress(httpx.HTTPStatusError):
@@ -198,23 +197,7 @@ async def _background_index(
                     content = doc.get("content", "")
                     if not content:
                         continue
-                    # Resolve tag/correspondent/doctype/custom-field names for metadata
-                    raw_cfs = doc.get("custom_fields") or []
-                    custom_fields: dict[str, Any] = {}
-                    for cf_entry in raw_cfs:
-                        fid = cf_entry.get("field")
-                        val = cf_entry.get("value")
-                        name = cf_id_to_name.get(fid, "") if fid is not None else ""
-                        if name and val is not None:
-                            custom_fields[name] = val
-                    meta = {
-                        "title": doc.get("title", ""),
-                        "tags": [tag_id_to_name.get(tid, "") for tid in doc_tags if tag_id_to_name.get(tid)],
-                        "tag_ids": doc_tags,
-                        "correspondent": corr_id_to_name.get(doc.get("correspondent") or 0, ""),
-                        "document_type": dt_id_to_name.get(doc.get("document_type") or 0, ""),
-                        "custom_fields": custom_fields,
-                    }
+                    meta = document_meta(doc, maps)
                     pending.append(_process_doc(doc_id, content, meta))
 
                 # Embed this page's documents concurrently (bounded by doc_sem).
@@ -371,8 +354,6 @@ async def _flush_dirty_reembeds(vs: Any, pc: Any) -> None:
     # returns integer IDs for tags/correspondent/document_type; _build_embed_prefix
     # needs names (joining raw ints raises TypeError), so mirror the indexing path.
     maps = await pc.entity_maps(refresh=True)
-    tag_id_to_name, corr_id_to_name = maps["tags"], maps["correspondents"]
-    dt_id_to_name, cf_id_to_name = maps["document_types"], maps["custom_fields"]
 
     logger.info("Re-embed flush: processing %d dirty document(s).", len(dirty_rows))
     flushed = 0
@@ -385,21 +366,7 @@ async def _flush_dirty_reembeds(vs: Any, pc: Any) -> None:
             if not content:
                 continue
             doc_tags = doc.get("tags") or []
-            custom_fields: dict[str, Any] = {}
-            for cf_entry in doc.get("custom_fields") or []:
-                fid = cf_entry.get("field")
-                val = cf_entry.get("value")
-                name = cf_id_to_name.get(fid, "") if fid is not None else ""
-                if name and val is not None:
-                    custom_fields[name] = val
-            meta = {
-                "title": doc.get("title", ""),
-                "tags": [tag_id_to_name.get(tid, "") for tid in doc_tags if tag_id_to_name.get(tid)],
-                "tag_ids": doc_tags,
-                "correspondent": corr_id_to_name.get(doc.get("correspondent") or 0, ""),
-                "document_type": dt_id_to_name.get(doc.get("document_type") or 0, ""),
-                "custom_fields": custom_fields,
-            }
+            meta = document_meta(doc, maps)
             await vs.upsert(doc_id, content, meta)
             async with AsyncSessionLocal() as db:
                 t = await db.get(DocumentTrackingORM, doc_id)
@@ -467,8 +434,6 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
 
     # id→name lookups so the re-embedded vector keeps its D-18 metadata prefix.
     maps = await pc.entity_maps(refresh=True)
-    tag_names, corr_names = maps["tags"], maps["correspondents"]
-    dt_names, cf_names = maps["document_types"], maps["custom_fields"]
 
     checked = reembedded = 0
     params = {"page_size": 100, "ordering": "-modified", "modified__date__gte": cutoff}
@@ -489,23 +454,7 @@ async def _run_content_drift_reindex(app: FastAPI) -> None:
                 content = doc.get("content", "")
                 if not content:
                     continue
-                raw_cfs = doc.get("custom_fields") or []
-                custom_fields: dict[str, Any] = {}
-                for cf_entry in raw_cfs:
-                    fid = cf_entry.get("field")
-                    val = cf_entry.get("value")
-                    name = cf_names.get(fid, "") if fid is not None else ""
-                    if name and val is not None:
-                        custom_fields[name] = val
-                doc_tags = doc.get("tags", [])
-                meta = {
-                    "title": doc.get("title", ""),
-                    "tags": [tag_names.get(tid, "") for tid in doc_tags if tag_names.get(tid)],
-                    "tag_ids": doc_tags,
-                    "correspondent": corr_names.get(doc.get("correspondent") or 0, ""),
-                    "document_type": dt_names.get(doc.get("document_type") or 0, ""),
-                    "custom_fields": custom_fields,
-                }
+                meta = document_meta(doc, maps)
                 try:
                     await schedule_reembed(doc_id, content, meta, vs, source="drift")
                     reembedded += 1
@@ -551,8 +500,6 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
         return
 
     maps = await pc.entity_maps(refresh=True)
-    tag_names, corr_names = maps["tags"], maps["correspondents"]
-    dt_names, cf_names = maps["document_types"], maps["custom_fields"]
 
     checked = reembedded = 0
     try:
@@ -571,22 +518,7 @@ async def _run_tag_drift_reindex(app: FastAPI) -> None:
                 content = doc.get("content", "")
                 if not content:
                     continue
-                raw_cfs = doc.get("custom_fields") or []
-                custom_fields: dict[str, Any] = {}
-                for cf_entry in raw_cfs:
-                    fid = cf_entry.get("field")
-                    val = cf_entry.get("value")
-                    name = cf_names.get(fid, "") if fid is not None else ""
-                    if name and val is not None:
-                        custom_fields[name] = val
-                meta = {
-                    "title": doc.get("title", ""),
-                    "tags": [tag_names.get(tid, "") for tid in doc_tags if tag_names.get(tid)],
-                    "tag_ids": doc_tags,
-                    "correspondent": corr_names.get(doc.get("correspondent") or 0, ""),
-                    "document_type": dt_names.get(doc.get("document_type") or 0, ""),
-                    "custom_fields": custom_fields,
-                }
+                meta = document_meta(doc, maps)
                 try:
                     await schedule_reembed(doc_id, content, meta, vs, source="tag_drift")
                     reembedded += 1
@@ -616,26 +548,7 @@ async def _reindex_document(doc_id: int, vs: VectorStore, pc: PaperlessNGXClient
         return
 
     maps = await pc.entity_maps_for(doc)
-    tag_id_to_name, corr_id_to_name = maps["tags"], maps["correspondents"]
-    dt_id_to_name, cf_id_to_name = maps["document_types"], maps["custom_fields"]
-
-    doc_tags = doc.get("tags", [])
-    raw_cfs = doc.get("custom_fields") or []
-    custom_fields: dict[str, Any] = {}
-    for cf_entry in raw_cfs:
-        fid = cf_entry.get("field")
-        val = cf_entry.get("value")
-        name = cf_id_to_name.get(fid, "") if fid is not None else ""
-        if name and val is not None:
-            custom_fields[name] = val
-    meta = {
-        "title": doc.get("title", ""),
-        "tags": [tag_id_to_name.get(tid, "") for tid in doc_tags if tag_id_to_name.get(tid)],
-        "tag_ids": doc_tags,
-        "correspondent": corr_id_to_name.get(doc.get("correspondent") or 0, ""),
-        "document_type": dt_id_to_name.get(doc.get("document_type") or 0, ""),
-        "custom_fields": custom_fields,
-    }
+    meta = document_meta(doc, maps)
     for _attempt in range(1, 4):
         if queue:
             await queue.await_embed_available()

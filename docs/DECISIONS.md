@@ -53,6 +53,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-43 | The retrieval eval measures the `/api/discover` route | The harness calls the route; never copy retrieval logic into `backend/eval/`. |
 | D-44 | The suggestion eval analyzes through the application's service, blind and read-only | The analyzer must get neither the metadata nor the index entry of the document under test; the harness never writes to Paperless. |
 | D-45 | Similar documents are searched with the head of a document | Never embed a whole document as a search query. |
+| D-46 | Chunk metadata is built in one place and can be updated in place | Build upsert metadata with `document_meta()`; a new payload field must not require re-embedding. |
 
 ---
 
@@ -156,7 +157,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 
 **Exceptions:**
 - `MemoriesTab`: memory CRUD (`updateMemory`, `deleteMemory`, `clearMemories`); lifting it would require 4+ extra callback props for no architectural gain; does not feed into `handleSubmit`
-- `AccessControlTab`: its own `/api/piq-users` CRUD (the maintenance actions are callbacks from `SettingsPage`)
+- `AccessControlTab`: its own `/api/piq-users` CRUD, and the metadata backfill button, which calls `api.backfillPayload()` itself (its busy flag and message concern no one else and do not feed into `handleSubmit`; lifting them would add state and props to the already oversized `SettingsPage`). The other maintenance actions are callbacks from `SettingsPage`
 - `FireflyTab`: queries the Firefly rule groups (`useQuery`)
 - `PromptsFieldsTab`: calls the prompt translation; the result goes into `promptText` through the setter prop and is saved by `handleSubmit`
 
@@ -551,3 +552,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The whole OCR text (up to the context window) went into one embedding call. Models cut it off silently or reject it, and the analyzer then falls back to the full entity lists. Sender and subject are at the top of a document.
 
 **Rule:** Never embed a whole document as a search query. The number of head chunks is a constant in `vectors/base.py`, not a setting.
+
+---
+
+## D-46 · Chunk metadata is built in one place and can be updated in place
+
+**Decision:** `document_meta()` turns a Paperless document into the `upsert()` metadata; `_build_base_meta` shapes the stored per-chunk fields. `storage_path`, `created` and `created_ts` are stored but not part of the embedded prefix (D-18). Chroma and Qdrant can overwrite them with `set_document_payload()`, and a manual backfill job does so for documents indexed earlier.
+
+**Rationale:** The same metadata was assembled in several places, so a new field had to be added to each. A path that omits a field erases it on the next re-embed. Keeping the new fields out of the prefix leaves the vectors unchanged, so no re-index is needed.
+
+**Rule:** Every path that upserts a Paperless document takes its metadata from `document_meta()`. The approval path keeps the approved values and takes only `storage_path` and `created` from it. A field that is only stored goes through `_build_base_meta` and the backfill, not through a forced re-index.

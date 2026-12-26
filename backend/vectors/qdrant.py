@@ -264,6 +264,15 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         except Exception:
             logger.debug("Qdrant delete failed for doc %d", doc_id, exc_info=True)
 
+    async def set_document_payload(self, doc_id: int, fields: dict[str, Any]) -> None:
+        """Merge ``fields`` into the payload of a document's points; no re-embed."""
+        if await self._collection_present():
+            await self._client.set_payload(
+                collection_name=self._collection,
+                payload=fields,
+                points=self._doc_filter(doc_id),
+            )
+
     @staticmethod
     def _norm_score(similarity: float) -> float:
         """Map cosine similarity [-1,1] to the [0,1] score Chroma uses, (cos+1)/2."""

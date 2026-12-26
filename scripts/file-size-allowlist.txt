@@ -5,7 +5,6 @@
 811 backend/approval_queue.py
 651 backend/firefly/planning.py
 1317 backend/grooming.py
-663 backend/indexing.py
 606 backend/routers/system.py
 461 frontend/src/pages/DiscoveryPage.tsx
 735 frontend/src/pages/LibraryPage.tsx
