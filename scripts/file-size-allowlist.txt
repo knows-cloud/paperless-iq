@@ -1,7 +1,7 @@
 # Legacy files over the limit of scripts/check-file-size.py (600 lines Python, 400 TSX).
 # Format: <lines> <path>. Lower a number when the file shrinks, drop the line once it
 # is within the limit. Never raise a number or add a file (D-40).
-796 backend/analyzer.py
+795 backend/analyzer.py
 811 backend/approval_queue.py
 651 backend/firefly/planning.py
 1317 backend/grooming.py

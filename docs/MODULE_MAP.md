@@ -100,7 +100,7 @@ Lines: 34. Public: `document_meta()`
 
 Grooming descriptions and exclusions of entities in the analysis prompt (D-48).
 
-Lines: 131. Public: `EntityHints`, `load_entity_hints()`, `available_section()`, `strip_descriptions()`, `without_excluded()`
+Lines: 133. Public: `EntityHints`, `load_entity_hints()`, `available_section()`, `strip_descriptions()`, `without_excluded()`
 
 ## `backend/eval/__init__.py`
 

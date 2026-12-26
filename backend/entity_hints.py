@@ -83,13 +83,15 @@ async def load_entity_hints(
 
 def available_section(
     hints: Mapping[str, EntityHints],
-    tags: Sequence[str],
-    correspondents: Sequence[str],
-    document_types: Sequence[str],
+    listed: tuple[Sequence[str], Sequence[str], Sequence[str]],
     storage_paths: Sequence[str],
     custom_field_defs: Sequence[Mapping[str, Any]],
 ) -> str:
-    """The "Available:" prompt section, or "" if there is nothing to list."""
+    """The "Available:" prompt section, or "" if there is nothing to list.
+
+    ``listed`` holds the names of tags, correspondents and document types to offer.
+    """
+    tags, correspondents, document_types = listed
     lines = (
         hints["tag"].available_lines("Tags", tags)
         + hints["correspondent"].available_lines("Correspondents", correspondents)
