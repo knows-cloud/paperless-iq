@@ -90,6 +90,12 @@ Discovery business logic, independent of the HTTP routes.
 
 Lines: 119. Public: none
 
+## `backend/document_meta.py`
+
+The metadata a Paperless document brings into the vector store.
+
+Lines: 32. Public: `document_meta()`
+
 ## `backend/eval/__init__.py`
 
 Offline evaluation harness: ``uv run python -m backend.eval retrieval``.
@@ -316,7 +322,7 @@ Lines: 173. Public: `InboxMonitor`, `Scheduler`
 
 Vector-store indexing: initial index, re-embeds, drift re-index (D-22).
 
-Lines: 663. Public: `schedule_reembed()`
+Lines: 576. Public: `schedule_reembed()`
 
 ## `backend/keystore.py`
 
