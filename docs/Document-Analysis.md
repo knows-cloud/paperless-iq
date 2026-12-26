@@ -99,7 +99,7 @@ Three policies control what happens when the LLM suggests a value that doesn't y
 | `existing_only` (default) | The value is replaced by the existing name it stands for (see below). If there is none, it is discarded. |
 | `allow_new` | The value is kept in the suggestion. On approval, Paperless IQ creates the tag / correspondent / document type in Paperless before writing the metadata. |
 
-With `existing_only`, a suggestion counts as an existing name if it differs only in case, accents or a small spelling detail ("Invoices" → "Invoice"), with the same numbers. Correspondents also match short and full names ("Example" ↔ "Example Insurance Ltd.") if one is the beginning of the other, word for word. If two names match equally well, the value is discarded. A short name can belong to a different organisation that starts with the same words, so check this before you rely on auto-apply.
+With `existing_only`, a suggestion counts as an existing name if it differs only in case, accents, umlauts written as ae/oe/ue, separators ("Home-Office" → "Home Office") or a small spelling detail in a longer word ("Invoices" → "Invoice"), with the same numbers. An extra, missing or different word never matches. Correspondents also match short and full names ("Example" ↔ "Example Insurance Ltd.") if one is the beginning of the other, word for word. If two names match equally well, the value is discarded. A short name can belong to a different organisation that starts with the same words, so check this before you rely on auto-apply.
 
 Set per entity type in **Settings → Metadata Rules**. Suggested-but-new values are visually flagged in the queue (yellow) so you can review them before approving.
 

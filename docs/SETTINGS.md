@@ -297,7 +297,7 @@ documents indexed before these fields were stored, until you run the metadata ba
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
 | Tag policy | `tag_creation_policy` | `existing_only` | `existing_only` = only existing tags; a near spelling is assigned to the existing one. `allow_new` = LLM may propose new ones. |
-| Correspondent policy | `correspondent_creation_policy` | `existing_only` | As above, for correspondents. |
+| Correspondent policy | `correspondent_creation_policy` | `existing_only` | As above, for correspondents. Also matches short and full names ("Example" ↔ "Example Insurance Ltd."). A short name can belong to a different organisation with the same first words, and auto-apply writes the match without review. |
 | Document-type policy | `doctype_creation_policy` | `existing_only` | As above, for document types. |
 | Storage-path policy | `storage_path_creation_policy` | `existing_only` | As above, for storage paths. |
 

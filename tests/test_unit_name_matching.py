@@ -37,6 +37,41 @@ def test_resolve_normalises_and_accepts_only_near_spellings(name: str, existing:
     assert resolve_to_existing(name, candidates) == existing
 
 
+@pytest.mark.parametrize(
+    ("name", "existing"),
+    [
+        # an extra word
+        ("Tax not deductible household expenses", "Tax deductible household expenses"),
+        ("Insurance documents", "Insurance documents B"),
+        ("Health insurance contracts UK", "Health insurance contracts"),
+        # one different part of a path or hyphenated name
+        ("Archive/Household/Insurance/Car", "Archive/Household/Insurance/Cat"),
+        ("Insurance-contracts-car", "Insurance-contracts-cat"),
+        # one different word in a longer name
+        ("Insurance Julia", "Insurance Julian"),
+        ("Contract Anna", "Contract Hanna"),
+        # nothing but separators is no name
+        ("-", "/"),
+    ],
+)
+def test_resolve_refuses_a_different_word(name: str, existing: str) -> None:
+    assert resolve_to_existing(name, [existing]) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "existing"),
+    [
+        ("Beispiel Buero", "Beispiel Büro"),
+        ("Beispiel Büro", "Beispiel Buero"),
+        ("Example-Insurance", "Example Insurance"),
+        ("Householdinsurance", "Household insurance"),
+        ("Insurance/Contracts", "Insurance/Contract"),
+    ],
+)
+def test_resolve_ignores_separators_and_written_out_umlauts(name: str, existing: str) -> None:
+    assert resolve_to_existing(name, [existing]) == existing
+
+
 def test_resolve_prefers_the_exact_name_and_refuses_to_guess() -> None:
     assert resolve_to_existing("koln", ["Köln", "Koln"]) == "Koln"
     assert resolve_to_existing("KÖLN ", ["Köln", "Koln"]) is None

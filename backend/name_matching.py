@@ -6,13 +6,17 @@ import re
 import unicodedata
 from collections.abc import Callable, Sequence
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 # High on purpose: a wrong match files a document wrongly, a miss only leaves the field empty.
-_NAME_THRESHOLD = 0.93
-_WORD_THRESHOLD = 0.85
+_WORD_THRESHOLD = 0.93
 _MIN_SHORT_FORM_CHARS = 3
+# Not "#", "+" or "&": they can be the whole difference between two names.
+_SEPARATORS = re.compile(r"[\s_/\\|.,;:()\[\]\-\u2013\u2014]+")
+_UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
 
 
+@lru_cache(maxsize=4096)
 def normalise_name(name: str) -> str:
     """Casefold, strip, and fold diacritics for name comparison."""
     nfkd = unicodedata.normalize("NFKD", name.strip().casefold())
@@ -27,15 +31,36 @@ def name_similarity(a: str, b: str) -> float:
     return _ratio(normalise_name(a), normalise_name(b))
 
 
-def _is_near_spelling(a: str, b: str) -> bool:
-    """Same numbers, nearly the same text and, at equal word count, no different word."""
-    if re.findall(r"\d+", a) != re.findall(r"\d+", b) or _ratio(a, b) < _NAME_THRESHOLD:
-        return False
-    words_a, words_b = a.split(), b.split()
-    # A long common rest must not hide one different word ("... Bank" / "... Bahn").
-    if len(words_a) != len(words_b):
+@lru_cache(maxsize=4096)
+def _spell_out(name: str) -> str:
+    """``normalise_name``, but with umlauts written out, so that "Büro" equals "Buero"."""
+    return normalise_name(unicodedata.normalize("NFC", name).casefold().translate(_UMLAUTS))
+
+
+def _is_near_word(a: str, b: str) -> bool:
+    if a == b:
         return True
-    return all(_ratio(x, y) >= _WORD_THRESHOLD for x, y in zip(words_a, words_b, strict=True))
+    matcher = SequenceMatcher(None, a, b)
+    # The first two are cheap upper bounds of ratio().
+    return all(
+        ratio() >= _WORD_THRESHOLD for ratio in (matcher.real_quick_ratio, matcher.quick_ratio, matcher.ratio)
+    )
+
+
+def _is_near_spelling(a: str, b: str) -> bool:
+    """Same numbers and word for word nearly the same; extra or missing words never match.
+
+    Only the division into words may differ, if the letters are identical.
+    """
+    if re.findall(r"\d+", a) != re.findall(r"\d+", b):
+        return False
+    words_a = [word for word in _SEPARATORS.split(a) if word]
+    words_b = [word for word in _SEPARATORS.split(b) if word]
+    if not words_a or not words_b:
+        return False
+    if len(words_a) != len(words_b):
+        return "".join(words_a) == "".join(words_b)
+    return all(map(_is_near_word, words_a, words_b))
 
 
 def _words(name: str) -> list[str]:
@@ -59,15 +84,15 @@ def resolve_to_existing(name: str, candidates: Sequence[str], *, short_forms: bo
         if candidate.casefold() == folded:
             return candidate
 
-    wanted = normalise_name(name)
+    wanted, spelled_out = normalise_name(name), _spell_out(name)
     rules: list[Callable[[str], bool]] = [
-        lambda other: other == wanted,
-        lambda other: _is_near_spelling(wanted, other),
+        lambda other: normalise_name(other) == wanted,
+        lambda other: _is_near_spelling(spelled_out, _spell_out(other)),
     ]
     if short_forms:
-        rules.append(lambda other: _is_short_form(wanted, other))
-    normalised = {candidate: normalise_name(candidate) for candidate in candidates}
+        rules.append(lambda other: _is_short_form(wanted, normalise_name(other)))
+    unique = dict.fromkeys(candidates)
     for matches in rules:
-        if hits := [candidate for candidate, other in normalised.items() if matches(other)]:
+        if hits := [candidate for candidate in unique if matches(candidate)]:
             return hits[0] if len(hits) == 1 else None
     return None
