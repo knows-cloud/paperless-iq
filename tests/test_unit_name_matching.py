@@ -72,9 +72,41 @@ def test_resolve_ignores_separators_and_written_out_umlauts(name: str, existing:
     assert resolve_to_existing(name, [existing]) == existing
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Anmeldebestätigung", "Abmeldebestätigung"),
+        ("Gewerbeanmeldung", "Gewerbeabmeldung"),
+        ("Wertpapierkaufsabrechnung", "Wertpapierverkaufsabrechnung"),
+        ("Arbeitsunfähigkeitsbescheinigung", "Arbeitsfähigkeitsbescheinigung"),
+        ("Immobilienkaufvertrag", "Immobilienverkaufvertrag"),
+        ("Sozialversicherungsbeitragspflicht", "Sozialversicherungsbeitragspflichtfrei"),  # more than an ending
+        ("Atypical", "Typical"),  # the added letter is the first one
+    ],
+)
+def test_resolve_refuses_a_long_word_with_another_meaning(first: str, second: str) -> None:
+    assert resolve_to_existing(first, [second]) is None
+    assert resolve_to_existing(second, [first]) is None
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Einkommenssteuer", "Einkommensteuer"),
+        ("Krankenversicherungen", "Krankenversicherung"),
+        ("Contracts", "Contract"),
+    ],
+)
+def test_resolve_accepts_an_added_letter_or_ending(first: str, second: str) -> None:
+    assert resolve_to_existing(first, [second]) == second
+    assert resolve_to_existing(second, [first]) == first
+
+
 def test_resolve_prefers_the_exact_name_and_refuses_to_guess() -> None:
     assert resolve_to_existing("koln", ["Köln", "Koln"]) == "Koln"
     assert resolve_to_existing("KÖLN ", ["Köln", "Koln"]) is None
+    # dots dropped and umlaut written out point to different names
+    assert resolve_to_existing("Müller", ["Muller", "Mueller"]) is None
 
 
 @pytest.mark.parametrize(

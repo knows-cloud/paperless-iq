@@ -8,8 +8,9 @@ from collections.abc import Callable, Sequence
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-# High on purpose: a wrong match files a document wrongly, a miss only leaves the field empty.
-_WORD_THRESHOLD = 0.93
+# Strict on purpose: a wrong match files a document wrongly, a miss only leaves the field empty.
+_MIN_CHARS_FOR_LETTER = 7
+_MIN_CHARS_FOR_ENDING = 14
 _MIN_SHORT_FORM_CHARS = 3
 # Not "#", "+" or "&": they can be the whole difference between two names.
 _SEPARATORS = re.compile(r"[\s_/\\|.,;:()\[\]\-\u2013\u2014]+")
@@ -38,12 +39,20 @@ def _spell_out(name: str) -> str:
 
 
 def _is_near_word(a: str, b: str) -> bool:
-    if a == b:
-        return True
-    matcher = SequenceMatcher(None, a, b)
-    # The first two are cheap upper bounds of ratio().
-    return all(
-        ratio() >= _WORD_THRESHOLD for ratio in (matcher.real_quick_ratio, matcher.quick_ratio, matcher.ratio)
+    """Equal, one letter added inside or after a long word, or an ending of two after a very long one.
+
+    A changed or a first letter never matches: it can reverse a compound ("Anmeldung" / "Abmeldung").
+    """
+    short, full = sorted((a, b), key=len)
+    extra = len(full) - len(short)
+    if extra == 0:
+        return a == b
+    if extra == 2:
+        return len(short) >= _MIN_CHARS_FOR_ENDING and full.startswith(short)
+    return (
+        extra == 1
+        and len(short) >= _MIN_CHARS_FOR_LETTER
+        and any(full[:i] + full[i + 1 :] == short for i in range(1, len(full)))
     )
 
 
@@ -76,8 +85,8 @@ def _is_short_form(a: str, b: str) -> bool:
 def resolve_to_existing(name: str, candidates: Sequence[str], *, short_forms: bool = False) -> str | None:
     """The candidate that ``name`` stands for, or None if there is none or more than one.
 
-    Tried in this order: same name ignoring case, same normalised name, near spelling and,
-    with ``short_forms``, short versus full name ("Example" / "Example Ltd").
+    Tried in this order: same name ignoring case, same normalised name or umlauts written out,
+    near spelling and, with ``short_forms``, short versus full name ("Example" / "Example Ltd").
     """
     folded = name.casefold()
     for candidate in candidates:
@@ -86,7 +95,8 @@ def resolve_to_existing(name: str, candidates: Sequence[str], *, short_forms: bo
 
     wanted, spelled_out = normalise_name(name), _spell_out(name)
     rules: list[Callable[[str], bool]] = [
-        lambda other: normalise_name(other) == wanted,
+        # One step, so that "Müller" does not pick between "Muller" and "Mueller".
+        lambda other: normalise_name(other) == wanted or _spell_out(other) == spelled_out,
         lambda other: _is_near_spelling(spelled_out, _spell_out(other)),
     ]
     if short_forms:
