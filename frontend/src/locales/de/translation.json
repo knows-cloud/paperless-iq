@@ -589,7 +589,7 @@
   "grooming.error": "Fehler: {msg}",
   "grooming.settings.general.title": "Allgemein",
   "grooming.settings.general.enabled.label": "Pflege aktivieren",
-  "grooming.settings.general.enabled.tip": "Zeigt die Bibliotheksseite für Benutzer mit der Bibliotheks-Berechtigung. Deaktivieren blendet die Bibliothek für alle Benutzer aus.",
+  "grooming.settings.general.enabled.tip": "Zeigt die Bibliotheksseite für Benutzer mit der Bibliotheks-Berechtigung. Deaktivieren blendet die Bibliothek für alle Benutzer aus. Solange aktiviert, sendet jede Analyse zudem die Entitätsbeschreibungen an das LLM, speichert sie im Prompt und bietet ausgeschlossene Entitäten nicht an.",
   "grooming.settings.general.entityTypes.label": "Zu pflegende Entitätstypen",
   "grooming.settings.general.entityTypes.tip": "Wählen Sie, welche Paperless-Entitätstypen die Bibliotheksseite verwaltet.",
   "grooming.settings.descriptions.title": "Beschreibungsgenerierung",

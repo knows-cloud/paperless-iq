@@ -43,8 +43,8 @@ class EntityHints:
 
     def bare_name(self, value: str) -> str:
         """``value`` without the description, if the model copied a whole list entry."""
-        name, _, rest = value.partition(_SEPARATOR)
-        return name if rest and self.descriptions.get(name) == rest else value
+        # Compare whole entries: names and descriptions may contain the separator themselves.
+        return next((n for n, d in self.descriptions.items() if value == f"{n}{_SEPARATOR}{d}"), value)
 
 
 async def load_entity_hints(
@@ -59,7 +59,14 @@ async def load_entity_hints(
         return nothing
     try:
         async with AsyncSessionLocal() as db:
-            rows = (await db.execute(select(EntityDescriptionORM))).scalars().all()
+            # Only these columns: whole rows would load every embedding on each analysis.
+            columns = (
+                EntityDescriptionORM.entity_type,
+                EntityDescriptionORM.entity_id,
+                EntityDescriptionORM.description,
+                EntityDescriptionORM.excluded,
+            )
+            rows = (await db.execute(select(*columns))).all()
     except Exception:
         logger.warning("Failed to load entity descriptions; proceeding without them.", exc_info=True)
         return nothing

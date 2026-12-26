@@ -589,7 +589,7 @@
   "grooming.error": "Errore: {msg}",
   "grooming.settings.general.title": "Generale",
   "grooming.settings.general.enabled.label": "Abilita gestione",
-  "grooming.settings.general.enabled.tip": "Mostra la pagina Biblioteca agli utenti con il permesso Biblioteca. Disabilitare nasconde la Biblioteca a tutti gli utenti.",
+  "grooming.settings.general.enabled.tip": "Mostra la pagina Biblioteca agli utenti con il permesso Biblioteca. Disabilitare nasconde la Biblioteca a tutti gli utenti. Finché è abilitata, ogni analisi invia inoltre le descrizioni delle entità al LLM, le salva nel prompt e non propone le entità escluse.",
   "grooming.settings.general.entityTypes.label": "Tipi di entità da gestire",
   "grooming.settings.general.entityTypes.tip": "Seleziona quali tipi di entità Paperless gestisce la pagina Biblioteca.",
   "grooming.settings.descriptions.title": "Generazione descrizioni",

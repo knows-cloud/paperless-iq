@@ -12,6 +12,7 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from backend.analyzer import DocumentAnalyzer
+from backend.entity_hints import EntityHints
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import EntityDescriptionORM
 from backend.paperless_client import PaperlessNGXClient
@@ -171,3 +172,10 @@ async def test_unreadable_library_does_not_stop_the_analysis(monkeypatch: pytest
     await _analyze(provider)
 
     assert "Tags: Inbox, Insurance, Club, Hidden" in _available(provider.prompt)
+
+
+def test_copied_entry_is_reduced_when_name_and_description_contain_the_separator() -> None:
+    hints = EntityHints(descriptions={"Example Bank — Savings": "statements — yearly"})
+
+    assert hints.bare_name("Example Bank — Savings — statements — yearly") == "Example Bank — Savings"
+    assert hints.bare_name("Example Bank — Savings") == "Example Bank — Savings"
