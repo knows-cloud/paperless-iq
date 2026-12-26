@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import backend.eval.__main__ as cli
@@ -51,12 +52,20 @@ def _use_stack(monkeypatch, vector_store, provider) -> None:
     monkeypatch.setattr(cli, "build_stack", _build_stack)
 
 
-async def test_fixture_run_is_reproducible(tmp_path, monkeypatch, capsys, session_factory):
+async def _use_fixture_stack(monkeypatch, tmp_path) -> None:
     provider = _FakeProvider()
     store = ChromaVectorStore(provider, persist_directory=str(tmp_path / "chroma"))
     for doc in json.loads((FIXTURES / "documents.json").read_text(encoding="utf-8")):
         await store.upsert(doc["id"], doc["text"], {"title": doc["title"]})
     _use_stack(monkeypatch, store, provider)
+
+
+def _report(out_dir: Path):
+    return json.loads(next(out_dir.glob("retrieval-*.json")).read_text(encoding="utf-8"))
+
+
+async def test_fixture_run_is_reproducible(tmp_path, monkeypatch, capsys, session_factory):
+    await _use_fixture_stack(monkeypatch, tmp_path)
 
     tables = []
     for run in ("first", "second"):
@@ -67,7 +76,7 @@ async def test_fixture_run_is_reproducible(tmp_path, monkeypatch, capsys, sessio
     assert tables[0] == tables[1]
     assert "boat" not in tables[0]  # no question text in the shareable table
 
-    report = json.loads(next((tmp_path / "second").glob("retrieval-*.json")).read_text(encoding="utf-8"))
+    report = _report(tmp_path / "second")
     assert report["metrics"] == {
         "recall@1": 0.75,
         "recall@3": 0.75,
@@ -80,6 +89,31 @@ async def test_fixture_run_is_reproducible(tmp_path, monkeypatch, capsys, sessio
     assert [case["phrase_in_context"] for case in report["cases"]] == [True, True, False, None]
     async with session_factory() as db:
         assert await db.scalar(select(func.count()).select_from(ConversationSessionORM)) == 0
+
+
+async def test_only_the_question_line_is_ignored_in_the_context(tmp_path, monkeypatch, session_factory):
+    """The question may also occur in a passage; only its copy at the end of the message must not count."""
+    await _use_fixture_stack(monkeypatch, tmp_path)
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text(
+        '{"question": "notice period", "expected_doc_ids": [101], "expected_phrase": "notice period is three"}\n'
+        '{"question": "moon landing", "expected_doc_ids": [101], "expected_phrase": "moon landing"}\n'
+    )
+
+    assert await cli.run_retrieval(cases, tmp_path, top_n=5) == 0
+    assert [case["phrase_in_context"] for case in _report(tmp_path)["cases"]] == [True, False]
+
+
+async def test_failed_session_delete_keeps_the_results(tmp_path, monkeypatch, caplog, session_factory):
+    def _locked(_table):
+        raise OperationalError("DELETE", {}, Exception("database is locked"))
+
+    await _use_fixture_stack(monkeypatch, tmp_path)
+    monkeypatch.setattr("backend.discovery.router.sa_delete", _locked)
+
+    assert await cli.run_retrieval(FIXTURES / "discovery_cases.jsonl", tmp_path, top_n=5) == 0
+    assert len(_report(tmp_path)["cases"]) == 4
+    assert caplog.text.count("could not delete session") == 4
 
 
 async def test_failed_search_is_reported_per_case(tmp_path, monkeypatch, capsys, session_factory):

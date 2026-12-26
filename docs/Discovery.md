@@ -151,7 +151,7 @@ docker compose exec paperless-iq python -m backend.eval retrieval \
 In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (defaults: `data/eval/discovery_cases.jsonl` and `data/eval/results/`). `--top-n` defaults to 5, the value the web page sends.
 
 - Each case costs at least one LLM call, plus embeddings and possibly reranking.
-- Long-term memory is off during a run, and the sessions the run creates are deleted.
+- Long-term memory is off during a run, and the sessions the run creates are deleted. If a delete fails, the run goes on and logs a warning with the session ID; like any other session, that one can later be turned into long-term memories.
 - With the local Chroma store, run it while no indexing is running.
 
 ### Output

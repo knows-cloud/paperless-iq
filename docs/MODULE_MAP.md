@@ -100,13 +100,13 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 99. Public: `build_stack()`, `run_retrieval()`, `main()`
+Lines: 101. Public: `build_stack()`, `run_retrieval()`, `main()`
 
 ## `backend/eval/retrieval.py`
 
 Discovery retrieval evaluation: send cases through ``POST /api/discover`` and score them (D-43).
 
-Lines: 210. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
+Lines: 211. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
 
 ## `backend/firefly/__init__.py`
 

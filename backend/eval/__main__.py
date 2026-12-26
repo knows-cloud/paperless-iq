@@ -38,6 +38,8 @@ _RECORDED_SETTINGS = {
     "rerank_method",
     "rerank_model",
     "rerank_top_k",
+    "target_language",
+    "discovery_system_prompt",
 }
 
 

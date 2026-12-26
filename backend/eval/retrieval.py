@@ -150,15 +150,16 @@ async def _run_case(
     result.retrieved_doc_ids = [source["document_id"] for source in data["sources"]]
     result.correct_citation = _cites_expected(result.answer, result.retrieved_doc_ids, case.expected_doc_ids)
     if case.expected_phrase is not None:
-        # The question is part of the same message and must not count as a hit.
-        context = recorder.context.replace(case.question, "")
+        # The message ends with the question, which must not count as a hit.
+        context = recorder.context.removesuffix(case.question)
         result.phrase_in_context = _normalise(case.expected_phrase) in _normalise(context)
 
     # The route stored a session; remove it, or it would later be turned into long-term memories.
-    if data["session_id"]:
-        deleted = await client.delete(f"/api/discover/sessions/{data['session_id']}")
-        if deleted.is_error:
-            logger.warning("Case %d: could not delete session %s", number, data["session_id"])
+    if session_id := data["session_id"]:
+        try:
+            (await client.delete(f"/api/discover/sessions/{session_id}")).raise_for_status()
+        except Exception:  # ASGITransport re-raises the route's errors; they must not cost the run
+            logger.warning("Case %d: could not delete session %s", number, session_id, exc_info=True)
     return result
 
 
