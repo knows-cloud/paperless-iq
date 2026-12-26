@@ -8,6 +8,7 @@ import logging
 import os
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from typing import Any, cast
 
 from backend.models import SearchResult
@@ -91,6 +92,20 @@ def _build_embed_prefix(metadata: dict[str, Any]) -> str:  # pyright: ignore[rep
     return "\n".join(prefix_parts) + "\n\n" if prefix_parts else ""
 
 
+def location_date_meta(metadata: Mapping[str, Any]) -> dict[str, Any]:
+    """``storage_path``, ``created`` (ISO date) and ``created_ts`` (Unix seconds at
+    UTC midnight, for range filters; absent without a date) of a stored chunk."""
+    fields: dict[str, Any] = {"storage_path": metadata.get("storage_path") or "", "created": ""}
+    try:
+        # Paperless sends a date, older versions a datetime with the date in front.
+        day = date.fromisoformat(str(metadata.get("created") or "")[:10])
+    except ValueError:
+        return fields
+    fields["created"] = day.isoformat()
+    fields["created_ts"] = int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp())
+    return fields
+
+
 def _build_base_meta(doc_id: int, metadata: dict[str, Any]) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
     """Per-chunk payload fields stored by every backend (shared shape).
 
@@ -107,6 +122,7 @@ def _build_base_meta(doc_id: int, metadata: dict[str, Any]) -> dict[str, Any]:  
         "correspondent": metadata.get("correspondent") or "",
         "document_type": metadata.get("document_type") or "",
         "custom_fields_json": json.dumps(metadata.get("custom_fields") or {}),
+        **location_date_meta(metadata),
     }
 
 

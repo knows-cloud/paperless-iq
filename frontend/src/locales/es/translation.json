@@ -454,6 +454,8 @@
   "acl.audit.description": "Controla cuánto tiempo se conservan las entradas del registro de auditoría antes de la eliminación automática.",
   "acl.audit.retention.label": "Período de retención (días, mínimo 30)",
   "acl.audit.retention.description": "Predeterminado: 180 días (6 meses). Las entradas más antiguas se eliminan automáticamente.",
+  "acl.maintenance.backfillPayload": "Completar metadatos",
+  "acl.maintenance.backfillPayloadDesc": "Añade la ruta de almacenamiento y la fecha del documento al índice vectorial sin volver a generar embeddings. Se puede repetir sin riesgo.",
   "acl.maintenance.description": "Acciones administrativas que reconstruyen el estado interno. Usar con cuidado.",
   "acl.maintenance.vectorStore": "Almacén vectorial",
   "acl.maintenance.reindexAll": "Reindexar todos los documentos",

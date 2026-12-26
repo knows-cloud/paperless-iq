@@ -454,6 +454,8 @@
   "acl.audit.description": "Controlla per quanto tempo le voci del log di audit vengono conservate prima dell’eliminazione automatica.",
   "acl.audit.retention.label": "Periodo di conservazione (giorni, minimo 30)",
   "acl.audit.retention.description": "Predefinito: 180 giorni (6 mesi). Le voci più vecchie vengono eliminate automaticamente.",
+  "acl.maintenance.backfillPayload": "Completa i metadati",
+  "acl.maintenance.backfillPayloadDesc": "Aggiunge il percorso di archiviazione e la data del documento all'indice vettoriale senza ricalcolare gli embedding. Si può ripetere senza rischi.",
   "acl.maintenance.description": "Azioni amministrative che ricostruiscono lo stato interno. Usare con cautela.",
   "acl.maintenance.vectorStore": "Archivio vettoriale",
   "acl.maintenance.reindexAll": "Reindicizza tutti i documenti",

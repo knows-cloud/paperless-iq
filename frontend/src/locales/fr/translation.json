@@ -454,6 +454,8 @@
   "acl.audit.description": "Contrôle la durée de conservation des entrées du journal d’audit avant suppression automatique.",
   "acl.audit.retention.label": "Période de conservation (jours, minimum 30)",
   "acl.audit.retention.description": "Par défaut : 180 jours (6 mois). Les entrées plus anciennes sont supprimées automatiquement.",
+  "acl.maintenance.backfillPayload": "Compléter les métadonnées",
+  "acl.maintenance.backfillPayloadDesc": "Ajoute le chemin de stockage et la date du document à l'index vectoriel sans recalculer les embeddings. Peut être relancé sans risque.",
   "acl.maintenance.description": "Actions administratives qui reconstruisent l’état interne. À utiliser avec précaution.",
   "acl.maintenance.vectorStore": "Magasin vectoriel",
   "acl.maintenance.reindexAll": "Réindexer tous les documents",

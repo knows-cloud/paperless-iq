@@ -76,6 +76,11 @@ class VectorStore(Protocol):
         """Remove a document embedding by document ID."""
         ...
 
+    async def set_document_payload(self, doc_id: int, fields: dict[str, Any]) -> None:
+        """Overwrite these stored fields on a document's chunks without
+        re-embedding. Bedrock KB cannot and does not have this method."""
+        ...
+
     async def query(self, text: str, top_n: int) -> list[SearchResult]:
         """Return the top-N most semantically similar documents."""
         ...

@@ -454,6 +454,8 @@
   "acl.audit.description": "Steuert wie lange Protokolleinträge vor der automatischen Löschung aufbewahrt werden.",
   "acl.audit.retention.label": "Aufbewahrungsfrist (Tage, Minimum 30)",
   "acl.audit.retention.description": "Standard: 180 Tage (6 Monate). Ältere Einträge werden automatisch gelöscht.",
+  "acl.maintenance.backfillPayload": "Metadaten nachtragen",
+  "acl.maintenance.backfillPayloadDesc": "Trägt Speicherpfad und Dokumentdatum ohne Neu-Einbettung in den Vektorindex ein. Kann gefahrlos wiederholt werden.",
   "acl.maintenance.description": "Administrative Aktionen die den internen Zustand neu aufbauen. Mit Vorsicht verwenden.",
   "acl.maintenance.vectorStore": "Vektorspeicher",
   "acl.maintenance.reindexAll": "Alle Dokumente neu indizieren",

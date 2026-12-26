@@ -104,6 +104,7 @@ _PROTECTED_ENDPOINTS: list[tuple[str, str]] = [
     ("POST", "/api/reindex"),
     ("POST", "/api/reindex/since"),
     ("POST", "/api/vector/migrate"),
+    ("POST", "/api/vector/backfill-payload"),
     ("POST", "/api/tracking/reset"),
     ("POST", "/api/tracking/reset-rejected"),
     ("GET", "/api/tracking/stats"),

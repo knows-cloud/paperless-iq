@@ -144,6 +144,21 @@ class ChromaVectorStore(_EmbeddingBackedStore):
             except Exception:
                 pass
 
+    async def set_document_payload(self, doc_id: int, fields: dict[str, Any]) -> None:
+        """Merge ``fields`` into the metadata of a document's chunks; no re-embed."""
+        loop = asyncio.get_running_loop()
+        existing = await loop.run_in_executor(
+            None, lambda: self._collection.get(where={"document_id": doc_id}, include=[])
+        )
+        ids = existing["ids"]
+        if ids:
+            await loop.run_in_executor(
+                None,
+                lambda: self._collection.update(
+                    ids=ids, metadatas=[fields] * len(ids),  # pyright: ignore[reportArgumentType]  # chromadb stubs are invariant
+                ),
+            )
+
     async def _search(
         self,
         query: str | list[float],

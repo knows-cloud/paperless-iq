@@ -29,4 +29,6 @@ def document_meta(
         "correspondent": maps["correspondents"].get(doc.get("correspondent") or 0, ""),
         "document_type": maps["document_types"].get(doc.get("document_type") or 0, ""),
         "custom_fields": custom_fields,
+        "storage_path": maps["storage_paths"].get(doc.get("storage_path") or 0, ""),
+        "created": doc.get("created"),
     }
