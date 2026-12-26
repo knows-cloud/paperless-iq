@@ -275,7 +275,9 @@ Ships **OFF**. Adds latency proportional to `rerank_top_k × passage length`.
 
 Hybrid strategy for suggesting tags/correspondents/types: vector similarity to past
 documents, with a frequency-based fallback. The document being analyzed never counts as
-one of its own similar documents.
+one of its own similar documents. Similar documents are searched with the first three chunks
+of its text (sender, subject), split by the [Chunking](#chunking-all-backends) settings, so
+each analysis makes up to three query embedding calls.
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|

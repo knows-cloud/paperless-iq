@@ -526,7 +526,7 @@ Lines: 20. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 399. Public: `Candidate`
+Lines: 415. Public: `Candidate`
 
 ## `backend/vectors/bedrock_kb.py`
 
