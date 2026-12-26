@@ -364,7 +364,7 @@ Lines: 412. Public: `SuggestionORM`, `AuditLogORM`, `DocumentTrackingORM`, `Sett
 
 The one client for the Paperless NGX REST API.
 
-Lines: 341. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `PaperlessNGXClient`
+Lines: 342. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `PaperlessNGXClient`
 
 ## `backend/pdf_utils.py`
 
