@@ -594,6 +594,6 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Rationale:** A case-insensitive exact match dropped plurals, missing umlauts and short company names. The match is applied without review when `auto_apply` is on, so it errs towards an empty field. One different or extra word can reverse a name ("deductible" / "not deductible"), so a ratio over the whole name is not used. Short forms are limited to correspondents: "Tax" and "Tax return" are different tags. Entity vectors are not compared: they embed type, name and description, so a threshold against a bare name has no measured meaning.
 
-**Known limit:** Two words of about eight letters or more that differ in one letter still match, although they can be different names. The short-form step cannot tell an abbreviation from another organisation that starts with the same words ("Example" / "Example Bank", if only one of them exists).
+**Known limit:** A word of seven or more letters still matches the same word with one letter added or missing (a plural, but possibly another name), and from fifteen letters also with one letter changed. The short-form step cannot tell an abbreviation from another organisation that starts with the same words ("Example" / "Example Bank", if only one of them exists).
 
 **Rule:** Compare entity names only through `name_matching.py`. Never pick one of several matches.
