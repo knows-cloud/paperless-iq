@@ -12,5 +12,8 @@ data/
 docs/*_PLAN.md
 .vscode/
 
-# Claude Code agent worktrees / local state
-.claude/
+# Claude Code: only the shared commands and settings are tracked; worktrees,
+# settings.local.json and other local state stay ignored
+**/.claude/*
+!/.claude/commands/
+!/.claude/settings.json
