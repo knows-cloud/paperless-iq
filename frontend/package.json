@@ -15,7 +15,8 @@
     "lint": "eslint src --max-warnings=0",
     "knip": "knip",
     "jscpd": "jscpd",
-    "check:i18n": "node scripts/check-i18n.mjs"
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "i18n:add": "node scripts/i18n-add.mjs"
   },
   "dependencies": {
     "@mantine/core": "^9.9.1",

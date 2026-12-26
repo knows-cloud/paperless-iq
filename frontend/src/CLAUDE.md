@@ -3,9 +3,12 @@
 General rules: root `CLAUDE.md`.
 
 - HTTP calls go through `api.ts`.
-- Strings: `const { t } = useTranslation()`, never a module-level `t` import. Add every key
-  to all 6 files in `locales/` (`en de fr es it ja`), then `npm run check:i18n`.
+- Strings: `const { t } = useTranslation()`, never a module-level `t` import.
   Placeholders use single braces (`{name}`); no ICU plural syntax.
+- New keys: `npm run i18n:add -- <key> "English" --de "…" --fr "…" --es "…" --it "…" --ja "…"`
+  (the `--` matters) instead of editing the 6 files in `locales/`, then `npm run check:i18n`.
+  Languages left out get the English text and are listed in `locales/i18n-todo.json`;
+  translating one later needs `--force`, which also removes it from the list.
 - Settings fields with a tooltip use `components/InfoLabel.tsx`.
 - `pages/SettingsPage.tsx` owns the form state and `handleSubmit` (save order: D-13).
   `pages/settings/*Tab.tsx` receive values and setters as props (D-10). Don't add queries

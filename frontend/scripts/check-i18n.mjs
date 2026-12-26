@@ -34,7 +34,8 @@ function getKeys(obj, prefix = "") {
   });
 }
 
-const langs = readdirSync(LOCALES_DIR);
+// Directories only: i18n-add.mjs keeps i18n-todo.json next to them.
+const langs = readdirSync(LOCALES_DIR).filter(n => statSync(join(LOCALES_DIR, n)).isDirectory());
 const reference = JSON.parse(
   readFileSync(join(LOCALES_DIR, REFERENCE_LANG, "translation.json"), "utf8")
 );

@@ -226,7 +226,7 @@ Tab components (`settings/*.tsx`):
 - `i18n.ts` initialises **react-i18next** with `i18next-browser-languagedetector`. Resources are the per-language JSON files under `locales/<lang>/translation.json` (single `translation` namespace, 6 languages, identical key sets).
 - Components consume strings via the `useTranslation()` hook (`const { t } = useTranslation()`) — never a module-level `t` import. Interpolation uses single braces (`t("key", { name })`) via `interpolation: { prefix: "{", suffix: "}" }`.
 - Language is **client-side only**: the detector reads/writes localStorage key `piq_lang` (falls back to browser locale, then `en`). There is no backend language field — switching via `i18n.changeLanguage` re-renders live, no reload, no API round-trip.
-- Adding a string means adding the key to **all 6** locale files; `npm run check:i18n` (`scripts/check-i18n.mjs`) enforces key parity in CI.
+- Adding a string means adding the key to **all 6** locale files; `npm run check:i18n` (`scripts/check-i18n.mjs`) enforces key parity in CI. `npm run i18n:add` (`scripts/i18n-add.mjs`) writes a new key to all of them; languages without a translation get the English text and are listed in `locales/i18n-todo.json`.
 
 ---
 
