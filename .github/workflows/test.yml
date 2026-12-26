@@ -61,6 +61,9 @@ jobs:
       - name: No getattr() on the config
         run: scripts/check-config-getattr.sh
 
+      - name: Module map is up to date
+        run: python3 scripts/gen-module-map.py --check
+
       - name: Dead code check (vulture)
         run: uv run vulture
 

@@ -1,6 +1,6 @@
-"""System HTTP routes: health, version, status, reindex, vector migration,
-Paperless webhook and deferred re-embeds.
+"""System routes: health, status, reindex, vector migration, webhook, re-embeds.
 
+Includes ``/api/version``, the Paperless webhook and the deferred re-embeds.
 ``main.py`` includes the router returned by :func:`make_router`, passing in
 ``require_perm``.
 """

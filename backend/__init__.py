@@ -1,1 +1,1 @@
-# Paperless IQ backend package
+"""Paperless IQ backend package."""

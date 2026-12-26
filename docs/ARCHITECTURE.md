@@ -34,28 +34,20 @@ graph TD
 
 ## 2. Backend Modules
 
+The list of backend modules (summary, size, public names) is generated from the code: [`docs/MODULE_MAP.md`](https://github.com/knows-cloud/paperless-iq/blob/main/docs/MODULE_MAP.md) (D-41). This section holds only what the code does not show at a glance.
+
 ### `backend/main.py`
 The FastAPI application entry-point. Contains:
 - Logging setup, the `FastAPI` app and one `include_router` per router module; no route handlers or loops (D-33)
 - `lifespan()` — startup/shutdown: **fail-closed auth guard** (refuse to start without `PAPERLESS_URL`, D-24), Alembic migrations, settings seed, launch of the background tasks
 - The CORS, auth and rate-limit middleware
 
-The settings instance `_settings_svc` lives in `settings_service.py`, so `main.py`, `permissions.py`, `indexing.py`, `scheduler.py`, `discovery/router.py`, `routers/grooming.py`, `routers/settings.py`, `routers/system.py` and `routers/users.py` share it.
-
-### `backend/permissions.py`, `backend/frontend_static.py`, `backend/version.py`
-- `permissions.py` — `require_perm(*perms)` (route dependency), `_check_can_access()` (base check of the auth middleware) and `_MODULE_PERMS` (permissions tied to a module switch)
-- `frontend_static.py` — `mount_frontend(app)` serves the built SPA; call it after all routers, its route catches every path
-- `version.py` — `_get_app_version()`
+The one settings instance, `_settings_svc`, lives in `settings_service.py`; import it from there.
 
 ### `backend/routers/`
-Each module exposes `make_router(require_perm)` (`documents.py` also takes the app, for its routes without a `Request`); `main.py` includes the router.
-- `documents.py` — `/api/documents*` (list, tags, preview, page count, content update), `/api/analyze*`, `/api/ollama/vision-support` and `/api/paperless/*` (entity lists, connection test); `_paperless_list()` maps `PaperlessNGXClient.list_all` errors to HTTP responses
-- `queue.py` — `/api/queue*` (enqueue, list, approve/reject, bulk, empty, re-analyze) and `/api/tracking/*`
-- `grooming.py` — `/api/grooming/*` (entities, description generation, dedup, merge, mismatch scan), all behind `can_groom`
-- `settings.py` — `GET`/`PUT /api/settings` (a save rebuilds providers, stores and the inbox poller), `/api/config/export` and `/import`, `/api/translate-prompt`, all behind `can_settings`; `/api/theme` needs no extra permission
-- `users.py` — `/api/auth/login`, `/logout`, `/me` (login upserts the `user_permissions` row) and `/api/piq-users*` (own permissions; listing and editing need `can_settings`)
-- `audit.py` — `/api/audit` (query) and `/api/audit/export` (`can_settings`)
-- `system.py` — `/health`, `/api/version`, `/api/status`, `/api/reindex` and `/api/reindex/since`, `/api/vector/migrate`, `/api/webhook/register` and `/api/webhook/paperless`, `/api/embeddings/pending` and `/api/embeddings/refresh`
+Each module exposes `make_router(require_perm)` (`documents.py` also takes the app, for its routes without a `Request`); `main.py` includes the router. Grooming routes need `can_groom`; settings, config export/import and prompt translation need `can_settings`. A settings save rebuilds providers, stores and the inbox poller.
+
+`frontend_static.mount_frontend(app)` must be called after all routers: its route catches every path.
 
 ### `backend/indexing.py`
 - `_background_index(paperless_client, vector_store, config, queue)` — embeds every processed document that is not in the store yet; `_heal_dim_mismatch()` resets the store first when the embedding dimension changed
@@ -72,20 +64,15 @@ All background loops; `lifespan()` creates the tasks.
 - `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 
 ### `backend/discovery/`
-- `router.py` — `make_router(require_perm)`: `GET /api/search`, `POST /api/discover` (RAG chat), session close and the `/api/memories` CRUD, all behind `can_discover`; `main.py` includes it
-- `service.py` — `_extract_memories_from_session(session, ...)` extracts and deduplicates memories; called from explicit session close (`router.py`) and from `_session_expiry_loop`
-- `prompts.py` — the default Discovery system prompt (overridden by the `discovery_system_prompt` setting)
+All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Memory extraction (`_extract_memories_from_session`) is called from explicit session close and from `_session_expiry_loop`. The `discovery_system_prompt` setting overrides the default system prompt.
 
 **Session management rule:**
 - HTTP route handlers receive `session: AsyncSession = Depends(get_session)` — the session lifecycle is managed by FastAPI's dependency injection.
 - Background tasks and lifespan code use `async with AsyncSessionLocal() as db` — they run outside a request context.
 - Never use `AsyncSessionLocal()` inside a route handler and never use `Depends(get_session)` in a background task.
 
-### `backend/app_state.py`
-`AppState` (typed dataclass of the shared runtime objects and background tasks) and `get_app_state(app)`, a view on `app.state` (D-30).
-
 ### `backend/paperless_client.py`
-`PaperlessNGXClient` — the Paperless NGX REST client (D-15). One connection pool, created in `lifespan()` and closed on shutdown. `get_document`, `get_document_ocr_text`, `get_document_bytes`, `get_document_preview`, `get_documents_page` / `count_documents` / `document_pages` (document queries), `user_pages`, `ping`, `list_workflows` / `save_workflow`, `patch_document`, `bulk_edit_documents`, `create_entity` / `delete_entity`, `list_all(entity, fields)` (follows pagination), `entity_pages` (raw items page by page), `list_entities` / `list_entities_with_map` / `list_custom_field_definitions` (uncached), `entity_maps()` (`id → name` including custom fields, cached 60 s; `refresh=True` skips the cache), `entity_maps_for(document)` (reloads them when the document uses an unknown ID). Non-2xx responses raise `httpx.HTTPStatusError`. The module functions `request_token` / `find_users_as` serve the login in `auth.py`: they run with the user's credentials and return the raw response.
+`PaperlessNGXClient` is the one Paperless NGX REST client (D-15): one connection pool, created in `lifespan()` and closed on shutdown. `list_all` follows pagination; `list_entities*` and `list_custom_field_definitions` are uncached; `entity_maps()` is cached for 60 s (`refresh=True` skips it) and `entity_maps_for(document)` reloads on an unknown ID. Non-2xx responses raise `httpx.HTTPStatusError`. The module functions `request_token` / `find_users_as` serve the login in `auth.py`: they run with the user's credentials and return the raw response.
 
 ### `backend/analyzer.py`
 `DocumentAnalyzer` — the core intelligence pipeline.
@@ -100,16 +87,7 @@ Key responsibilities:
 OCR text is already included in the Paperless NGX `GET /api/documents/{id}/` metadata response (`content` field). The analyzer reuses `doc_meta["content"]` directly — it does **not** make a second `GET /api/documents/{id}/content/` call.
 
 ### `backend/providers/`
-Four provider adapters that all implement `protocols.LLMProvider`:
-
-| Module | Provider | Notes |
-|--------|----------|-------|
-| `ollama_provider.py` | Ollama | Single `AsyncClient` instance (singleton per provider object); request queue via `ollama_queue.py` |
-| `bedrock.py` | Amazon Bedrock | Lazy boto3 runtime client; cached until `ExpiredTokenException`, then invalidated + retried once |
-| `anthropic_provider.py` | Anthropic | Thin wrapper around `anthropic.AsyncAnthropic` |
-| `openai_provider.py` | OpenAI | Thin wrapper around `openai.AsyncOpenAI` |
-
-All blocking (boto3) calls use `loop.run_in_executor(None, fn)` with `asyncio.get_running_loop()`.
+The adapters implement `protocols.LLMProvider`. Ollama requests are queued through `ollama_queue.py`; client reuse and blocking calls: see §5.
 
 ### `backend/protocols.py`
 `LLMProvider`, `VectorStore`, and `Reranker` as `typing.Protocol` (structural subtyping). Implementations are not required to inherit from these — they just need to match the method signatures. This keeps the adapters decoupled.
@@ -133,12 +111,7 @@ Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_
 `make_vector_store(config, embed_provider, concurrency, providers)` — single construction point for all three backends. Wires search-tuning knobs (overfetch, min-score, chunking, HNSW, reranker) consistently. Never construct a store class directly in `main.py` (see D-20).
 
 ### `backend/rerankers.py`
-`Reranker` implementations wired into the shared query post-processing path:
-- `LLMReranker` — listwise prompt to the configured chat provider; no new deps
-- `LocalCrossEncoderReranker` — sentence-transformers cross-encoder; **optional** dep (`pip install 'paperless-iq[rerank-local]'`); torch imported lazily on first call
-- `BedrockReranker` — Bedrock Rerank API; reuses existing Bedrock credentials
-
-`build_reranker(config, providers)` factory; ships disabled (`rerank_enabled=False`).
+`Reranker` implementations wired into the shared query post-processing path, built by `build_reranker(config, providers)`; ships disabled (`rerank_enabled=False`). The local cross-encoder needs an **optional** dependency (`pip install 'paperless-iq[rerank-local]'`) and imports torch lazily on first call.
 
 ### `backend/vector_migrate.py`
 `migrate_embeddings(src, dst)` / `migrate_memories(src, dst)` — copies stored vectors from one backend to another without re-embedding. Used by the settings-reload auto-migration and by `POST /api/vector/migrate`.
@@ -161,7 +134,7 @@ Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_
 Module-level `_generate_lock` / `_scan_lock` (plain `asyncio.Lock`s — single-process app) serialise the two background operations; status dicts back the polled `/status` endpoints.
 
 ### `backend/orm_models.py`
-SQLAlchemy 2 ORM declarations. Nine tables:
+SQLAlchemy 2 ORM declarations. Core tables (the `firefly_*` tables are described below):
 
 | Table | Purpose |
 |-------|---------|
@@ -175,7 +148,7 @@ SQLAlchemy 2 ORM declarations. Nine tables:
 | `entity_descriptions` | Per-entity description + embedding vector (JSON) + scan bookkeeping (D-21) |
 | `grooming_dismissals` | Permanent rejection memory for dedup pairs and scan actions (D-23) |
 
-Schema changes are applied by **Alembic** (`backend/alembic/`) at startup — `_run_alembic_migrations()` self-heals pre-Alembic and stale-revision databases by stamping the live-schema baseline before upgrading.
+Schema changes are applied by **Alembic** (`backend/alembic/`) at startup — `run_migrations()` in `db_migrate.py` self-heals pre-Alembic and stale-revision databases by stamping the live-schema baseline before upgrading.
 
 ### `backend/models.py`
 Pydantic v2 models. Separate from ORM models — the API serialises Pydantic, persistence uses ORM. Mapping is explicit (`from_attributes=True`).
@@ -183,26 +156,8 @@ Pydantic v2 models. Separate from ORM models — the API serialises Pydantic, pe
 ### `backend/settings_service.py`
 Loads `PaperlessIQConfig` from the database; falls back to `PIQ_*` env vars on first run. After the first UI save the database value is canonical. Credentials are Fernet-encrypted before storage (via `providers/encryption.py` + `SECRET_KEY`).
 
-### `backend/approval_queue.py` / `backend/inbox_monitor.py`
-`ApprovalQueue` — methods to list, approve, reject, and bulk-action suggestions, handling entity creation when `allow_new` policies are active.
-`InboxMonitor` — fetches documents tagged with the inbox tag that haven't been seen before.
-
 ### `backend/firefly/` (optional module, D-28)
 Firefly III integration, off unless `firefly_enabled`. `client.py` — async Firefly III API client (`httpx`, base URL + Personal Access Token, pagination, error mapping that never echoes the token; `put_group` enforces `group_title` for multi-split updates). `orders.py` — pure export parsers (`PARSERS` registry; first: Amazon Order History Reporter items CSV), order-id normalisation (`-`/`.`), money parsing to `Decimal`. `service.py` — shop profiles, uploads (sha256 no-op on re-upload, per-item dedup key) and order summary; tables `firefly_shop_profiles` / `firefly_uploads` / `firefly_order_items` (migration 006, deletes are explicit because SQLite does not enforce `ON DELETE CASCADE` here). Uploads are sent as JSON text (≤ 5 MB), not multipart, so no form-parsing dependency is needed. Matching (read-only towards Firefly): `matcher.py` parses Firefly groups (order numbers from description/notes, local booking date in `firefly_timezone`) and groups orders ↔ debits that reference each other; `splitter.py` distributes debits over order lines (largest-remainder rounding, so splits always sum exactly; exact subset-sum for split and partial shipments, proportional fallback with a deviation code); `mapping.py` resolves categories (`asin` → longest `shop_category_prefix` → `keyword` rule, optional LLM fallback constrained to existing Firefly categories via `output_schema`); `proposals.py` runs it all and upserts `firefly_proposals` (one per Firefly group; only `pending` rows are recomputed or removed). Rules live in `firefly_category_rules` (migration 007). `review.py` (Steps 5–6): split edits on pending proposals (remembering the rule's suggestion), status changes approve / reject / reset (approving turns edited splits into `learned` ASIN rules; proposals with an uncategorised split cannot be approved), random sample for bulk approval (5 %, min 10, max 30, `secrets.SystemRandom`; more than one corrected sample proposal stops it and reports the responsible rules), and the only two Firefly writes: **apply** (re-reads the group, refuses if it changed since matching, stores the full group as `original_json`, then one `PUT` that updates the existing journal in place — keeping `external_id`/import hash so the bank importer still sees a duplicate — and adds one split per further item, tags `{prefix}:split` + `{prefix}:{shop}`, `apply_rules`/`fire_webhooks` false) and **revert** (`PUT` with only the original journal and its original fields; Firefly's `GroupUpdateService` deletes journals missing from the request). Both run one group at a time in the module's single background job slot (`JobRunner`, shared with matching) and write an audit-log event (`firefly_apply`, `firefly_revert`, `…_failed`, `firefly_approve` …). The run is a background task (`JobRunner` in `routes/context.py`, own session per D-05, one run at a time). `router.py` — `make_router(get_config, require_perm, get_llm)`, mounted under `/api/firefly`; module routes require `firefly_enabled` (404 otherwise) and `can_firefly` (migration 005). It only composes `routes/`, one module per area, each with its request models and a `register(router, ctx)`; the call order is the route registration order. `routes/context.py` holds what they share: `FireflyContext` (created once per `make_router` call: injected dependencies, job slot, caches, category/account/budget-rule helpers) and `client_from_config`, which route modules call as `context.client_from_config` so tests patch one place. Approving also learns `shop_category_prefix` rules: a shop category path corrected at least twice, always to the same category, becomes a `learned` prefix rule (manual rules are never changed). `firefly_rematch_cron` re-runs matching through the job slot (rules only, no LLM). `counterparties.py` (Step 8): counterparty → category/tags mapping kept **in Firefly** as one rule group (`firefly_counterparty_group`), one rule per (category, tags) with triggers `has_no_category` + `account_id` (strict; ID lists chunked to the 255-character trigger limit as `(1)`, `(2)` …). Writes are diff-based (create/update/delete only what changed, serialised by a lock); rules of another shape in the group are reported as foreign and never touched. Accounts deliberately left without a rule are the only thing stored in PIQ (`firefly_counterparty_ignores`, migration 008). A one-time CSV import replaces the mapping after a dry run; *apply to existing bookings* uses Firefly's rule-group `test` (count) and `trigger` endpoints. A single account's existing bookings are backfilled separately (D-29): saving a rule returns the number of its uncategorised bookings (`uncategorised`), and `POST /counterparties/{id}/backfill` (confirmed category, optional journal ids) writes category and tags through `uncategorised.py`, adds an audit entry and runs the budget rules; 409 if the rule's category changed. `uncategorised.py` (Step 9): withdrawals/deposits without a category, suggestions from the counterparty rules or (on request, `firefly_llm_fallback`) the LLM, bulk categorise that re-reads each group and only sets the category of still-uncategorised listed journals (journals are listed by id so none is dropped, `apply_rules` false), optional *remember as counterparty rule*; new counterparties = active accounts used recently with neither rule nor ignore mark. `importer_status.py` (Step 10): status from a JSON document or one Prometheus instant query for the `<prefix>*` textfile metrics (no redirects, 64 KB cap, whitelisted fields, metric prefix validated, consent/failed/stale warnings). `aliases.py` (Step 11): canonical counterparties — `piq:alias` / `piq:pattern` / `piq:exclude` lines in the Firefly account notes (rest of the notes kept, 32 KB limit checked; aliases unique per account type), rename (old name becomes an alias), duplicate suggestions (`normkey`: card prefixes, legal forms, order numbers, umlauts; short keys only on whole words), matching after the import (`plan_matches`: merges and renames by alias, card-prefix variant or pattern, also across expense/revenue; D-32), and merge (re-reads the source's groups, re-targets only the source side of each split by journal id, folds spellings and the counterparty rule into the target, deletes the source only when Firefly reports it empty); merges run in the job slot, on demand or as part of the automation. A merge categorises nothing; its job stats list, per target with a rule, the moved bookings without category (`backfill`) for the UI to offer, including those moved before a failure. Own asset/liability accounts carry aliases only (unique across all types); card prefixes are the Firefly user preference `piq_card_prefixes`. `automation.py` (Step 12): description and split rules (`firefly_automation_rules`, migration 009) without user regexes — split templates compile to literal text plus a fixed amount group, placeholders separated by a letter, at most six; every write is logged with the original group (`firefly_automation_log`) for undo; the pipeline (descriptions → re-run rule groups → splits → optional spelling/pattern merge and rename) runs in the job slot, as a dry run, on demand or via `firefly_automation_cron`. Order import (`orders.py`): columns detected by alias names (unit or total price, `;`/`,`), otherwise the upload returns the header and the UI asks for a `column_map`; import errors carry a code for translation. All writes add audit events (`firefly_counterparty`, `firefly_categorise`). Frontend: `pages/FireflyPage.tsx` (tabs Shop orders / Proposals / Item rules / Counterparties / Review / Automation / Status), settings tab `pages/settings/FireflyTab.tsx`. User guide: `docs/Firefly.md`.
-
-### Infrastructure and helper modules
-- `background.py`: `spawn(coro)` starts a fire-and-forget task, keeps a reference to it and logs what it did not handle
-- `database.py`: async SQLAlchemy engine, `AsyncSessionLocal`, the `get_session` dependency and the ORM `Base`
-- `db_migrate.py`: `run_migrations()`, the Alembic upgrade run at startup
-- `auth.py`: signed session tokens, login rate limit, webhook secret check, Paperless-ngx admin check (see §6)
-- `keystore.py`: `get_machine_key()`; the `SECRET_KEY` env var, else a key generated once in `/data/.secret_key`
-- `audit_log.py`: `AuditLogService` records, queries, exports and cleans up audit entries
-- `rate_limiter.py`: in-memory token bucket per client IP, applied by a middleware in `main.py`
-- `provider_registry.py`: `build_providers()` / `ProviderRegistry`, one provider per role (`llm`, `embed`, `rerank`)
-- `ollama_queue.py`: priority queue that serialises Ollama requests
-- `manual_analysis.py`: `ManualAnalysisService`, single-document analysis with per-run provider/model overrides
-- `pdf_utils.py`: PDF page count and page rendering (`pypdfium2`)
-- `translation.py`: `TranslationService` (LLM translation with a disk cache); currently only tests import it
 
 ---
 
@@ -353,6 +308,7 @@ This means every save is a full replacement — the backend receives the complet
 ## 6. Security
 
 ### Credentials
+- The machine key (`keystore.py`) is the `SECRET_KEY` env var, else a key generated once in `/data/.secret_key`.
 - LLM API keys and Bedrock secrets are Fernet-encrypted with `SECRET_KEY` before being stored in SQLite. Plaintext never appears in logs or API responses.
 - Bedrock `__KEEP__` sentinel: the frontend sends `"__KEEP__"` for secret sub-fields that weren't changed; the backend retains the existing encrypted value.
 - `PAPERLESS_TOKEN` is stored in the environment only (not in the settings DB) and injected at request time.
