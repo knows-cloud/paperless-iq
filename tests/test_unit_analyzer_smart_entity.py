@@ -138,3 +138,21 @@ async def test_neighbours_below_min_score_leave_only_the_fallback_lists() -> Non
     assert "Most similar curated documents" not in provider.prompt
     assert "Neighbour Value" not in provider.prompt
     assert "Tags: Club\n" in provider.prompt
+
+
+@pytest.mark.asyncio
+async def test_failing_examples_block_falls_back_to_the_full_lists(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _broken(*_: Any) -> str:
+        raise TypeError("unexpected payload")
+
+    monkeypatch.setattr("backend.analyzer.similar_examples_block", _broken)
+    provider = _CapturingProvider()
+    store = QdrantVectorStore(provider, url=":memory:", collection_name="analyzer_broken")
+    await store.upsert(8, "annual insurance invoice", {"correspondent": "Neighbour Value"})
+    client = PaperlessNGXClient("http://paperless.example.com", "x", transport=httpx.MockTransport(_paperless))
+    config = _config().model_copy(update={"frequency_fallback_count": 1})
+
+    await DocumentAnalyzer(provider, client, config, "ollama", vector_store=store).analyze(7)
+
+    assert "Most similar curated documents" not in provider.prompt
+    assert "Tags: Club, Bank, Archive\n" in provider.prompt

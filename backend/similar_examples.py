@@ -9,11 +9,12 @@ from typing import Any
 from backend.vectors import SimilarDocument
 
 # Titles and long-text custom fields of other documents must not flood the prompt.
+# Never applied to entity names: the model could propose a cut name as a new one.
 _MAX_VALUE_CHARS = 120
 
 
 def _one_line(value: object) -> str:
-    return " ".join(str(value).split())[:_MAX_VALUE_CHARS]
+    return " ".join(str(value).split())
 
 
 def _ranked(values: Iterable[str]) -> list[tuple[str, int]]:
@@ -61,9 +62,10 @@ def _custom_values(fields: Mapping[str, Any], definitions: Mapping[str, Mapping[
         if definition["data_type"] == "select":
             # Paperless stores the option ID; the model has to answer with the label.
             options: list[dict[str, Any]] = (definition.get("extra_data") or {}).get("select_options", [])
-            value = {o.get("id"): o.get("label") for o in options}.get(stored, stored)
+            # No dict lookup: a stale index entry can hold a list, which is unhashable.
+            value = next((o.get("label") for o in options if o.get("id") == stored), stored)
         if value is not None and str(value).strip():
-            parts.append(f"{name}: {_one_line(value)}")
+            parts.append(f"{name}: {_one_line(value)[:_MAX_VALUE_CHARS]}")
     return parts
 
 
@@ -79,7 +81,7 @@ def similar_examples_block(
     lines = [heading]
     for number, doc in enumerate(documents, start=1):
         labelled = (
-            ("title", doc.title),
+            ("title", doc.title[:_MAX_VALUE_CHARS]),
             ("correspondent", doc.correspondent),
             ("document type", doc.document_type),
             ("tags", ", ".join(doc.tags)),

@@ -520,7 +520,7 @@ Lines: 458. Public: `SettingsService`
 
 Similar documents as ranked examples and vote counts in the analysis prompt (D-47).
 
-Lines: 97. Public: `entity_shortlists()`, `similar_examples_block()`
+Lines: 99. Public: `entity_shortlists()`, `similar_examples_block()`
 
 ## `backend/translation.py`
 

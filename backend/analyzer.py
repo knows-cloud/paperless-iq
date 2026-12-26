@@ -451,6 +451,7 @@ class DocumentAnalyzer:
         # Smart entity selection: use vector similarity + frequency fallback
         tags, correspondents, document_types = all_tags, all_correspondents, all_document_types
         similar: list[SimilarDocument] = []
+        examples = ""
         if (
             self._config.smart_entity_selection
             and self._vector_store is not None
@@ -466,6 +467,7 @@ class DocumentAnalyzer:
                     exclude_tag_id=self._config.inbox_tag_id, exclude_doc_id=(doc_meta or {}).get("id"),
                     min_score=self._config.similar_docs_min_score,
                 )
+                examples = similar_examples_block(similar, custom_field_defs) if similar else ""
                 # Hybrid: entities from similar docs + top-N frequent as fallback
                 fallback_n = self._config.frequency_fallback_count
                 tags, correspondents, document_types = entity_shortlists(
@@ -479,9 +481,7 @@ class DocumentAnalyzer:
             except Exception:
                 logger.warning("Smart entity selection failed; falling back to full lists.", exc_info=True)
 
-        sections: list[str] = []
-        if similar:
-            sections.append(similar_examples_block(similar, custom_field_defs))
+        sections: list[str] = [examples] if examples else []
 
         available_lines: list[str] = []
         if tags:

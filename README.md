@@ -131,7 +131,7 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 
 ### AI Metadata Analysis
 - **Automatic metadata suggestions** — document OCR text or vision-transcribed content is sent to an LLM which returns structured metadata: title, tags, correspondent, document type, storage path, and custom fields
-- **Smart entity selection** — vector similarity finds similar previously-processed documents and sends only the relevant subset of tags / correspondents / types to the LLM, reducing prompt size and improving accuracy
+- **Smart entity selection** — vector similarity finds similar previously-processed documents, lists them in the prompt as examples (title, correspondent, type, tags, storage path, date, custom field values) and narrows the tag / correspondent / type lists to theirs plus the most used ones
 - **Per-field instructions** — tell the LLM exactly how to populate each metadata field
 - **Per-document-type prompt overrides** — different prompt templates for invoices vs. contracts vs. letters
 - **New value detection** — suggested values that don't exist in Paperless-NGX are highlighted; creation policies control whether they can be created on approval
@@ -375,6 +375,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 |----------|---------|---------|
 | `PIQ_SMART_ENTITY_SELECTION` | `true` | Use vector similarity for entity pre-selection |
 | `PIQ_SIMILAR_DOCS_COUNT` | `10` | Similar documents to retrieve for entity selection |
+| `PIQ_SIMILAR_DOCS_MIN_SCORE` | `0.0` | Minimum dense similarity (0–1) of a similar document used as an example; `0.0` = off |
 | `PIQ_FREQUENCY_FALLBACK_COUNT` | `20` | Top-N frequent entities used as fallback |
 | `PIQ_TAG_CREATION_POLICY` | `existing_only` | `existing_only` or `allow_new` |
 | `PIQ_CORRESPONDENT_CREATION_POLICY` | `existing_only` | `existing_only` or `allow_new` |

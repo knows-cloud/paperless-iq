@@ -55,3 +55,19 @@ def test_shortlists_rank_by_votes_then_add_the_fallbacks() -> None:
 
     assert entity_shortlists(documents, ["y", "z"], ["A"], []) == (["x", "y", "z"], ["A", "B"], ["T"])
     assert entity_shortlists([], ["z"], [], ["T"]) == (["z"], [], ["T"])
+
+
+def test_block_never_cuts_an_entity_name() -> None:
+    tags = [f"Example Category {n:02}" for n in range(1, 11)]
+    name = "Example " + "x" * 120
+
+    block = similar_examples_block([_doc(name, tags)], [])
+
+    assert f"1. correspondent: {name} | tags: {', '.join(tags)}\n" in block
+    assert f"  Correspondent {name}: 1 of 1" in block
+
+
+def test_stale_list_value_of_a_select_field_does_not_raise() -> None:
+    block = similar_examples_block([_doc(custom_fields={"Interval": [5]})], _DEFINITIONS)
+
+    assert "1. Interval: [5]" in block

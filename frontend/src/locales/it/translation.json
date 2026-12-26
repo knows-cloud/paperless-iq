@@ -411,7 +411,7 @@
   "metadataRules.similarDocsMinScore.description": "I documenti simili sotto questo valore (0–1) non vengono usati come esempi. 0 = disattivato.",
   "metadataRules.similarDocsMinScore.label": "Similarità minima degli esempi",
   "metadataRules.title": "Selezione intelligente delle entità",
-  "metadataRules.description": "Quando attivo, Paperless IQ trova documenti elaborati simili a quello analizzato e invia solo le loro etichette, corrispondenti e tipi all’LLM come candidati. Riduce la dimensione del prompt e migliora significativamente la precisione.",
+  "metadataRules.description": "Quando attivo, Paperless IQ trova documenti elaborati simili a quello analizzato e li invia all’LLM come esempi (titolo, corrispondente, tipo, etichette, percorso di archiviazione, data e valori dei campi personalizzati). Al posto degli elenchi completi, come candidati vengono proposti le loro etichette, corrispondenti e tipi, oltre a quelli più usati.",
   "metadataRules.similarDocs.label": "Documenti simili da considerare",
   "metadataRules.similarDocs.description": "Quanti documenti elaborati simili usare per i candidati delle entità.",
   "metadataRules.frequencyFallback.label": "Conteggio fallback per frequenza",

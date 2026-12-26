@@ -411,7 +411,7 @@
   "metadataRules.similarDocsMinScore.description": "Similar documents scoring below this (0–1) are not used as examples. 0 = off.",
   "metadataRules.similarDocsMinScore.label": "Minimum similarity of examples",
   "metadataRules.title": "Smart Entity Selection",
-  "metadataRules.description": "When enabled, Paperless IQ finds processed documents similar to the one being analyzed and sends only their tags, correspondents, and types to the LLM as candidates. This reduces prompt size and significantly improves suggestion accuracy.",
+  "metadataRules.description": "When enabled, Paperless IQ finds processed documents similar to the one being analyzed and sends them to the LLM as examples (title, correspondent, type, tags, storage path, date and custom field values). Their tags, correspondents and types, plus the most used ones, are offered as candidates instead of the full lists.",
   "metadataRules.similarDocs.label": "Similar documents to consider",
   "metadataRules.similarDocs.description": "How many similar processed documents to draw entity candidates from.",
   "metadataRules.frequencyFallback.label": "Frequency fallback count",
