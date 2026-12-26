@@ -55,6 +55,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-45 | Similar documents are searched with the head of a document | Never embed a whole document as a search query. |
 | D-46 | Chunk metadata is built in one place and can be updated in place | Build upsert metadata with `document_meta()`; a new payload field must not require re-embedding. |
 | D-47 | Similar documents reach the prompt as ranked examples | Keep neighbours as one record per document; compare thresholds only with dense scores. |
+| D-48 | Grooming knowledge reaches the analysis prompt | Exclusions limit what is offered, never the current state or the policy check. |
 
 ---
 
@@ -573,3 +574,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** A flat alphabetical set of names lost rank, frequency and which values belong together. Hybrid (RRF) scores are relative to one result set, so a fixed threshold on them would mean nothing. No default threshold is set because the useful value depends on the embedding model and has not been measured.
 
 **Rule:** Never merge neighbours into name sets before the prompt. Never compare a score threshold with fused scores.
+
+---
+
+## D-48 · Grooming knowledge reaches the analysis prompt
+
+**Decision:** While `grooming_enabled` is on, `entity_hints.py` loads `EntityDescriptionORM` for each analysis. Tags, correspondents and document types in the "Available:" lists carry their description, cut to 120 characters. Excluded entities (and the inbox tag, which the Library shows as excluded) are left out of those lists, of the frequency fallback and of the similar-document examples.
+
+**Rationale:** A description tells similarly named entities apart. The current metadata of the document and the lists of `_apply_creation_policy` stay complete: the model is told that omitted tags are removed, so hiding an assigned tag would delete it on approval. With grooming off the Library is hidden, so nothing from it may act where the user cannot see it. Entries are matched by ID, because the stored name can be outdated.
+
+**Rule:** Exclusions limit what is offered, never the current state or the policy check. Names are never cut, only descriptions.

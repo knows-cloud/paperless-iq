@@ -528,7 +528,7 @@
   "grooming.descriptions.generating": "Generiere…",
   "grooming.descriptions.generateAll": "Alle generieren",
   "grooming.descriptions.overwrite": "Vorhandene Beschreibungen überschreiben",
-  "grooming.descriptions.excludeToggle": "Vom Grooming ausschließen",
+  "grooming.descriptions.excludeToggle": "Von Grooming und Analyse ausschließen",
   "grooming.descriptions.excludeInboxTip": "Posteingangs-Tag ist immer ausgeschlossen — er ist ein Workflow-Marker, keine Inhaltskategorie.",
   "grooming.descriptions.source.llm": "Von KI generiert · {date}",
   "grooming.descriptions.source.user": "Von Benutzer bearbeitet · {date}",

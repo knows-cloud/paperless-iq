@@ -528,7 +528,7 @@
   "grooming.descriptions.generating": "Generazione…",
   "grooming.descriptions.generateAll": "Genera tutto",
   "grooming.descriptions.overwrite": "Sovrascrivi descrizioni esistenti",
-  "grooming.descriptions.excludeToggle": "Escludi dal grooming",
+  "grooming.descriptions.excludeToggle": "Escludi dal grooming e dall'analisi",
   "grooming.descriptions.excludeInboxTip": "Il tag posta in arrivo è sempre escluso — è un marcatore di flusso, non una categoria di contenuto.",
   "grooming.descriptions.source.llm": "Generato da IA · {date}",
   "grooming.descriptions.source.user": "Modificato dall'utente · {date}",

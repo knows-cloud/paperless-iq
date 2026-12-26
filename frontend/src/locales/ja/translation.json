@@ -528,7 +528,7 @@
   "grooming.descriptions.generating": "生成中…",
   "grooming.descriptions.generateAll": "すべて生成",
   "grooming.descriptions.overwrite": "既存の説明を上書き",
-  "grooming.descriptions.excludeToggle": "整理対象から除外",
+  "grooming.descriptions.excludeToggle": "整理と解析の対象から除外",
   "grooming.descriptions.excludeInboxTip": "受信トレイタグは常に除外されます — ワークフローマーカーであり、コンテンツカテゴリではありません。",
   "grooming.descriptions.source.llm": "AI により生成 · {date}",
   "grooming.descriptions.source.user": "ユーザーが編集 · {date}",

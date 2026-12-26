@@ -528,7 +528,7 @@
   "grooming.descriptions.generating": "Generando…",
   "grooming.descriptions.generateAll": "Generar todo",
   "grooming.descriptions.overwrite": "Sobrescribir descripciones existentes",
-  "grooming.descriptions.excludeToggle": "Excluir del grooming",
+  "grooming.descriptions.excludeToggle": "Excluir del grooming y del análisis",
   "grooming.descriptions.excludeInboxTip": "La etiqueta de bandeja de entrada siempre está excluida — es un marcador de flujo, no una categoría de contenido.",
   "grooming.descriptions.source.llm": "Generado por IA · {date}",
   "grooming.descriptions.source.user": "Editado por usuario · {date}",
