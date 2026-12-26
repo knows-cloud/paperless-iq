@@ -414,7 +414,7 @@ class DocumentAnalyzer:
 
         When smart_entity_selection is enabled and a vector store is available,
         queries similar documents to build a focused entity set (hybrid approach:
-        entities from similar docs + top-N most frequent as fallback).
+        entities from other similar docs + top-N most frequent as fallback).
 
         Otherwise falls back to sending all entities.
 
@@ -461,7 +461,7 @@ class DocumentAnalyzer:
                 similar_meta = await self._vector_store.query_similar_metadata(
                     document_content,
                     self._config.similar_docs_count,
-                    exclude_tag_id=self._config.inbox_tag_id,
+                    exclude_tag_id=self._config.inbox_tag_id, exclude_doc_id=(doc_meta or {}).get("id"),
                 )
                 # Hybrid: entities from similar docs + top-N frequent as fallback
                 fallback_n = self._config.frequency_fallback_count

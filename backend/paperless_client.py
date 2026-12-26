@@ -320,12 +320,13 @@ class PaperlessNGXClient:
         """
         Like ``list_entities``, but returns ``(names, id_to_name)`` so callers can
         resolve integer IDs from document metadata without a second round-trip.
+
+        Both are ordered by ``document_count``, most used first; ties keep the
+        order Paperless returned.
         """
-        id_to_name = {
-            item["id"]: item["name"]
-            for item in await self.list_all(entity_type)
-            if item["name"]
-        }
+        items = await self.list_all(entity_type, ("document_count",))
+        items.sort(key=lambda item: item["document_count"] or 0, reverse=True)
+        id_to_name = {item["id"]: item["name"] for item in items if item["name"]}
         return list(id_to_name.values()), id_to_name
 
     async def list_custom_field_definitions(self) -> list[dict[str, Any]]:

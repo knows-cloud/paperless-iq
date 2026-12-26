@@ -8,11 +8,14 @@ TypeError on every analyze() with a vector store present. This guards that path.
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 
+import httpx
 import pytest
 
 from backend.analyzer import DocumentAnalyzer
 from backend.models import PaperlessIQConfig
+from backend.paperless_client import PaperlessNGXClient
 from backend.vectors import QdrantVectorStore
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -84,3 +87,37 @@ async def test_fetch_entity_context_empty_store_no_crash() -> None:
     # still executes — the buggy version raised here regardless of count.
     ctx, tags, corrs, dts = await analyzer._fetch_entity_context("anything", {})
     assert isinstance(tags, list)
+
+
+class _CapturingProvider(_MockProvider):
+    prompt = ""
+
+    async def complete(self, prompt: str, max_tokens: int, **_: Any) -> str:
+        self.prompt = prompt
+        return "{}"
+
+
+def _paperless(request: httpx.Request) -> httpx.Response:
+    """Entity lists in alphabetical order, as Paperless returns them by default."""
+    if request.url.path == "/api/documents/7/":
+        return httpx.Response(200, json={"id": 7, "content": "annual insurance contract"})
+    tags = [("Archive", 1), ("Bank", 2), ("Club", 30)]
+    results = [{"id": i, "name": n, "document_count": c} for i, (n, c) in enumerate(tags, start=1)]
+    return httpx.Response(200, json={"results": results if request.url.path == "/api/tags/" else []})
+
+
+@pytest.mark.asyncio
+async def test_reanalysis_skips_own_index_entry_and_falls_back_to_most_used_tags() -> None:
+    provider = _CapturingProvider()
+    store = QdrantVectorStore(provider, url=":memory:", collection_name="analyzer_own")
+    await store.upsert(7, "annual insurance contract", {"correspondent": "Old Own Value"})
+    await store.upsert(8, "annual insurance invoice", {"correspondent": "Neighbour Value"})
+    client = PaperlessNGXClient("http://paperless.example.com", "x", transport=httpx.MockTransport(_paperless))
+    config = _config().model_copy(update={"frequency_fallback_count": 2})
+    analyzer = DocumentAnalyzer(provider, client, config, "ollama", vector_store=store)
+
+    await analyzer.analyze(7)
+
+    assert "Neighbour Value" in provider.prompt
+    assert "Old Own Value" not in provider.prompt
+    assert "Tags: Club, Bank\n" in provider.prompt

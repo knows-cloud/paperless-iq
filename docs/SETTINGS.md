@@ -274,13 +274,14 @@ Ships **OFF**. Adds latency proportional to `rerank_top_k × passage length`.
 ### Smart entity selection
 
 Hybrid strategy for suggesting tags/correspondents/types: vector similarity to past
-documents, with a frequency-based fallback.
+documents, with a frequency-based fallback. The document being analyzed never counts as
+one of its own similar documents.
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| Smart entity selection | `smart_entity_selection` | `true` | When off, falls back to frequency only. |
+| Smart entity selection | `smart_entity_selection` | `true` | When off, all entities are sent, most used first. |
 | Similar documents to consider | `similar_docs_count` | `10` | How many similar docs feed entity suggestions. Also one factor in the HNSW `ef` validation. |
-| Frequency fallback count | `frequency_fallback_count` | `20` | Top-N most frequent entities offered when similarity yields little. |
+| Frequency fallback count | `frequency_fallback_count` | `20` | The N most used tags, correspondents and document types (by Paperless document count), offered in addition to those of the similar documents. |
 
 ### Creation policies
 

@@ -14,7 +14,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 1. **Fetch** — the backend fetches the document's metadata from Paperless NGX in a single API call. The OCR text is already included in the response (`content` field) — no separate content request is made.
 
-2. **Smart entity pre-selection** — instead of sending your full list of tags, correspondents, and document types to the LLM (which can be hundreds of items), the vector store is queried for the most similar previously-indexed documents. Only the entities that appear on those similar documents are included in the prompt, keeping the LLM context tight and suggestions accurate. Controlled by `similar_docs_count` and `frequency_fallback_count` in Settings.
+2. **Smart entity pre-selection** — instead of sending your full list of tags, correspondents, and document types to the LLM (which can be hundreds of items), the vector store is queried for the most similar previously-indexed documents. The entities that appear on those similar documents are included in the prompt, plus the most used ones as a fallback, keeping the LLM context tight and suggestions accurate. The document being analyzed is never one of them. Controlled by `similar_docs_count` and `frequency_fallback_count` in Settings.
 
 3. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
 
