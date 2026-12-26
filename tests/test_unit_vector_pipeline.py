@@ -104,8 +104,8 @@ async def test_similar_metadata_queries_head_chunks_and_merges_by_max_score() ->
     head, second, third, rest = "a" * 10, "b" * 10, "c" * 10, "d" * 10
     store = _FakeStore([])
     store.hits_by_query = {
-        head: [_hit(1, 0.9, correspondent="C1"), _hit(2, 0.3, correspondent="C2")],
-        second: [_hit(3, 0.5, correspondent="C3")],
+        head: [_hit(1, 0.9, correspondent="C1"), _hit(3, 0.5, correspondent="C3")],
+        second: [_hit(2, 0.3, correspondent="C2")],
         third: [_hit(2, 0.8, correspondent="C2")],
         rest: [_hit(4, 1.0, correspondent="C4")],
     }
