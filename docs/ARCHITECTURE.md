@@ -190,6 +190,20 @@ Loads `PaperlessIQConfig` from the database; falls back to `PIQ_*` env vars on f
 ### `backend/firefly/` (optional module, D-28)
 Firefly III integration, off unless `firefly_enabled`. `client.py` — async Firefly III API client (`httpx`, base URL + Personal Access Token, pagination, error mapping that never echoes the token; `put_group` enforces `group_title` for multi-split updates). `orders.py` — pure export parsers (`PARSERS` registry; first: Amazon Order History Reporter items CSV), order-id normalisation (`-`/`.`), money parsing to `Decimal`. `service.py` — shop profiles, uploads (sha256 no-op on re-upload, per-item dedup key) and order summary; tables `firefly_shop_profiles` / `firefly_uploads` / `firefly_order_items` (migration 006, deletes are explicit because SQLite does not enforce `ON DELETE CASCADE` here). Uploads are sent as JSON text (≤ 5 MB), not multipart, so no form-parsing dependency is needed. Matching (read-only towards Firefly): `matcher.py` parses Firefly groups (order numbers from description/notes, local booking date in `firefly_timezone`) and groups orders ↔ debits that reference each other; `splitter.py` distributes debits over order lines (largest-remainder rounding, so splits always sum exactly; exact subset-sum for split and partial shipments, proportional fallback with a deviation code); `mapping.py` resolves categories (`asin` → longest `shop_category_prefix` → `keyword` rule, optional LLM fallback constrained to existing Firefly categories via `output_schema`); `proposals.py` runs it all and upserts `firefly_proposals` (one per Firefly group; only `pending` rows are recomputed or removed). Rules live in `firefly_category_rules` (migration 007). `review.py` (Steps 5–6): split edits on pending proposals (remembering the rule's suggestion), status changes approve / reject / reset (approving turns edited splits into `learned` ASIN rules; proposals with an uncategorised split cannot be approved), random sample for bulk approval (5 %, min 10, max 30, `secrets.SystemRandom`; more than one corrected sample proposal stops it and reports the responsible rules), and the only two Firefly writes: **apply** (re-reads the group, refuses if it changed since matching, stores the full group as `original_json`, then one `PUT` that updates the existing journal in place — keeping `external_id`/import hash so the bank importer still sees a duplicate — and adds one split per further item, tags `{prefix}:split` + `{prefix}:{shop}`, `apply_rules`/`fire_webhooks` false) and **revert** (`PUT` with only the original journal and its original fields; Firefly's `GroupUpdateService` deletes journals missing from the request). Both run one group at a time in the module's single background job slot (`JobRunner`, shared with matching) and write an audit-log event (`firefly_apply`, `firefly_revert`, `…_failed`, `firefly_approve` …). The run is a background task (`JobRunner` in `routes/context.py`, own session per D-05, one run at a time). `router.py` — `make_router(get_config, require_perm, get_llm)`, mounted under `/api/firefly`; module routes require `firefly_enabled` (404 otherwise) and `can_firefly` (migration 005). It only composes `routes/`, one module per area, each with its request models and a `register(router, ctx)`; the call order is the route registration order. `routes/context.py` holds what they share: `FireflyContext` (created once per `make_router` call: injected dependencies, job slot, caches, category/account/budget-rule helpers) and `client_from_config`, which route modules call as `context.client_from_config` so tests patch one place. Approving also learns `shop_category_prefix` rules: a shop category path corrected at least twice, always to the same category, becomes a `learned` prefix rule (manual rules are never changed). `firefly_rematch_cron` re-runs matching through the job slot (rules only, no LLM). `counterparties.py` (Step 8): counterparty → category/tags mapping kept **in Firefly** as one rule group (`firefly_counterparty_group`), one rule per (category, tags) with triggers `has_no_category` + `account_id` (strict; ID lists chunked to the 255-character trigger limit as `(1)`, `(2)` …). Writes are diff-based (create/update/delete only what changed, serialised by a lock); rules of another shape in the group are reported as foreign and never touched. Accounts deliberately left without a rule are the only thing stored in PIQ (`firefly_counterparty_ignores`, migration 008). A one-time CSV import replaces the mapping after a dry run; *apply to existing bookings* uses Firefly's rule-group `test` (count) and `trigger` endpoints. A single account's existing bookings are backfilled separately (D-29): saving a rule returns the number of its uncategorised bookings (`uncategorised`), and `POST /counterparties/{id}/backfill` (confirmed category, optional journal ids) writes category and tags through `uncategorised.py`, adds an audit entry and runs the budget rules; 409 if the rule's category changed. `uncategorised.py` (Step 9): withdrawals/deposits without a category, suggestions from the counterparty rules or (on request, `firefly_llm_fallback`) the LLM, bulk categorise that re-reads each group and only sets the category of still-uncategorised listed journals (journals are listed by id so none is dropped, `apply_rules` false), optional *remember as counterparty rule*; new counterparties = active accounts used recently with neither rule nor ignore mark. `importer_status.py` (Step 10): status from a JSON document or one Prometheus instant query for the `<prefix>*` textfile metrics (no redirects, 64 KB cap, whitelisted fields, metric prefix validated, consent/failed/stale warnings). `aliases.py` (Step 11): canonical counterparties — `piq:alias` / `piq:pattern` / `piq:exclude` lines in the Firefly account notes (rest of the notes kept, 32 KB limit checked; aliases unique per account type), rename (old name becomes an alias), duplicate suggestions (`normkey`: card prefixes, legal forms, order numbers, umlauts; short keys only on whole words), matching after the import (`plan_matches`: merges and renames by alias, card-prefix variant or pattern, also across expense/revenue; D-32), and merge (re-reads the source's groups, re-targets only the source side of each split by journal id, folds spellings and the counterparty rule into the target, deletes the source only when Firefly reports it empty); merges run in the job slot, on demand or as part of the automation. A merge categorises nothing; its job stats list, per target with a rule, the moved bookings without category (`backfill`) for the UI to offer, including those moved before a failure. Own asset/liability accounts carry aliases only (unique across all types); card prefixes are the Firefly user preference `piq_card_prefixes`. `automation.py` (Step 12): description and split rules (`firefly_automation_rules`, migration 009) without user regexes — split templates compile to literal text plus a fixed amount group, placeholders separated by a letter, at most six; every write is logged with the original group (`firefly_automation_log`) for undo; the pipeline (descriptions → re-run rule groups → splits → optional spelling/pattern merge and rename) runs in the job slot, as a dry run, on demand or via `firefly_automation_cron`. Order import (`orders.py`): columns detected by alias names (unit or total price, `;`/`,`), otherwise the upload returns the header and the UI asks for a `column_map`; import errors carry a code for translation. All writes add audit events (`firefly_counterparty`, `firefly_categorise`). Frontend: `pages/FireflyPage.tsx` (tabs Shop orders / Proposals / Item rules / Counterparties / Review / Automation / Status), settings tab `pages/settings/FireflyTab.tsx`. User guide: `docs/Firefly.md`.
 
+### Infrastructure and helper modules
+- `background.py`: `spawn(coro)` starts a fire-and-forget task, keeps a reference to it and logs what it did not handle
+- `database.py`: async SQLAlchemy engine, `AsyncSessionLocal`, the `get_session` dependency and the ORM `Base`
+- `db_migrate.py`: `run_migrations()`, the Alembic upgrade run at startup
+- `auth.py`: signed session tokens, login rate limit, webhook secret check, Paperless-ngx admin check (see §6)
+- `keystore.py`: `get_machine_key()`; the `SECRET_KEY` env var, else a key generated once in `/data/.secret_key`
+- `audit_log.py`: `AuditLogService` records, queries, exports and cleans up audit entries
+- `rate_limiter.py`: in-memory token bucket per client IP, applied by a middleware in `main.py`
+- `provider_registry.py`: `build_providers()` / `ProviderRegistry`, one provider per role (`llm`, `embed`, `rerank`)
+- `ollama_queue.py`: priority queue that serialises Ollama requests
+- `manual_analysis.py`: `ManualAnalysisService`, single-document analysis with per-run provider/model overrides
+- `pdf_utils.py`: PDF page count and page rendering (`pypdfium2`)
+- `translation.py`: `TranslationService` (LLM translation with a disk cache); currently only tests import it
+
 ---
 
 ## 3. Frontend Structure
@@ -199,7 +213,7 @@ frontend/src/
 ├── api.ts                   # All API calls (single module, typed return values)
 ├── test/                    # vitest setup + render helper; tests are *.test.tsx next to the code
 ├── i18n.ts                  # react-i18next init (LanguageDetector → localStorage "piq_lang")
-├── locales/{en,de,fr,es,it}/translation.json  # Translation resources (single namespace)
+├── locales/{en,de,fr,es,it,ja}/translation.json  # Translation resources (single namespace)
 ├── App.tsx                  # Router, layout, nav sidebar; fetches + applies permissions
 ├── ThemeProvider.tsx        # MantineProvider + createTheme driven by /api/theme settings
 ├── main.tsx                 # React root
@@ -215,7 +229,7 @@ frontend/src/
 │   ├── ProcessingPage.tsx    # Status panel (monitoring only — no maintenance actions)
 │   ├── AuditPage.tsx
 │   ├── DiscoveryPage.tsx     # RAG chat interface
-│   ├── SettingsPage.tsx      # ~510-line orchestrator — all state + handleSubmit
+│   ├── SettingsPage.tsx      # Orchestrator — all state + handleSubmit
 │   └── settings/
 │       ├── constants.ts      # METADATA_FIELDS · LLM_MODEL_DEFAULTS · EMBED_MODEL_DEFAULTS
 │       ├── ConnectionTab.tsx
@@ -225,6 +239,8 @@ frontend/src/
 │       ├── AutomationTab.tsx
 │       ├── AppearanceTab.tsx
 │       ├── MemoriesTab.tsx
+│       ├── FireflyTab.tsx
+│       ├── GroomingTab.tsx
 │       └── AccessControlTab.tsx  # User permissions table + maintenance actions (reindex, reset)
 │
 ├── AutocompleteInput.tsx     # Reusable tag autocomplete
@@ -240,21 +256,22 @@ frontend/src/
 Tab components (`settings/*.tsx`):
 - Are **pure display** — no `useQuery`, no `useMutation`, no API calls. Exceptions:
   - `MemoriesTab` owns its fire-and-forget memory CRUD (lifting would require 4+ extra callback props for trivial state)
-  - `AccessControlTab` owns its `/api/piq-users` CRUD and maintenance action calls (same reasoning; these don't feed into `handleSubmit`)
+  - `AccessControlTab` owns its `/api/piq-users` CRUD (same reasoning; the maintenance actions are callbacks from `SettingsPage`)
+  - `FireflyTab` queries the Firefly rule groups; `PromptsFieldsTab` calls the prompt translation
 - Receive props via explicit TypeScript `interface Props`
 - **Never** define constants that are also needed by `SettingsPage` — put shared constants in `constants.ts`
 
 ### State management
 - TanStack Query for server state (settings, tags, custom fields, logos)
-- `useState` for all form/UI state that needs to survive tab switches (the form is a single `<form>` element wrapping all 8 tab views; switching tabs shows/hides — not unmounts — the content)
+- `useState` for all form/UI state that needs to survive tab switches (the form is a single `<form>` element wrapping all tab views; switching tabs shows/hides — not unmounts — the content)
 - Permissions are fetched once in `App.tsx` from `GET /api/piq-users/me` after login and applied there as page-level gating (`canViewPage` controls which nav items + pages render)
 - No Redux or Zustand — the query cache + local component state is sufficient
 
 ### Internationalisation (react-i18next)
-- `i18n.ts` initialises **react-i18next** with `i18next-browser-languagedetector`. Resources are the per-language JSON files under `locales/<lang>/translation.json` (single `translation` namespace, 5 languages, identical key sets).
+- `i18n.ts` initialises **react-i18next** with `i18next-browser-languagedetector`. Resources are the per-language JSON files under `locales/<lang>/translation.json` (single `translation` namespace, 6 languages, identical key sets).
 - Components consume strings via the `useTranslation()` hook (`const { t } = useTranslation()`) — never a module-level `t` import. Interpolation uses single braces (`t("key", { name })`) via `interpolation: { prefix: "{", suffix: "}" }`.
 - Language is **client-side only**: the detector reads/writes localStorage key `piq_lang` (falls back to browser locale, then `en`). There is no backend language field — switching via `i18n.changeLanguage` re-renders live, no reload, no API round-trip.
-- Adding a string means adding the key to **all 5** locale files; `npm run check:i18n` (`scripts/check-i18n.mjs`) enforces key parity in CI.
+- Adding a string means adding the key to **all 6** locale files; `npm run check:i18n` (`scripts/check-i18n.mjs`) enforces key parity in CI.
 
 ---
 
@@ -313,9 +330,9 @@ flowchart TD
 ```
 
 ### 4.3 Settings save (frontend → backend)
-The form collects state from all 8 tabs into a single `values` dict:
+The form collects state from all tabs into a single `values` dict:
 1. Starts from the current full server settings (`{...s}`) so hidden-tab values are not lost
-2. Overlays `FormData` fields present in the active tab's DOM
+2. Overlays the `FormData` fields of all mounted tabs (all of them shortly after load); a few switches are read only while their tab is active
 3. Merges React-state-owned values (theme, prompt text, field descriptions, Bedrock fields) explicitly
 4. Sends `PUT /api/settings` with the merged dict
 
