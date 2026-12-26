@@ -20,6 +20,10 @@ Three directories have their own `CLAUDE.md` with local rules. It is only loaded
 work there, so **read it before you change anything in that directory**:
 `backend/discovery/`, `backend/firefly/`, `frontend/src/`.
 
+Shared slash commands are in `.claude/commands/`. `.claude/settings.json` holds only `deny`
+rules: a committed `allow` rule would pre-approve code from whatever branch is checked out.
+Personal rules go in `.claude/settings.local.json` (ignored).
+
 ## Non-negotiable Rules
 
 Violating these causes data loss, security issues or silent breakage.
