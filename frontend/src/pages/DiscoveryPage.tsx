@@ -1,13 +1,14 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Title, Text, Group, Box, Button, Paper, Badge, ActionIcon,
+  Title, Text, Group, Box, Button, Paper, ActionIcon,
   Anchor, Textarea, Loader, Stack, Drawer,
 } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { api } from "../api";
 import { useTranslation } from "react-i18next";
 import { MarkdownText, Source } from "../components/MarkdownText";
+import { SourceCard } from "../components/SourceCard";
 
 interface Message {
   role: "user" | "assistant";
@@ -15,103 +16,6 @@ interface Message {
   sources?: Source[];
   loading?: boolean;
   error?: string;
-}
-
-const SUGGESTED_QUERIES = [
-  "What contracts are currently active and when do they expire?",
-  "Which documents mention a notice period or cancellation clause?",
-  "What are the payment terms in my contracts?",
-  "Find documents that mention a penalty or liability clause",
-  "Which documents involve automatic renewal?",
-  "What insurance policies do I have and what do they cover?",
-];
-
-// ---------------------------------------------------------------------------
-// Source card (right panel)
-// ---------------------------------------------------------------------------
-
-function SourceCard({ src, index, highlighted }: { src: Source; index: number; highlighted: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const PREVIEW = 220;
-  const needsTruncation = src.snippet.length > PREVIEW;
-  const displayText = expanded || !needsTruncation ? src.snippet : src.snippet.slice(0, PREVIEW) + "…";
-  const scoreColor = src.score > 0.75 ? "teal" : src.score > 0.5 ? "yellow" : "gray";
-
-  return (
-    <Paper
-      id={`source-${index + 1}`}
-      withBorder
-      p="sm"
-      radius="md"
-      mb="sm"
-      style={{
-        transition: "background 0.3s, border-color 0.3s",
-        ...(highlighted ? {
-          background: "var(--mantine-color-teal-light)",
-          borderColor: "var(--mantine-color-teal-3)",
-        } : {}),
-      }}
-    >
-      <Group gap="xs" align="flex-start" wrap="nowrap">
-        <Box
-          style={{
-            background: "var(--mantine-color-teal-6)",
-            color: "white",
-            borderRadius: "50%",
-            width: 20, height: 20, minWidth: 20,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: "0.65rem", fontWeight: 700, flexShrink: 0, marginTop: 2,
-          }}
-        >
-          {index + 1}
-        </Box>
-
-        <Box style={{ flex: 1, minWidth: 0 }}>
-          <Text size="sm" fw={600} mb={4} style={{ wordBreak: "break-word", lineHeight: 1.35 }}>
-            {src.title || `Document #${src.document_id}`}
-          </Text>
-
-          <Group gap={6} wrap="wrap">
-            <Badge size="xs" variant="outline" color="gray" style={{ fontFamily: "monospace" }}>
-              #{src.document_id}
-            </Badge>
-            <Badge size="xs" color={scoreColor} variant="light">
-              {Math.round(src.score * 100)}%
-            </Badge>
-            <Anchor href={src.deeplink_url} target="_blank" rel="noopener noreferrer" size="xs" ml="auto">
-              Open ↗
-            </Anchor>
-          </Group>
-
-          {src.snippet && (
-            <Box
-              mt="xs"
-              p="xs"
-              style={{
-                background: "var(--mantine-color-default-hover)",
-                borderRadius: "var(--mantine-radius-sm)",
-                borderLeft: "2px solid var(--mantine-color-teal-4)",
-              }}
-            >
-              <Text size="xs" c="dimmed" style={{ whiteSpace: "pre-wrap", lineHeight: 1.55 }}>
-                {displayText}
-              </Text>
-              {needsTruncation && (
-                <Anchor
-                  component="button"
-                  size="xs"
-                  mt={4}
-                  onClick={() => setExpanded(e => !e)}
-                >
-                  {expanded ? "▲ Less" : `▼ +${src.snippet.length - PREVIEW} chars`}
-                </Anchor>
-              )}
-            </Box>
-          )}
-        </Box>
-      </Group>
-    </Paper>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -200,6 +104,14 @@ export default function DiscoveryPage() {
 
   const hasInput = input.trim().length > 0;
   const hasSources = latestSources.length > 0;
+  const suggestions = [
+    t("discovery.suggestions.contracts"),
+    t("discovery.suggestions.noticePeriod"),
+    t("discovery.suggestions.paymentTerms"),
+    t("discovery.suggestions.penalty"),
+    t("discovery.suggestions.renewal"),
+    t("discovery.suggestions.insurance"),
+  ];
 
   return (
     <>
@@ -240,7 +152,7 @@ export default function DiscoveryPage() {
               disabled={loading}
               style={{ flexShrink: 0 }}
             >
-              ✦ New conversation
+              ✦ {t("discovery.newConversation")}
             </Button>
           )}
         </Group>
@@ -267,7 +179,7 @@ export default function DiscoveryPage() {
                   <Text size="lg" fw={600}>{t("discovery.emptyTitle")}</Text>
                   <Text size="sm" c="dimmed" mb="md">{t("discovery.emptyHint")}</Text>
                   <Group gap={6} wrap="wrap">
-                    {SUGGESTED_QUERIES.map((q, i) => (
+                    {suggestions.map((q, i) => (
                       <Button
                         key={i}
                         variant="outline"
@@ -363,7 +275,9 @@ export default function DiscoveryPage() {
                       {msg.sources && msg.sources.length > 0 && (
                         <Group gap={4} mt={4} pl={2}>
                           <Text size="xs" c="dimmed">
-                            {msg.sources.length} {msg.sources.length === 1 ? "source" : "sources"} →
+                            {msg.sources.length === 1
+                              ? t("discovery.oneSource")
+                              : t("discovery.sourceCount", { count: String(msg.sources.length) })} →
                           </Text>
                           {msg.sources.map((src, j) => (
                             <Box
@@ -404,7 +318,7 @@ export default function DiscoveryPage() {
                   onClick={openSources}
                   style={{ borderRadius: 20 }}
                 >
-                  📄 Sources ({latestSources.length})
+                  📄 {t("discovery.sourcesButton", { count: String(latestSources.length) })}
                 </Button>
               </Group>
             )}
@@ -459,14 +373,14 @@ export default function DiscoveryPage() {
                   color={hasInput && !loading ? "teal" : "gray"}
                   disabled={loading || !hasInput}
                   onClick={() => handleSubmit()}
-                  title="Send (Enter)"
+                  title={t("discovery.sendButton")}
                   style={{ flexShrink: 0, transition: "transform 0.1s" }}
                 >
                   {loading ? <Loader size="xs" /> : <span style={{ fontSize: "1rem" }}>↑</span>}
                 </ActionIcon>
               </Box>
               <Text size="xs" c="dimmed" mt={4} ml={4}>
-                Enter · Shift+Enter for newline
+                {t("discovery.inputHint")}
               </Text>
             </Box>
           </Box>
@@ -494,7 +408,7 @@ export default function DiscoveryPage() {
                     rel="noopener noreferrer"
                     size="xs"
                   >
-                    Open Paperless ↗
+                    {t("discovery.openPaperless")} ↗
                   </Anchor>
                 )}
               </Group>
@@ -527,7 +441,7 @@ export default function DiscoveryPage() {
                 rel="noopener noreferrer"
                 size="xs"
               >
-                Open Paperless ↗
+                {t("discovery.openPaperless")} ↗
               </Anchor>
             )}
           </Group>

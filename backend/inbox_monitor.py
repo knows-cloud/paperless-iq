@@ -4,8 +4,6 @@ InboxMonitor polls Paperless NGX for documents bearing the configured
 Inbox_Tag and submits new (unseen) documents for analysis.
 
 Scheduler runs batch analysis at a configured cron interval.
-
-Validates: Requirements 8.1, 8.2, 8.3, 8.4, 8.5
 """
 
 from __future__ import annotations
@@ -24,14 +22,8 @@ from backend.orm_models import DocumentTrackingORM
 logger = logging.getLogger(__name__)
 
 
-class InboxMonitor:
-    """Polls Paperless NGX for inbox-tagged documents and deduplicates submissions.
-
-    The monitor tracks which documents have been seen in the local DB.
-    New documents are submitted to the provided analysis callback exactly once.
-
-    Validates: Requirements 8.1, 8.2
-    """
+class _InboxConsumer:
+    """Dependencies shared by the poller and the batch scheduler."""
 
     def __init__(
         self,
@@ -42,6 +34,14 @@ class InboxMonitor:
         self._session = session
         self._fetch_inbox_docs = fetch_inbox_docs
         self._submit = submit_for_analysis
+
+
+class InboxMonitor(_InboxConsumer):
+    """Polls Paperless NGX for inbox-tagged documents and deduplicates submissions.
+
+    The monitor tracks which documents have been seen in the local DB.
+    New documents are submitted to the provided analysis callback exactly once.
+    """
 
     async def poll(self) -> list[int]:
         """Poll for new inbox documents and submit unseen ones for analysis.
@@ -88,13 +88,11 @@ class InboxMonitor:
             await self._session.commit()
 
 
-class Scheduler:
+class Scheduler(_InboxConsumer):
     """Batch analysis scheduler.
 
     Fetches all unanalyzed inbox documents and submits them in batches
     of the configured batch_size.
-
-    Validates: Requirements 8.3, 8.4, 8.5
     """
 
     def __init__(
@@ -104,9 +102,7 @@ class Scheduler:
         submit_for_analysis: Callable[[int], Coroutine[Any, Any, Any]],
         batch_size: int = 10,
     ) -> None:
-        self._session = session
-        self._fetch_inbox_docs = fetch_inbox_docs
-        self._submit = submit_for_analysis
+        super().__init__(session, fetch_inbox_docs, submit_for_analysis)
         self._batch_size = batch_size
 
     async def run_batch(self) -> list[list[int]]:

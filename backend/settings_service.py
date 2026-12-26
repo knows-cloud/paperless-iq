@@ -3,8 +3,6 @@
 Persists PaperlessIQConfig to the database as JSON.  On first startup the
 config is seeded from environment variables (prefixed ``PIQ_``).  After the
 first UI save the DB values take precedence.
-
-Validates: Requirements 5.2, 5.3, 13.1, 13.2, 13.3, 13.4, 13.5
 """
 
 from __future__ import annotations

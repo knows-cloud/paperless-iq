@@ -132,8 +132,6 @@ def resolve_prompt_template(
       2. Per-field template (if field is specified and configured)
       3. Global default template
       4. Built-in fallback
-
-    Validates: Requirements 2.3, 2.4, 12.2, 12.3
     """
     if document_type_id is not None:
         per_doctype = config.per_doctype_prompt_templates.get(document_type_id)
@@ -156,8 +154,6 @@ def truncate_to_context_window(
     """
     Truncate text to fit within the context window.
     Logs a warning when truncation occurs.
-
-    Validates: Requirements 1.4
     """
     if len(text) <= max_chars:
         return text
@@ -380,9 +376,6 @@ class DocumentAnalyzer:
       7. Call LLMProvider.complete() with the resolved prompt
       8. Parse JSON response into MetadataSuggestion
       9. Enforce creation policies (existing_only / allow_new) for tags, correspondents, document types
-
-    Validates: Requirements 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
-               12.1, 12.2, 12.3, 12.4, 12.5, 12.6
     """
 
     def __init__(
@@ -598,8 +591,6 @@ class DocumentAnalyzer:
 
         Returns a newline-joined string of instruction lines, or an empty
         string if there are no descriptions.
-
-        Validates: Requirements 9.1, 9.2, 9.3, 9.4, 5.5
         """
         lines: list[str] = []
         cf_lookup: dict[int, str] = {

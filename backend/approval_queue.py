@@ -7,8 +7,6 @@ Manages the lifecycle of MetadataSuggestion records:
   - bulk_approve()  — call approve() for each id in sequence
   - bulk_reject()   — call reject() for each id in sequence
   - list()          — paginated, optionally filtered by status
-
-Validates: Requirements 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8
 """
 
 from __future__ import annotations
@@ -201,8 +199,6 @@ class ApprovalQueueService:
         database (e.g. because the backend auto-enqueued it inside the
         /api/analyze endpoint before returning), the existing record is
         returned without attempting a second INSERT.
-
-        Validates: Requirements 7.1
         """
         # Guard against double-enqueue: the /api/analyze endpoint already
         # inserts the suggestion before returning it to the caller.  If the
@@ -252,8 +248,6 @@ class ApprovalQueueService:
           5. Transition status to "approved"
 
         Raises ValueError if the suggestion is not in "pending" status.
-
-        Validates: Requirements 7.3, 7.4, 7.6
         """
         row = await self._session.get(SuggestionORM, str(suggestion_id))
         if row is None:
@@ -400,8 +394,6 @@ class ApprovalQueueService:
         the scan never re-suggests it (unless grooming_resuggest_after_days
         elapses). ``record_dismissals=False`` skips this — used by the
         Empty Queue wipe, which clears clutter without recording judgments.
-
-        Validates: Requirements 7.4, 7.7
         """
         row = await self._session.get(SuggestionORM, str(suggestion_id))
         if row is None:
@@ -470,8 +462,6 @@ class ApprovalQueueService:
     ) -> list[MetadataSuggestion]:
         """
         Approve multiple suggestions in sequence.
-
-        Validates: Requirements 7.5, 7.6
         """
         # Bulk approve is an explicit multi-approve — don't supersede siblings, or
         # approving one would reject the others in the same batch.
@@ -489,8 +479,6 @@ class ApprovalQueueService:
     async def bulk_reject(self, suggestion_ids: list[UUID]) -> list[MetadataSuggestion]:
         """
         Reject multiple suggestions in sequence.
-
-        Validates: Requirements 7.5, 7.7
         """
         results: list[MetadataSuggestion] = []
         for sid in suggestion_ids:
@@ -512,8 +500,6 @@ class ApprovalQueueService:
         Return paginated suggestions, optionally filtered by status.
 
         Returns (items, total_count).
-
-        Validates: Requirements 7.2
         """
         query = select(SuggestionORM)
         count_query = select(func.count()).select_from(SuggestionORM)

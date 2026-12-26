@@ -2,8 +2,6 @@
 
 Translates UI strings and prompt templates via the configured LLM,
 persists translations to disk, and loads from cache on startup.
-
-Validates: Requirements 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9, 10.10
 """
 
 from __future__ import annotations
@@ -46,8 +44,6 @@ class TranslationService:
     Translations are cached in memory and persisted to disk as JSON files.
     On startup, if a cache file exists for the configured language, it is
     loaded without calling the LLM.
-
-    Validates: Requirements 10.2-10.10
     """
 
     def __init__(
@@ -65,8 +61,6 @@ class TranslationService:
         """Load translations from disk cache if available.
 
         Returns True if cache was loaded, False otherwise.
-
-        Validates: Requirements 10.4
         """
         cache_file = self._cache_dir / f"{language}.json"
         if not cache_file.exists():
@@ -96,8 +90,6 @@ class TranslationService:
 
     async def translate_all(self, target_language: str) -> None:
         """Translate all UI strings and default prompts via the LLM.
-
-        Validates: Requirements 10.3, 10.5, 10.6, 10.8
         """
         if self._llm is None:
             raise RuntimeError("No LLM provider configured for translation.")
@@ -123,8 +115,6 @@ class TranslationService:
 
     async def translate_prompt(self, prompt_template: str, target_language: str) -> str:
         """Translate a single prompt template via the LLM.
-
-        Validates: Requirements 10.9
         """
         if self._llm is None:
             raise RuntimeError("No LLM provider configured for translation.")
@@ -143,8 +133,6 @@ class TranslationService:
 
     async def retranslate(self, target_language: str) -> None:
         """Force a fresh translation of all strings.
-
-        Validates: Requirements 10.7
         """
         await self.translate_all(target_language)
 
@@ -152,8 +140,6 @@ class TranslationService:
         """Get a translated UI string by key.
 
         Falls back to English default if key not found.
-
-        Validates: Requirements 10.5
         """
         return self._strings.get(key, DEFAULT_STRINGS.get(key, key))
 
@@ -161,8 +147,6 @@ class TranslationService:
         """Get the translated version of a prompt template.
 
         Returns the original if no translation exists.
-
-        Validates: Requirements 10.6
         """
         return self._prompt_translations.get(original_prompt, original_prompt)
 
