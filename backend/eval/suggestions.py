@@ -63,6 +63,7 @@ class _WithoutOwnDocument:
         text: str,
         top_n: int,
         exclude_tag_id: int | None = None,
+        exclude_doc_id: int | None = None,  # noqa: ARG002 - the document under test is always excluded
     ) -> dict[str, set[str]]:
         # The analyzer swallows errors of this call, so remember them here.
         self.outcome = "failed"
@@ -169,7 +170,7 @@ async def run_documents(
     maps = await client.entity_maps()
     definitions = {d["id"]: d for d in await client.list_custom_field_definitions()}
     types = {d["name"].casefold(): d["data_type"] for d in definitions.values()}
-    inbox_tag = maps["tags"].get(config.inbox_tag_id or 0)
+    inbox_tag = maps["tags"].get(config.inbox_tag_id or 0, "").casefold()
     # Bedrock Knowledge Bases cannot list similar metadata; the analyzer then skips that step.
     store = _WithoutOwnDocument(vector_store) if hasattr(vector_store, "query_similar_metadata") else None
     service = ManualAnalysisService(config, {config.llm_provider: provider}, client, vector_store=store)
@@ -191,7 +192,7 @@ async def run_documents(
                 correspondent=suggestion.correspondent,
                 document_type=suggestion.document_type,
                 storage_path=suggestion.storage_path,
-                tags=[t for t in suggestion.tags if t != inbox_tag],
+                tags=[t for t in suggestion.tags if t.casefold() != inbox_tag],
                 custom_fields={
                     name: _comparable(value, types.get(name.casefold(), ""))
                     for name, value in suggestion.custom_fields.items()

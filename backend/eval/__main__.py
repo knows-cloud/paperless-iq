@@ -62,7 +62,6 @@ _SUGGESTION_SETTINGS = {
     "context_window_chars",
     "target_language",
     "global_prompt_template",
-    "per_doctype_prompt_templates",
     "field_descriptions",
     "tag_creation_policy",
     "correspondent_creation_policy",

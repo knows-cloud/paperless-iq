@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 import backend.eval.__main__ as cli
-from backend.eval.suggestions import EvalPaperlessClient
+from backend.eval.suggestions import EvalPaperlessClient, _WithoutOwnDocument
 from backend.models import PaperlessIQConfig
 from backend.vectors import ChromaVectorStore
 
@@ -22,7 +22,7 @@ DOCUMENTS = {doc["id"]: doc for doc in FIXTURE["documents"]}
 ANSWERS: dict[str, dict[str, Any]] = {
     "Household": {
         "title": "t",
-        "tags": ["insurance", "Inbox"],
+        "tags": ["insurance", "inbox"],
         "correspondent": "example insurance",
         "document_type": "Contract",
         "storage_path": "Home",
@@ -145,6 +145,17 @@ async def test_failed_similarity_search_fails_the_run(tmp_path, monkeypatch, cap
 
     assert await cli.run_suggestions(2, tmp_path) == 1
     assert [case["similar_search"] for case in _report(tmp_path)["cases"]] == ["failed", "failed"]
+
+
+async def test_own_document_stays_excluded_when_the_caller_names_another(harness):
+    real = harness[2]
+    store = _WithoutOwnDocument(real)
+    store.document_id = 101
+    without_own = await real.query_similar_metadata("insurance", 10, exclude_doc_id=101)
+    assert without_own != await real.query_similar_metadata("insurance", 10)
+
+    assert await store.query_similar_metadata("insurance", 10, exclude_doc_id=999) == without_own
+    assert store.outcome == "used"
 
 
 async def test_failed_analysis_is_reported_per_document(tmp_path, monkeypatch, capsys, harness):

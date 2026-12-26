@@ -136,8 +136,10 @@ The table on stdout shows document IDs, figures and the **names of your custom f
 | `correspondent`, `document_type`, `storage_path` | Share of exact matches (ignoring case), among the documents that have a value |
 | `tags_precision`, `tags_recall`, `tags_f1` | Over all tags of all documents; the inbox tag is not counted |
 | `field: <name>` | Share of matches among the documents with a value. Numbers are compared as numbers, without the currency; document links are not scored |
-| `similar search used` | Documents for which similar documents fed the prompt. 0 means smart entity selection is off or the index is empty |
+| `similar search used` | Documents for which similar documents fed the prompt. 0 means smart entity selection is off, the index is empty or the store is Bedrock Knowledge Bases |
 | `similar search failed`, `errors` | A failed analysis counts as a miss. Either of the two makes the exit code 1 |
+
+Check stderr for warnings: if Paperless does not return its entity lists or the LLM answer cannot be read, the scores are too low although `errors` is 0.
 
 The LLM's answers vary between runs, so compare differences over enough documents.
 
