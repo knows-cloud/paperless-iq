@@ -50,6 +50,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-40 | File size is a gate; legacy files may only shrink | Never raise or add a file-size allowlist entry; put new code in another module. |
 | D-41 | The backend module map is generated and checked for freshness | Never edit `docs/MODULE_MAP.md`; regenerate it. |
 | D-42 | Grooming entity vectors live in SQLite, not a vector collection | Entity vectors stay on `EntityDescriptionORM`, not in a vector collection. |
+| D-43 | The retrieval eval measures the `/api/discover` route | The harness calls the route; never copy retrieval logic into `backend/eval/`. |
 
 ---
 
@@ -518,3 +519,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** A vector DB earns its keep through ANN top-k over large, growing sets. The entity set is bounded (hundreds) and dedup needs *all-pairs* similarity — you'd pull every vector into numpy anyway. SQL storage avoids a third per-backend collection (no Chroma/Qdrant/Bedrock variants, no `vector_migrate` wiring, no reset-on-model-switch plumbing), keeps the vector transactionally glued to its description row, and — decisively — keeps embedding-based dedup working on `bedrock_kb`, where there is no app-managed collection to put entity vectors in.
 
 **Rule:** Do not move entity vectors into a vector-store collection. Entity↔document similarity uses `query_chunks_by_vector` (takes a precomputed vector, no embed); entity↔entity similarity stays app-side. Each row records `embed_model`/`embed_dim` so a model switch invalidates entity vectors alongside document vectors (lazy re-embed on next scan/page load). Revisit only if entities ever need ANN search (they won't at library scale).
+
+---
+
+## D-43 · The retrieval eval measures the `/api/discover` route
+
+**Decision:** `backend/eval/` mounts the Discovery router on its own FastAPI app and sends each case to `POST /api/discover` in process. It reads the context from a wrapper around the chat provider, switches long-term memory off and deletes the session each case creates.
+
+**Rationale:** Retrieval, context building and the prompt live in that route and are about to change. Measuring through its request and response keeps the figures comparable across those changes and needs no second copy of the logic.
+
+**Rule:** Never reimplement retrieval in `backend/eval/`. A change to the request, to `sources` or to how the context reaches the LLM updates the harness in the same branch.

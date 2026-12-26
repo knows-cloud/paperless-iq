@@ -60,6 +60,7 @@ strict = [
     "backend/vectors",
     "backend/routers",
     "backend/discovery",
+    "backend/eval",
 ]
 
 # Dead code check (D-39). Only backend/ counts as a caller, so code that only tests use is

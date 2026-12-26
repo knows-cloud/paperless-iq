@@ -71,6 +71,9 @@ All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Mem
 - Background tasks and lifespan code use `async with AsyncSessionLocal() as db` — they run outside a request context.
 - Never use `AsyncSessionLocal()` inside a route handler and never use `Depends(get_session)` in a background task.
 
+### `backend/eval/`
+Command line harness for retrieval quality (`python -m backend.eval retrieval`, see [Discovery](Discovery.md#measuring-retrieval-quality)). It reads settings, providers and index like the app, mounts the Discovery router on its own FastAPI app and never imports `main.py` (D-43).
+
 ### `backend/paperless_client.py`
 `PaperlessNGXClient` is the one Paperless NGX REST client (D-15): one connection pool, created in `lifespan()` and closed on shutdown. `list_all` follows pagination; `list_entities*` and `list_custom_field_definitions` are uncached; `entity_maps()` is cached for 60 s (`refresh=True` skips it) and `entity_maps_for(document)` reloads on an unknown ID. Non-2xx responses raise `httpx.HTTPStatusError`. The module functions `request_token` / `find_users_as` serve the login in `auth.py`: they run with the user's credentials and return the raw response.
 

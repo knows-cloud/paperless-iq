@@ -90,6 +90,24 @@ Discovery business logic, independent of the HTTP routes.
 
 Lines: 119. Public: none
 
+## `backend/eval/__init__.py`
+
+Offline evaluation harness: ``uv run python -m backend.eval retrieval``.
+
+Lines: 1. Public: none
+
+## `backend/eval/__main__.py`
+
+CLI of the evaluation harness. It uses the settings, providers and index of the installation.
+
+Lines: 99. Public: `build_stack()`, `run_retrieval()`, `main()`
+
+## `backend/eval/retrieval.py`
+
+Discovery retrieval evaluation: send cases through ``POST /api/discover`` and score them (D-43).
+
+Lines: 210. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
+
 ## `backend/firefly/__init__.py`
 
 Optional Firefly III module (see docs/Firefly.md and D-28).

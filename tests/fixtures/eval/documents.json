@@ -1,0 +1,17 @@
+[
+  {
+    "id": 101,
+    "title": "Example household insurance",
+    "text": "Household insurance contract with Example Insurance. The contract ends on 31 December. The notice period is three months."
+  },
+  {
+    "id": 102,
+    "title": "Example sports club membership",
+    "text": "Membership of the Example sports club. The annual fee is 100,00 EUR and is due in January."
+  },
+  {
+    "id": 103,
+    "title": "Example washing machine invoice",
+    "text": "Invoice for a washing machine from Example Electronics. The total is 500,00 EUR. The warranty lasts two years."
+  }
+]
