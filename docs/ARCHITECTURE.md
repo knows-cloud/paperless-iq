@@ -127,7 +127,7 @@ Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_
 `GroomingService` — all Library/vocabulary-maintenance operations, instantiated per request via the `_grooming_svc()` dependency (and standalone for the scheduled scan). Covers:
 - **Entity sync** from Paperless + lazy description rows (`sync_and_list_entities`, `update_entity`)
 - **Descriptions** — single + bulk LLM generation (`_generate_one`, `start_bulk_generate`); the only LLM spend in grooming
-- **Entity embedding** — `_embed_entity_row` stores the vector as JSON on the row (D-21), not in a collection
+- **Entity embedding** — `_embed_entity_row` stores the vector as JSON on the row (D-42), not in a collection
 - **Dedup** — name + embedding candidate clusters via transitive closure (`get_dedup_candidates`), `merge_entities` (Paperless bulk edit + audit rows + loser deletion)
 - **Mismatch scan** — `collect_scan_candidates` (zero-LLM/zero-embed: entity vector → `query_chunks_by_vector` → classify with hysteresis), `run_scan_dry` (calibration preview), `start_scan`/`_scan_bg` (background, capped enqueue, dismissal memory). Pure classification helpers (`classify_tag_entity`, `classify_single_valued_entity`, `compute_cohort_percentiles`) are module-level and unit-tested.
 
@@ -145,7 +145,7 @@ SQLAlchemy 2 ORM declarations. Core tables (the `firefly_*` tables are described
 | `conversation_sessions` | Discovery chat sessions (verbatim turns + rolling summary) |
 | `user_memories` | Long-term memory facts |
 | `user_permissions` | Per-user access-control flags incl. `can_groom`; created/updated at every login |
-| `entity_descriptions` | Per-entity description + embedding vector (JSON) + scan bookkeeping (D-21) |
+| `entity_descriptions` | Per-entity description + embedding vector (JSON) + scan bookkeeping (D-42) |
 | `grooming_dismissals` | Permanent rejection memory for dedup pairs and scan actions (D-23) |
 
 Schema changes are applied by **Alembic** (`backend/alembic/`) at startup — `run_migrations()` in `db_migrate.py` self-heals pre-Alembic and stale-revision databases by stamping the live-schema baseline before upgrading.

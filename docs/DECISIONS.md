@@ -2,6 +2,55 @@
 
 > Decisions are recorded here so future contributors (and future Claude sessions) understand *why* the code looks the way it does. When you change a decision, update the entry — don't delete it.
 
+Read the index, then only the sections that apply (search for `## D-NN ·`). A new decision takes the next free number, goes at the end and gets an index row.
+
+## Index
+
+| ID | Title | Rule |
+|----|-------|------|
+| D-01 | Protocol-based provider abstraction | New providers implement all of `protocols.LLMProvider`; no convenience helpers on the protocol. |
+| D-02 | Automation = continuous inbox poller + cron-driven jobs | Scheduled work goes through `_cron_loop` with its own cron setting, never `poll_interval`. |
+| D-03 | `_fetch_entity_context` returns a 4-tuple | Pass the entity lists from `_fetch_entity_context` on to `_apply_creation_policy`; no second fetch. |
+| D-04 | OCR text sourced from metadata response | `analyze()` reads OCR text from the metadata `content` field, not from a second request. |
+| D-05 | Session management — `Depends(get_session)` vs `AsyncSessionLocal()` | Routes use `Depends(get_session)`, background code `AsyncSessionLocal()`; never mix. |
+| D-06 | `asyncio.get_running_loop()` not `get_event_loop()` | Never use `asyncio.get_event_loop()`. |
+| D-07 | Bedrock boto3 client caching and token refresh | Retry Bedrock exactly once on an expired token; do not make it a general retry loop. |
+| D-08 | Ollama singleton `AsyncClient` | Never create an `ollama.AsyncClient` per request. |
+| D-09 | Memory deduplication via cosine similarity | A near-identical memory fact updates the existing entry; tune the threshold, keep the check. |
+| D-10 | Settings: orchestrator + pure tab components | `SettingsPage.tsx` owns the settings state; tabs do not fetch or mutate (listed exceptions). |
+| D-11 | Shared constants in `settings/constants.ts` | Define shared settings constants only in `settings/constants.ts`. |
+| D-12 | `MarkdownText` is a standalone component | Markdown rendering lives only in `components/MarkdownText.tsx`. |
+| D-13 | Full-replacement settings saves (not PATCH) | `handleSubmit` merges server state, then form fields, then React state (wins). |
+| D-14 | Two-layer model approach (Pydantic + ORM) | ORM models for DB writes, Pydantic at the API boundary; map fields explicitly. |
+| D-15 | `paperless_client.py` is the one way to talk to Paperless | Talk to Paperless only through `PaperlessNGXClient`; no new pagination loop or HTTP client. |
+| D-16 | Bedrock uses the Converse API, not model-specific InvokeModel | Bedrock chat uses `converse()`; no `invoke_model()` or model-family branching. |
+| D-17 | Permission system: middleware for base access, `Depends` for per-route checks | Base access is checked in middleware, other permissions with `Depends(require_perm(...))`. |
+| D-18 | Metadata prefix prepended to chunks before embedding | The chunk metadata prefix is added at embed time only, never stored or returned. |
+| D-19 | Session expiry via background loop, not startup hard-delete | Expired sessions are handled by the background loop (memories first), not deleted at startup. |
+| D-20 | Vector backend selection via factory; embeddings are app-side and portable | Build vector stores only via `make_vector_store`; no private store access from outside. |
+| D-21 | Schema changes go through Alembic; existing databases auto-adopt | Schema changes need an Alembic migration; no `create_all` or `ALTER` in runtime code. |
+| D-22 | Grooming merges queue re-embeds; chunk-payload staleness is bounded, not silent | Never re-embed inline in a merge (use `schedule_reembed()`); Paperless holds the truth. |
+| D-23 | A rejected grooming suggestion is a permanent answer | A deliberate reject records a dismissal; bulk and swap paths pass `record_dismissals=False`. |
+| D-24 | Fail closed — refuse to start without `PAPERLESS_URL` | The app refuses to start without `PAPERLESS_URL`; no silent open mode. |
+| D-25 | Entity creation is gated per entity type, at approval time only | Entities are created only on approval, gated per type; analyze-time code only reads. |
+| D-26 | The PR audit gate blocks *new* advisories; a scheduled sweep watches main | The PR audit gate fails only on new advisories and stays last in the frontend job. |
+| D-27 | Provider settings resolve per role, and an empty role field inherits | An empty per-role provider field inherits from the LLM; the embed endpoint is index identity. |
+| D-28 | Feature modules ship as an `APIRouter` package; `main.py` only includes it | Optional features are `APIRouter` packages that are off by default. |
+| D-29 | Saving a rule or merging accounts categorises existing bookings only after confirmation | Rule save and account merge never categorise existing bookings without confirmation. |
+| D-30 | Shared runtime objects are accessed through `get_app_state(app)` | Never touch `app.state` directly; use `get_app_state(app)`. |
+| D-31 | No background loop in `main.py` | New background loops go into `scheduler.py`; it does not import `main.py`. |
+| D-32 | Spellings apply after the import and across directions | Spelling matches merge automatically but never across account types; similar names do not. |
+| D-33 | No routes or loops directly in `main.py` | New routes go into router modules, never onto `app` in `main.py`. |
+| D-34 | One retrieval pipeline for the embedding-backed vector stores | Retrieval changes go into `vectors/base.py`; backends hold only database-specific code. |
+| D-35 | Config defaults live only in `PaperlessIQConfig` | Setting defaults live only in `PaperlessIQConfig`; no `getattr(config, ...)` fallback. |
+| D-36 | Extended ruff rule set; legacy violations are ignored per file | Ruff `per-file-ignores` only shrink. |
+| D-37 | Pyright: basic for the backend, strict for the split-out modules | Fix type errors; otherwise ignore the single line and rule, with a reason. |
+| D-38 | Duplicate and dead code are CI gates; the duplication level is frozen | Do not raise the duplication `threshold`; merge the duplicate. |
+| D-39 | Unused backend code is a CI gate (vulture) | Delete what vulture reports; allowlist only with a stated reason. |
+| D-40 | File size is a gate; legacy files may only shrink | Never raise or add a file-size allowlist entry; put new code in another module. |
+| D-41 | The backend module map is generated and checked for freshness | Never edit `docs/MODULE_MAP.md`; regenerate it. |
+| D-42 | Grooming entity vectors live in SQLite, not a vector collection | Entity vectors stay on `EntityDescriptionORM`, not in a vector collection. |
+
 ---
 
 ## D-01 · Protocol-based provider abstraction
@@ -18,7 +67,7 @@
 
 **Decision:** `_automation_loop(app, poll_interval)` is the **inbox poller only** (process every inbox-tagged document each poll). *Scheduled* work is cron-driven, not poll-driven: a generic `_cron_loop(name, get_expr, run_job)` fires a one-shot job when a cron expression comes due. Two jobs ride it today — `_run_scheduler_batch` (batch analysis, `schedule_cron`) and `_run_scheduled_grooming_scan` (`grooming_scan_cron`). The shared per-document analysis closures live in `_make_analysis_callbacks`, so the poller and the batch job stay identical without sharing a loop body.
 
-**Rationale:** The original design folded scheduling into `_automation_loop` via a `batch_size` flag, but timing was still `poll_interval` — so `schedule_cron` was a truthy flag that never actually honoured its cron value. Real cron scheduling (croniter, D-21) needs a different cadence than inbox polling, and two unrelated schedules (batch, grooming scan) now need it. `_cron_loop` re-reads the expression every tick, so a settings change applies within one check interval with no task restart — which is why the settings-update handler no longer starts/stops the scheduler task.
+**Rationale:** The original design folded scheduling into `_automation_loop` via a `batch_size` flag, but timing was still `poll_interval` — so `schedule_cron` was a truthy flag that never actually honoured its cron value. Real cron scheduling (croniter) needs a different cadence than inbox polling, and two unrelated schedules (batch, grooming scan) now need it. `_cron_loop` re-reads the expression every tick, so a settings change applies within one check interval with no task restart — which is why the settings-update handler no longer starts/stops the scheduler task.
 
 **Rule:** Don't reintroduce `batch_size` into `_automation_loop` or drive scheduled work off `poll_interval`. New periodic jobs go through `_cron_loop` with their own cron setting. Cron strings are validated at save time by the `validate_cron` field validator in `models.py` (invalid → 422); the loop also tolerates an invalid/None expression by idling.
 
@@ -161,6 +210,16 @@ Do not reorder steps 2 and 3. React-state fields (theme colours, prompt text, Be
 
 ---
 
+## D-15 · `paperless_client.py` is the one way to talk to Paperless
+
+**Decision:** `PaperlessNGXClient` in `backend/paperless_client.py` owns the connection to Paperless: one `httpx.AsyncClient`, created in the lifespan and closed on shutdown. `list_all(entity, fields)` handles pagination of list endpoints; `_paperless_list` in `routers/documents.py` only maps its errors to HTTP responses. `entity_maps()` is cached for 60 s and dropped on writes through the client. A rename made elsewhere (Paperless UI) can therefore be up to 60 s old; bulk jobs (indexing, re-embed flush, drift reindexes) pass `refresh=True`, and per-document callers use `entity_maps_for(document)`, which reloads on an unknown ID. A list that Paperless refuses comes back empty, so a token without access to one entity type does not stop indexing. The login calls run with the user's credentials, not the service token, so `auth.py` uses the module functions `request_token` and `find_users_as`, which open a short-lived client of their own. `ApprovalQueueService` and `GroomingService` receive the client; without one (no `PAPERLESS_URL` / `PAPERLESS_TOKEN`) an approval is recorded but nothing is written to Paperless.
+
+**Rationale:** Paperless NGX paginates list responses. Before it was centralised, the pagination loop was copy-pasted across three functions. Copy-paste pagination is a common source of subtle bugs (off-by-one page numbers, wrong `next` URL extraction).
+
+**Rule:** Do not write a new pagination loop or a new `httpx.AsyncClient` for Paperless. Add a method to `PaperlessNGXClient` (or pass extra `fields` to `list_all`). Never pass user input as the `entity` of `list_all`, `entity_pages`, `create_entity` or `delete_entity`: it goes into the URL path. Ruff enforces the client part: `httpx.AsyncClient` is banned (`TID251`) outside `paperless_client.py`, `firefly/client.py`, `providers/` and `rerankers.py`; a non-Paperless call elsewhere needs a `# noqa: TID251` with a comment naming the target. Private member access is banned too (`SLF001`).
+
+---
+
 ## D-16 · Bedrock uses the Converse API, not model-specific InvokeModel
 
 **Decision:** `BedrockProvider.chat()` calls the Bedrock `converse()` API (unified request shape) rather than `invoke_model()` with a model-specific JSON body.
@@ -237,26 +296,6 @@ The bootstrap problem (first admin has no permissions yet) is solved by `sync_ng
 - Never add `Base.metadata.create_all` or inline `ALTER TABLE` to runtime code. Generate a migration: `alembic revision --autogenerate -m "..."`, review it, commit it.
 - Tests create their own schema via `Base.metadata.create_all` in fixtures — that is the **only** sanctioned use of `create_all`, and tests must not call `run_migrations()`.
 - `backend/alembic/env.py` must `import backend.orm_models` so every model registers on `Base.metadata` before autogenerate runs.
-
----
-
-## D-15 · `paperless_client.py` is the one way to talk to Paperless
-
-**Decision:** `PaperlessNGXClient` in `backend/paperless_client.py` owns the connection to Paperless: one `httpx.AsyncClient`, created in the lifespan and closed on shutdown. `list_all(entity, fields)` handles pagination of list endpoints; `_paperless_list` in `routers/documents.py` only maps its errors to HTTP responses. `entity_maps()` is cached for 60 s and dropped on writes through the client. A rename made elsewhere (Paperless UI) can therefore be up to 60 s old; bulk jobs (indexing, re-embed flush, drift reindexes) pass `refresh=True`, and per-document callers use `entity_maps_for(document)`, which reloads on an unknown ID. A list that Paperless refuses comes back empty, so a token without access to one entity type does not stop indexing. The login calls run with the user's credentials, not the service token, so `auth.py` uses the module functions `request_token` and `find_users_as`, which open a short-lived client of their own. `ApprovalQueueService` and `GroomingService` receive the client; without one (no `PAPERLESS_URL` / `PAPERLESS_TOKEN`) an approval is recorded but nothing is written to Paperless.
-
-**Rationale:** Paperless NGX paginates list responses. Before it was centralised, the pagination loop was copy-pasted across three functions. Copy-paste pagination is a common source of subtle bugs (off-by-one page numbers, wrong `next` URL extraction).
-
-**Rule:** Do not write a new pagination loop or a new `httpx.AsyncClient` for Paperless. Add a method to `PaperlessNGXClient` (or pass extra `fields` to `list_all`). Never pass user input as the `entity` of `list_all`, `entity_pages`, `create_entity` or `delete_entity`: it goes into the URL path. Ruff enforces the client part: `httpx.AsyncClient` is banned (`TID251`) outside `paperless_client.py`, `firefly/client.py`, `providers/` and `rerankers.py`; a non-Paperless call elsewhere needs a `# noqa: TID251` with a comment naming the target. Private member access is banned too (`SLF001`).
-
----
-
-## D-21 · Grooming entity vectors live in SQLite, not a vector collection
-
-**Decision:** Entity descriptions and their embedding vectors are stored as rows on `EntityDescriptionORM` (vector = JSON float list in `embedding_json`), not in a Chroma/Qdrant collection. Dedup similarity is computed app-side (numpy/pure-python cosine over a few hundred vectors); the scan reads an entity's vector straight from SQL and passes it to `VectorStore.query_chunks_by_vector`.
-
-**Rationale:** A vector DB earns its keep through ANN top-k over large, growing sets. The entity set is bounded (hundreds) and dedup needs *all-pairs* similarity — you'd pull every vector into numpy anyway. SQL storage avoids a third per-backend collection (no Chroma/Qdrant/Bedrock variants, no `vector_migrate` wiring, no reset-on-model-switch plumbing), keeps the vector transactionally glued to its description row, and — decisively — keeps embedding-based dedup working on `bedrock_kb`, where there is no app-managed collection to put entity vectors in.
-
-**Rule:** Do not move entity vectors into a vector-store collection. Entity↔document similarity uses `query_chunks_by_vector` (takes a precomputed vector, no embed); entity↔entity similarity stays app-side. Each row records `embed_model`/`embed_dim` so a model switch invalidates entity vectors alongside document vectors (lazy re-embed on next scan/page load). Revisit only if entities ever need ANN search (they won't at library scale).
 
 ---
 
@@ -430,6 +469,8 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 - `BedrockKnowledgeBaseStore` implements only part of the `VectorStore` protocol (no `count`, `query_chunks`, `reset`, health probes and more), so callers of those fail with this backend (`vector_factory.py`).
 - With an LLM provider that cannot embed, `main.py` still builds the memory store, with `None` as its provider.
 
+---
+
 ## D-38 · Duplicate and dead code are CI gates; the duplication level is frozen
 
 **Decision:** `npm run jscpd` and `npm run knip` (both in `frontend/`) are gates in `scripts/check.sh` and in the CI frontend job. `frontend/.jscpd.json` scans `backend/` (without the Alembic revisions) and `frontend/src/` and fails when the share of duplicated lines exceeds `threshold`, which is set just above the level measured when the gate was added.
@@ -467,3 +508,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** Hand-kept module lists and counts in `docs/ARCHITECTURE.md` drifted from the code.
 
 **Rule:** Never edit the map; regenerate it, also to resolve a merge conflict in it. `docs/ARCHITECTURE.md` may keep notes on the design and contracts of a module, but no hand-kept lists of backend modules or classes. The first docstring line of a module must say what the module is for in one line.
+
+---
+
+## D-42 · Grooming entity vectors live in SQLite, not a vector collection
+
+**Decision:** Entity descriptions and their embedding vectors are stored as rows on `EntityDescriptionORM` (vector = JSON float list in `embedding_json`), not in a Chroma/Qdrant collection. Dedup similarity is computed app-side (numpy/pure-python cosine over a few hundred vectors); the scan reads an entity's vector straight from SQL and passes it to `VectorStore.query_chunks_by_vector`.
+
+**Rationale:** A vector DB earns its keep through ANN top-k over large, growing sets. The entity set is bounded (hundreds) and dedup needs *all-pairs* similarity — you'd pull every vector into numpy anyway. SQL storage avoids a third per-backend collection (no Chroma/Qdrant/Bedrock variants, no `vector_migrate` wiring, no reset-on-model-switch plumbing), keeps the vector transactionally glued to its description row, and — decisively — keeps embedding-based dedup working on `bedrock_kb`, where there is no app-managed collection to put entity vectors in.
+
+**Rule:** Do not move entity vectors into a vector-store collection. Entity↔document similarity uses `query_chunks_by_vector` (takes a precomputed vector, no embed); entity↔entity similarity stays app-side. Each row records `embed_model`/`embed_dim` so a model switch invalidates entity vectors alongside document vectors (lazy re-embed on next scan/page load). Revisit only if entities ever need ANN search (they won't at library scale).
