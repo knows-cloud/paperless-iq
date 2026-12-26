@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
+from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
 from backend.pdf_utils import get_page_count, render_pages
 from backend.protocols import LLMProvider
@@ -217,7 +218,7 @@ async def _apply_creation_policy(
     storage paths.
 
     For each entity type:
-    - "existing_only": filter suggested values to those already present in Paperless NGX.
+    - "existing_only": replace each value by the Paperless name it stands for, drop the rest (D-49).
     - "allow_new": keep all suggested values as-is (creation happens at approval time).
 
     When the caller passes pre-fetched entity lists via ``all_tags``,
@@ -232,9 +233,8 @@ async def _apply_creation_policy(
     # --- Tags ---
     if suggestion.tags and config.tag_creation_policy == "existing_only":
         existing = all_tags if all_tags is not None else await paperless_client.list_entities("tags")
-        existing_set = {t.lower() for t in existing}
-        filtered = [t for t in suggestion.tags if t.lower() in existing_set]
-        suggestion = suggestion.model_copy(update={"tags": filtered})
+        resolved = (resolve_to_existing(t, existing) for t in suggestion.tags)
+        suggestion = suggestion.model_copy(update={"tags": list(dict.fromkeys(t for t in resolved if t))})
 
     # --- Correspondent ---
     if suggestion.correspondent and config.correspondent_creation_policy == "existing_only":
@@ -243,9 +243,8 @@ async def _apply_creation_policy(
             if all_correspondents is not None
             else await paperless_client.list_entities("correspondents")
         )
-        existing_set = {c.lower() for c in existing}
-        if suggestion.correspondent.lower() not in existing_set:
-            suggestion = suggestion.model_copy(update={"correspondent": None})
+        match = resolve_to_existing(suggestion.correspondent, existing, short_forms=True)
+        suggestion = suggestion.model_copy(update={"correspondent": match})
 
     # --- Document type ---
     if suggestion.document_type and config.doctype_creation_policy == "existing_only":
@@ -254,9 +253,8 @@ async def _apply_creation_policy(
             if all_document_types is not None
             else await paperless_client.list_entities("document_types")
         )
-        existing_set = {d.lower() for d in existing}
-        if suggestion.document_type.lower() not in existing_set:
-            suggestion = suggestion.model_copy(update={"document_type": None})
+        match = resolve_to_existing(suggestion.document_type, existing)
+        suggestion = suggestion.model_copy(update={"document_type": match})
 
     # --- Storage path ---
     if suggestion.storage_path and config.storage_path_creation_policy == "existing_only":
@@ -265,9 +263,8 @@ async def _apply_creation_policy(
             if all_storage_paths is not None
             else await paperless_client.list_entities("storage_paths")
         )
-        existing_set = {s.lower() for s in existing}
-        if suggestion.storage_path.lower() not in existing_set:
-            suggestion = suggestion.model_copy(update={"storage_path": None})
+        match = resolve_to_existing(suggestion.storage_path, existing)
+        suggestion = suggestion.model_copy(update={"storage_path": match})
 
     # --- Custom fields ---
     if suggestion.custom_fields:

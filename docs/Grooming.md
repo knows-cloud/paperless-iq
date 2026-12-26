@@ -47,6 +47,7 @@ Generated descriptions are always editable — you can refine the output before 
 The **Dedup** tab in Library finds entities that are likely to be duplicates of each other:
 
 - **Name-based duplicates** — fuzzy string similarity above `grooming_dedup_name_threshold` (default 0.85). Catches "Invoice" / "Invoices", "Rechnung" / "Rechnungen".
+- **Short and full correspondent names** — "Example" / "Example Insurance Ltd.", if no other correspondent starts with the same words. Listed as a name-based duplicate despite the low similarity.
 - **Embedding-based duplicates** — cosine similarity between entity vectors above `grooming_dedup_embed_threshold` (default 0.90). Catches semantically equivalent entities with different names, like "Deutsche Telekom AG" / "Telekom AG", or "Health Insurance" / "Krankenversicherung".
 
 Embedding-based dedup only works for entities that have a generated description (and thus a vector). Name-based dedup is always available.

@@ -20,7 +20,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 4. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field.
 
-5. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or silently dropped (`existing_only`). Suggested-but-not-allowed values are flagged visually in the queue.
+5. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 
 6. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on, it is applied immediately to Paperless and no manual review is needed.
 
@@ -96,8 +96,10 @@ Three policies control what happens when the LLM suggests a value that doesn't y
 
 | Policy | Behaviour |
 |--------|-----------|
-| `existing_only` (default) | The suggested value is discarded. The field is left blank in the suggestion. |
+| `existing_only` (default) | The value is replaced by the existing name it stands for (see below). If there is none, it is discarded. |
 | `allow_new` | The value is kept in the suggestion. On approval, Paperless IQ creates the tag / correspondent / document type in Paperless before writing the metadata. |
+
+With `existing_only`, a suggestion counts as an existing name if it differs only in case, accents or a small spelling detail ("Invoices" → "Invoice"), with the same numbers. Correspondents also match short and full names ("Example" ↔ "Example Insurance Ltd.") if one is the beginning of the other, word for word. If two names match equally well, the value is discarded. A short name can belong to a different organisation that starts with the same words, so check this before you rely on auto-apply.
 
 Set per entity type in **Settings → Metadata Rules**. Suggested-but-new values are visually flagged in the queue (yellow) so you can review them before approving.
 

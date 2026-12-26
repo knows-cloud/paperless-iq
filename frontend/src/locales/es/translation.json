@@ -406,7 +406,7 @@
   "automation.cron.placeholder": "p.ej. 0 */6 * * * (cada 6 horas)",
   "automation.cron.description": "Expresión cron opcional para desencadenar el procesamiento según un horario fijo.",
   "automation.policies.title": "Políticas de creación",
-  "automation.policies.description": "Controla si el LLM puede sugerir valores que aún no existen en Paperless NGX. «Solo existentes» los filtra ; «Permitir nuevos» los mantiene y crea la entidad al aplicar la sugerencia.",
+  "automation.policies.description": "Controla si el LLM puede sugerir valores que aún no existen en Paperless NGX. «Solo existentes» los asigna a nombres existentes cuando es posible y elimina el resto; «Permitir nuevos» los conserva y crea la entidad al aplicar la sugerencia.",
   "automation.policies.alert": "Solo relevante cuando la aplicación automática está activada. Para revisión manual, los nuevos valores siempre se crean al aprobar. Con aplicación automática y «Permitir nuevos», las entidades se crean sin revisión.",
   "metadataRules.similarDocsMinScore.description": "Los documentos similares por debajo de este valor (0–1) no se usan como ejemplos. 0 = desactivado.",
   "metadataRules.similarDocsMinScore.label": "Similitud mínima de los ejemplos",

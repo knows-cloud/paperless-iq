@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 796. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 793. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -316,7 +316,7 @@ Lines: 41. Public: `mount_frontend()`
 
 Library grooming service — dedup, descriptions, entity embedding, scan.
 
-Lines: 1317. Public: `compute_cohort_percentiles()`, `classify_tag_entity()`, `classify_single_valued_entity()`, `GroomingService`
+Lines: 1314. Public: `compute_cohort_percentiles()`, `classify_tag_entity()`, `classify_single_valued_entity()`, `GroomingService`
 
 ## `backend/inbox_monitor.py`
 
@@ -359,6 +359,12 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 Pydantic v2 data models for Paperless IQ.
 
 Lines: 464. Public: `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+
+## `backend/name_matching.py`
+
+The one way to compare entity names, for the creation policy and grooming (D-49).
+
+Lines: 71. Public: `normalise_name()`, `name_similarity()`, `resolve_to_existing()`
 
 ## `backend/ollama_queue.py`
 

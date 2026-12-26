@@ -69,6 +69,7 @@ firefly/            optional Firefly III module (D-28)
 
 - `_fetch_entity_context()` returns the prompt string plus three raw entity lists. Always
   pass `doc_meta`, and hand the lists to `_apply_creation_policy` (no second API calls).
+- Compare entity names only through `name_matching.py` (D-49).
 - Need `id → name`? Use `list_entities_with_map()`, not `list_entities()`.
 - In `analyze()`, OCR text is `doc_meta.get("content", "")`; no `get_document_ocr_text()`.
 - One Ollama `AsyncClient` per `OllamaProvider`, never one per request. The Bedrock client

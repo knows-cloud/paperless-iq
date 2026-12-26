@@ -15,9 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import unicodedata
 from datetime import UTC, datetime
-from difflib import SequenceMatcher
 from typing import Any
 
 import httpx
@@ -26,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.background import spawn
 from backend.models import PaperlessIQConfig
+from backend.name_matching import name_similarity, resolve_to_existing
 from backend.orm_models import (
     AuditLogORM,
     DocumentTrackingORM,
@@ -86,16 +85,6 @@ Return only the description text, no preamble, no quotes.\
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────
-
-def _normalise_name(name: str) -> str:
-    """Casefold, strip, and fold diacritics for dedup name comparison."""
-    nfkd = unicodedata.normalize("NFKD", name.strip().casefold())
-    return "".join(c for c in nfkd if not unicodedata.combining(c))
-
-
-def _name_similarity(a: str, b: str) -> float:
-    return SequenceMatcher(None, _normalise_name(a), _normalise_name(b)).ratio()
-
 
 def _as_utc(dt: datetime | None) -> datetime | None:
     """Treat naive timestamps as UTC for safe comparison."""
@@ -646,6 +635,14 @@ class GroomingService:
         name_threshold = self._config.grooming_dedup_name_threshold
         embed_threshold = self._config.grooming_dedup_embed_threshold
 
+        # A short and a full company name score far below the threshold.
+        short_forms: set[frozenset[int]] = set()
+        if entity_type == "correspondent":
+            ids = {r.name_snapshot: r.entity_id for r in rows}
+            matches = {n: resolve_to_existing(n, [o for o in ids if o != n], short_forms=True) for n in ids}
+            # Both ways: "X Bank" and "X Post" each match "X", which must not join them in one cluster.
+            short_forms = {frozenset([ids[a], ids[b]]) for a, b in matches.items() if b and matches[b] == a}
+
         # Collect similar pairs
         pairs: list[tuple[int, int, str, float]] = []  # (id_a, id_b, signal, score)
         n = len(rows)
@@ -656,8 +653,8 @@ class GroomingService:
                 if pair_key in dismissed_pairs:
                     continue
 
-                name_sim = _name_similarity(ra.name_snapshot, rb.name_snapshot)
-                if name_sim >= name_threshold:
+                name_sim = name_similarity(ra.name_snapshot, rb.name_snapshot)
+                if name_sim >= name_threshold or pair_key in short_forms:
                     pairs.append((ra.entity_id, rb.entity_id, "name", round(name_sim, 3)))
                     continue  # name match is sufficient; skip embed check
 

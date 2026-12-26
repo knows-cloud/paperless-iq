@@ -406,7 +406,7 @@
   "automation.cron.placeholder": "z.B. 0 */6 * * * (alle 6 Stunden)",
   "automation.cron.description": "Optionaler Cron-Ausdruck zur Verarbeitung nach festem Zeitplan.",
   "automation.policies.title": "Erstellungsrichtlinien",
-  "automation.policies.description": "Steuert ob das LLM Werte vorschlagen kann, die noch nicht in Paperless NGX vorhanden sind. „Nur vorhandene“ filtert diese heraus; „Neue erlauben“ behält sie und erstellt die Entität wenn der Vorschlag angewendet wird.",
+  "automation.policies.description": "Legt fest, ob das LLM Werte vorschlagen darf, die es in Paperless NGX noch nicht gibt. „Nur vorhandene“ ordnet sie nach Möglichkeit vorhandenen Namen zu und entfernt den Rest; „Neue erlauben“ behält sie und legt den Eintrag beim Anwenden des Vorschlags an.",
   "automation.policies.alert": "Nur relevant wenn Automatisch anwenden aktiviert ist. Bei manueller Überprüfung werden neue Werte immer erstellt wenn Sie genehmigen. Mit Automatisch anwenden und „Neue erlauben“ werden Entitäten automatisch erstellt.",
   "metadataRules.similarDocsMinScore.description": "Ähnliche Dokumente mit einem Wert darunter (0–1) dienen nicht als Beispiel. 0 = aus.",
   "metadataRules.similarDocsMinScore.label": "Mindestähnlichkeit der Beispiele",

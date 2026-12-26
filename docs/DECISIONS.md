@@ -56,6 +56,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-46 | Chunk metadata is built in one place and can be updated in place | Build upsert metadata with `document_meta()`; a new payload field must not require re-embedding. |
 | D-47 | Similar documents reach the prompt as ranked examples | Keep neighbours as one record per document; compare thresholds only with dense scores. |
 | D-48 | Grooming knowledge reaches the analysis prompt | Exclusions limit what is offered, never the current state or the policy check. |
+| D-49 | Suggested names are matched to existing ones before they are dropped | Compare entity names only through `name_matching.py`; never guess between two matches. |
 
 ---
 
@@ -584,3 +585,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** A description tells similarly named entities apart. The current metadata of the document and the lists of `_apply_creation_policy` stay complete: the model is told that omitted tags are removed, so hiding an assigned tag would delete it on approval. With grooming off the Library is hidden, so nothing from it may act where the user cannot see it. Entries are matched by ID, because the stored name can be outdated.
 
 **Rule:** Exclusions limit what is offered, never the current state or the policy check. Names are never cut, only descriptions.
+
+---
+
+## D-49 · Suggested names are matched to existing ones before they are dropped
+
+**Decision:** Under `existing_only`, `_apply_creation_policy` replaces each suggested value by the Paperless name it stands for (`name_matching.resolve_to_existing`) and drops it only if there is none. In this order: same name ignoring case; same after `normalise_name` (also diacritics); near spelling (`difflib` ratio ≥ 0.93, same numbers, and no different word if both have as many words); for correspondents also short versus full name, where the shorter one is the leading whole words of the longer. Two candidates on the same step mean no match. Grooming dedup uses the same function to pair short and full correspondent names, and only if each resolves to the other.
+
+**Rationale:** A case-insensitive exact match dropped plurals, missing umlauts and short company names. The match is applied without review when `auto_apply` is on, so it errs towards an empty field. Short forms are limited to correspondents: "Tax" and "Tax return" are different tags. Entity vectors are not compared: they embed type, name and description, so a threshold against a bare name has no measured meaning.
+
+**Known limit:** The short-form step cannot tell an abbreviation from another organisation that starts with the same words ("Example" / "Example Bank", if only one of them exists).
+
+**Rule:** Compare entity names only through `name_matching.py`. Never pick one of several matches.
