@@ -23,9 +23,14 @@ Every entity (tag, correspondent, document type) can have a plain-language descr
 > **Tag: Steuer / Tax**  
 > "Documents related to German income tax returns, VAT filings, tax assessments, and correspondence with the Finanzamt."
 
-Descriptions serve two purposes:
+Descriptions serve three purposes:
 1. They give humans a consistent, searchable definition of what the entity covers.
 2. They're embedded as vectors and used by the **mismatch scan** to find documents that should (or shouldn't) carry the entity.
+3. They're listed next to the name in the **document analysis** prompt (cut to 120 characters), so the LLM can tell similar entities apart. Put what distinguishes the entity first.
+
+**Exclude from grooming and analysis** also stops the analysis from offering the entity: it is left out of the lists and of the similar-document examples. A document that already carries it still shows it as current metadata, so the suggestion can keep it. The inbox tag counts as excluded. Both effects apply only while grooming is enabled.
+
+The descriptions are sent to the LLM with every analysis and stored with the suggestion's prompt, which anyone with queue access can read. Check generated ones for details that do not belong there.
 
 ### Generating descriptions
 

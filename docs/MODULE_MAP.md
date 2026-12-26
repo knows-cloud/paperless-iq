@@ -96,6 +96,12 @@ The metadata a Paperless document brings into the vector store.
 
 Lines: 34. Public: `document_meta()`
 
+## `backend/entity_hints.py`
+
+Grooming descriptions and exclusions of entities in the analysis prompt (D-48).
+
+Lines: 140. Public: `EntityHints`, `load_entity_hints()`, `available_section()`, `strip_descriptions()`, `without_excluded()`
+
 ## `backend/eval/__init__.py`
 
 Offline evaluation harness: ``uv run python -m backend.eval retrieval``.
@@ -106,7 +112,7 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 179. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+Lines: 180. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
 
 ## `backend/eval/retrieval.py`
 
@@ -520,7 +526,7 @@ Lines: 458. Public: `SettingsService`
 
 Similar documents as ranked examples and vote counts in the analysis prompt (D-47).
 
-Lines: 99. Public: `entity_shortlists()`, `similar_examples_block()`
+Lines: 99. Public: `one_line()`, `entity_shortlists()`, `similar_examples_block()`
 
 ## `backend/translation.py`
 

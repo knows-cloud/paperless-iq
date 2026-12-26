@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.paperless_client import PaperlessNGXClient
 from backend.pdf_utils import get_page_count, render_pages
@@ -397,6 +398,7 @@ class DocumentAnalyzer:
         self._context_window_chars = context_window_chars
         self._max_tokens = max_tokens
         self._custom_field_defs: list[dict[str, Any]] = []
+        self._hints: dict[str, EntityHints] = {}
         self._vector_store = vector_store
 
     async def _fetch_entity_context(
@@ -419,6 +421,9 @@ class DocumentAnalyzer:
         entity set (their entities + top-N most frequent as fallback).
 
         Otherwise falls back to sending all entities.
+
+        While grooming is enabled, excluded entities are not offered and the
+        others are listed with their description (D-48). The raw lists stay complete.
 
         On any failure, logs a warning and returns empty values.
         """
@@ -448,8 +453,14 @@ class DocumentAnalyzer:
             logger.warning("Failed to fetch storage paths; proceeding without them.", exc_info=True)
             all_storage_paths = []
 
+        id_maps = {"tag": tags_id_map, "correspondent": corrs_id_map, "document_type": doctypes_id_map}
+        hints = self._hints = await load_entity_hints(self._config, id_maps)
+        offered_tags = hints["tag"].offered(all_tags)
+        offered_correspondents = hints["correspondent"].offered(all_correspondents)
+        offered_types = hints["document_type"].offered(all_document_types)
+
         # Smart entity selection: use vector similarity + frequency fallback
-        tags, correspondents, document_types = all_tags, all_correspondents, all_document_types
+        tags, correspondents, document_types = offered_tags, offered_correspondents, offered_types
         similar: list[SimilarDocument] = []
         examples = ""
         if (
@@ -467,11 +478,12 @@ class DocumentAnalyzer:
                     exclude_tag_id=self._config.inbox_tag_id, exclude_doc_id=(doc_meta or {}).get("id"),
                     min_score=self._config.similar_docs_min_score,
                 )
+                similar = without_excluded(similar, hints)
                 examples = similar_examples_block(similar, custom_field_defs) if similar else ""
                 # Hybrid: entities from similar docs + top-N frequent as fallback
                 fallback_n = self._config.frequency_fallback_count
                 tags, correspondents, document_types = entity_shortlists(
-                    similar, all_tags[:fallback_n], all_correspondents[:fallback_n], all_document_types[:fallback_n]
+                    similar, offered_tags[:fallback_n], offered_correspondents[:fallback_n], offered_types[:fallback_n]
                 )
                 logger.info(
                     "Smart entity selection: %d tags, %d correspondents, %d doc types "
@@ -481,22 +493,9 @@ class DocumentAnalyzer:
             except Exception:
                 logger.warning("Smart entity selection failed; falling back to full lists.", exc_info=True)
 
-        sections: list[str] = [examples] if examples else []
-
-        available_lines: list[str] = []
-        if tags:
-            available_lines.append(f"  Tags: {', '.join(tags)}")
-        if correspondents:
-            available_lines.append(f"  Correspondents: {', '.join(correspondents)}")
-        if document_types:
-            available_lines.append(f"  Document types: {', '.join(document_types)}")
-        if all_storage_paths:
-            available_lines.append(f"  Storage paths: {', '.join(all_storage_paths)}")
-        if custom_field_defs:
-            cf_parts = [f"{cf['name']} ({cf['data_type']})" for cf in custom_field_defs]
-            available_lines.append(f"  Custom fields: {', '.join(cf_parts)}")
-        if available_lines:
-            sections.append("Available:\n" + "\n".join(available_lines))
+        listed = (tags, correspondents, document_types)
+        available = available_section(hints, listed, all_storage_paths, custom_field_defs)
+        sections = [section for section in (examples, available) if section]
 
         # Inject current document state so the LLM outputs the full desired set
         if doc_meta:
@@ -700,6 +699,7 @@ class DocumentAnalyzer:
             prompt_used=prompt,
             raw_llm_response=raw_response,
         )
+        suggestion = strip_descriptions(suggestion, self._hints)
 
         suggestion = await _apply_creation_policy(
             suggestion=suggestion,

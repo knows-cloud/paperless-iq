@@ -342,7 +342,7 @@ description generation. See **D-42/D-22/D-23** for the design decisions.
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| Enable grooming | `grooming_enabled` | `false` | Master switch. Off = Library page hidden, scheduled scans idle. |
+| Enable grooming | `grooming_enabled` | `false` | Master switch. Off = Library page hidden, scheduled scans idle, analysis ignores descriptions and exclusions. On = the analysis prompt lists each offered tag, correspondent and document type with its description (cut to 120 characters) and does not offer excluded ones or the inbox tag. Descriptions make the prompt longer and are sent to the LLM; generated ones are based on document contents and can be read in the stored prompt by anyone with queue access. |
 | Entity types | `grooming_entity_types` | `["tag","correspondent","document_type"]` | Which entity kinds the Library manages. |
 | Dedup — name threshold | `grooming_dedup_name_threshold` | `0.85` | `[0,1]` fuzzy-name similarity to flag a name-duplicate pair (LLM-free). |
 | Dedup — embedding threshold | `grooming_dedup_embed_threshold` | `0.90` | `[0,1]` cosine between **entity** vectors to flag a semantic-duplicate pair. Only fires for entities that have a generated description (hence an embedding). |
