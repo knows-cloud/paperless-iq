@@ -1,0 +1,4 @@
+{"question": "When does the household insurance contract end?", "expected_doc_ids": [101], "expected_phrase": "ends on 31 December"}
+{"question": "What is the annual fee of the sports club membership?", "expected_doc_ids": [102], "expected_phrase": "100,00 EUR"}
+{"question": "And how long is the washing machine warranty?", "expected_doc_ids": [103], "expected_phrase": "a passage that no document contains", "history": [{"role": "user", "content": "Show me the washing machine invoice."}, {"role": "assistant", "content": "It is from Example Electronics [1]."}]}
+{"question": "Where is the boat licence?", "expected_doc_ids": [999]}

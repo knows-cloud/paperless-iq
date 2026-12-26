@@ -117,6 +117,59 @@ If you just changed metadata via the approval queue (not the embedding model), t
 
 ---
 
+## Measuring retrieval quality
+
+For developers and operators: a command line harness that scores Discovery on your own archive, so a change to search or prompts can be compared before and after.
+
+### Cases file
+
+One JSON object per line, in `data/eval/discovery_cases.jsonl` (ignored by git — it holds your own questions; keep it out of commits and issues). Synthetic example:
+
+```json
+{"question": "When does the household insurance contract end?", "expected_doc_ids": [101], "expected_phrase": "ends on 31 December"}
+{"question": "And what is the notice period?", "expected_doc_ids": [101], "history": [{"role": "user", "content": "Show me the household insurance."}, {"role": "assistant", "content": "It is a contract with Example Insurance [1]."}]}
+```
+
+| Field | Required | Meaning |
+|-------|----------|---------|
+| `question` | yes | The question as typed in Discovery |
+| `expected_doc_ids` | yes | Paperless document IDs that should be found (at least one) |
+| `expected_phrase` | no | Text that must reach the LLM, compared ignoring case and line breaks. Copy it from the document's OCR text |
+| `history` | no | Earlier turns (`role`: `user` or `assistant`, `content`) for a follow-up question; the last 8 count |
+
+### Running it
+
+The harness uses the settings, the providers and the vector index of the installation, so run it where those are, normally inside the container:
+
+```bash
+docker compose exec paperless-iq mkdir -p /data/eval
+docker compose cp discovery_cases.jsonl paperless-iq:/data/eval/
+docker compose exec paperless-iq python -m backend.eval retrieval \
+  --cases /data/eval/discovery_cases.jsonl --out /data/eval/results
+```
+
+In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (defaults: `data/eval/discovery_cases.jsonl` and `data/eval/results/`). `--top-n` defaults to 5, the value the web page sends.
+
+- Each case costs at least one LLM call, plus embeddings and possibly reranking.
+- Long-term memory is off during a run, and the sessions the run creates are deleted. If a delete fails, the run goes on and logs a warning with the session ID; like any other session, that one can later be turned into long-term memories.
+- With the local Chroma store, run it while no indexing is running.
+
+### Output
+
+A table on stdout (case numbers and figures only, no questions or titles) and a JSON file per run with the settings used, the questions, the retrieved document IDs and the answers. Treat the JSON file as private.
+
+| Metric | Meaning |
+|--------|---------|
+| `recall@k` | Share of the expected documents among the first `k` sources, averaged over the cases |
+| `mrr` | Mean of 1 / position of the first expected document (0 if it is missing) |
+| `passage_in_context` | Share of the cases with an `expected_phrase` whose phrase was in the context sent to the LLM |
+| `correct_citation` | Share of cases where the answer cites at least one expected document |
+| `errors` | Cases whose request failed; they count as misses, and the exit code is 1 |
+
+Retrieval figures repeat on an unchanged index unless an LLM is involved in retrieval (LLM reranking, query reformulation). Answers, and with them `correct_citation`, vary between runs.
+
+---
+
 ## Accessing Discovery
 
 The **Discovery** page is visible to users with the `can_discover` permission flag. Paperless-NGX admins get it automatically when `sync_ng_admins` is on.
