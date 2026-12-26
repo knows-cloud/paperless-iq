@@ -493,7 +493,8 @@ class DocumentAnalyzer:
             except Exception:
                 logger.warning("Smart entity selection failed; falling back to full lists.", exc_info=True)
 
-        available = available_section(hints, (tags, correspondents, document_types), all_storage_paths, custom_field_defs)
+        listed = (tags, correspondents, document_types)
+        available = available_section(hints, listed, all_storage_paths, custom_field_defs)
         sections = [section for section in (examples, available) if section]
 
         # Inject current document state so the LLM outputs the full desired set
