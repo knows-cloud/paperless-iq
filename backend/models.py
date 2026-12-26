@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # Type alias for encrypted credential blobs
 EncryptedBlob = bytes
@@ -139,6 +139,7 @@ class PaperlessIQConfig(BaseModel):
     # Smart entity selection (hybrid: vector similarity + frequency fallback)
     smart_entity_selection: bool = True
     similar_docs_count: int = 10  # how many similar docs to use for entity suggestions
+    similar_docs_min_score: float = Field(0.0, ge=0.0, le=1.0)  # dense score; 0 = off
     frequency_fallback_count: int = 20  # top-N most frequent entities as fallback
     embed_provider: Literal["ollama", "bedrock", "openai"] = "ollama"  # provider used for embeddings
     embedding_model: str = "nomic-embed-text"  # embedding model name (used when embed_provider=ollama)

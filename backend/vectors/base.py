@@ -42,6 +42,8 @@ class Candidate:
     correspondent: str = ""
     document_type: str = ""
     custom_fields_json: str = "{}"
+    storage_path: str = ""
+    created: str = ""
 
     @classmethod
     def from_payload(
@@ -59,11 +61,27 @@ class Candidate:
             correspondent=payload.get("correspondent") or "",
             document_type=payload.get("document_type") or "",
             custom_fields_json=payload.get("custom_fields_json") or "{}",
+            storage_path=payload.get("storage_path") or "",
+            created=payload.get("created") or "",
         )
 
     @property
     def deeplink_url(self) -> str:
         return _deeplink(self.document_id)
+
+
+@dataclass(frozen=True, slots=True)
+class SimilarDocument:
+    """Stored metadata of one neighbouring document; ``score`` is that of its best chunk."""
+
+    title: str
+    correspondent: str
+    document_type: str
+    tags: list[str]
+    custom_fields: dict[str, Any]
+    storage_path: str
+    created: str
+    score: float
 
 
 def _build_embed_prefix(metadata: dict[str, Any]) -> str:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
@@ -197,46 +215,33 @@ def _assemble_chunk_results(
     return out
 
 
-def _aggregate_metadata(candidates: list[Candidate], top_n: int) -> dict[str, Any]:
-    """Entity names (tags, correspondents, types, custom-field values) of the
-    first ``top_n`` distinct documents among ``candidates`` (best first)."""
-    tags: set[str] = set()
-    correspondents: set[str] = set()
-    document_types: set[str] = set()
-    custom_fields: dict[str, set[str]] = {}
-    seen_doc_ids: set[int] = set()
+def _from_json[T: (list[Any], dict[str, Any])](raw: str, kind: type[T]) -> T:
+    try:
+        value = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return kind()
+    return value if isinstance(value, kind) else kind()
 
+
+def _similar_documents(candidates: list[Candidate], top_n: int) -> list[SimilarDocument]:
+    """The first ``top_n`` distinct documents among ``candidates`` (best first)."""
+    documents: dict[int, SimilarDocument] = {}
     for c in candidates:
-        if c.document_id in seen_doc_ids:
-            continue
-        seen_doc_ids.add(c.document_id)
-        if len(seen_doc_ids) > top_n:
+        if len(documents) >= top_n:
             break
-        tag_list: list[Any]
-        try:
-            tag_list = json.loads(c.tags_json)
-        except (json.JSONDecodeError, TypeError):
-            tag_list = []
-        tags.update(t for t in tag_list if t)
-        if c.correspondent:
-            correspondents.add(c.correspondent)
-        if c.document_type:
-            document_types.add(c.document_type)
-        cf_dict: dict[str, Any]
-        try:
-            cf_dict = json.loads(c.custom_fields_json)
-        except (json.JSONDecodeError, TypeError):
-            cf_dict = {}
-        for cf_name, cf_value in cf_dict.items():
-            if cf_value is not None and str(cf_value).strip():
-                custom_fields.setdefault(cf_name, set()).add(str(cf_value))
-
-    return {
-        "tags": tags,
-        "correspondents": correspondents,
-        "document_types": document_types,
-        "custom_fields": custom_fields,
-    }
+        if c.document_id in documents:
+            continue
+        documents[c.document_id] = SimilarDocument(
+            title=c.title,
+            correspondent=c.correspondent,
+            document_type=c.document_type,
+            tags=[str(t) for t in _from_json(c.tags_json, list) if t],
+            custom_fields=_from_json(c.custom_fields_json, dict),
+            storage_path=c.storage_path,
+            created=c.created,
+            score=c.score,
+        )
+    return list(documents.values())
 
 
 class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by sibling modules
@@ -248,7 +253,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     ``_reranker``, ``_rerank_top_k``, ``_min_score``,
     ``_overfetch_multiplier``, ``_chunk_size``, ``_chunk_overlap`` and
     ``_chunk_strategy`` in their constructor. Reranking, the score threshold,
-    grouping and metadata aggregation live here only.
+    grouping and the similar-document list live here only.
     """
 
     _llm: LLMProvider
@@ -320,23 +325,25 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         top_n: int,
         exclude_tag_id: int | None = None,
         exclude_doc_id: int | None = None,
-    ) -> dict[str, set[str]]:
-        """Entity metadata of the ``top_n`` documents most similar to the head of ``text``.
+        min_score: float = 0.0,
+    ) -> list[SimilarDocument]:
+        """The ``top_n`` documents most similar to the head of ``text``, best first.
 
         The first chunks are searched one by one and a document ranks by its best
-        hit. With hybrid search, scores are relative to each chunk's result set.
+        hit. With hybrid search, scores are relative to each chunk's result set;
+        a ``min_score`` therefore searches by dense vector only.
         """
         chunks = _chunk(text, self._chunk_size, self._chunk_overlap, self._chunk_strategy)
         candidates: list[Candidate] = []
         for chunk in chunks[:_QUERY_HEAD_CHUNKS]:
             candidates += await self._search(
-                chunk,
+                await self._embed(chunk, is_query=True) if min_score > 0 else chunk,
                 top_n * self._overfetch_multiplier,
                 exclude_tag_id=exclude_tag_id,
                 exclude_doc_id=exclude_doc_id,
             )
         candidates.sort(key=lambda c: c.score, reverse=True)
-        return _aggregate_metadata(candidates, top_n)
+        return _similar_documents([c for c in candidates if c.score >= min_score], top_n)
 
     async def _embed(self, text: str, *, is_query: bool = False) -> list[float]:
         return await self._llm.embed(text, is_query=is_query)

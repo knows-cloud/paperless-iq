@@ -88,8 +88,8 @@ async def test_hybrid_exclude_tag_id() -> None:
         "title": "Curated", "tag_ids": [5], "correspondent": "Acme Curated"})
 
     meta = await store.query_similar_metadata("insurance", top_n=5, exclude_tag_id=99)
-    assert "Acme Inbox" not in meta["correspondents"]
-    assert "Acme Curated" in meta["correspondents"]
+    assert "Acme Inbox" not in {d.correspondent for d in meta}
+    assert "Acme Curated" in {d.correspondent for d in meta}
 
 
 @pytest.mark.asyncio

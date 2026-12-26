@@ -279,10 +279,17 @@ one of its own similar documents. Similar documents are searched with the first 
 of its text (sender, subject), split by the [Chunking](#chunking-all-backends) settings, so
 each analysis makes up to three query embedding calls.
 
+The prompt lists those documents, most similar first, as examples (title, correspondent,
+document type, tags, storage path, date, custom fields) with vote counts such as
+`Correspondent Example Ltd: 7 of 10`. **Their titles and custom field values therefore reach the
+LLM and are stored with the suggestion's prompt.** Storage path and date are missing for
+documents indexed before these fields were stored, until you run the metadata backfill.
+
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
 | Smart entity selection | `smart_entity_selection` | `true` | When off, all entities are sent, most used first. |
 | Similar documents to consider | `similar_docs_count` | `10` | How many similar docs feed entity suggestions. Also one factor in the HNSW `ef` validation. |
+| Minimum similarity of examples | `similar_docs_min_score` | `0.0` (off) | Similar documents scoring below this `[0,1]` dense score are neither shown as examples nor contribute entities; if none is left, only the fallback entities are offered (none with a fallback count of 0). The score is `(cosine + 1) / 2`, so unrelated text is about `0.5`, and the useful value depends on the embedding model: compare runs of the [suggestion evaluation](Document-Analysis). With Qdrant hybrid search, a value above 0 makes this search dense only. Env: `PIQ_SIMILAR_DOCS_MIN_SCORE`. |
 | Frequency fallback count | `frequency_fallback_count` | `20` | The N most used tags, correspondents and document types (by Paperless document count), offered in addition to those of the similar documents. |
 
 ### Creation policies

@@ -340,8 +340,7 @@ export default function SettingsPage() {
     if (fd.has("poll_interval_seconds"))   values.poll_interval_seconds   = Number(values.poll_interval_seconds);
     if (fd.has("batch_size"))              values.batch_size              = Number(values.batch_size);
     if (fd.has("context_window_chars"))    values.context_window_chars    = Number(values.context_window_chars);
-    if (fd.has("similar_docs_count"))      values.similar_docs_count      = Number(values.similar_docs_count);
-    if (fd.has("frequency_fallback_count")) values.frequency_fallback_count = Number(values.frequency_fallback_count);
+    for (const k of ["similar_docs_count", "similar_docs_min_score", "frequency_fallback_count"]) if (fd.has(k)) values[k] = Number(values[k]);
 
     if (settingsTab === "automation") {
       values.auto_apply         = fd.get("auto_apply") === "on";

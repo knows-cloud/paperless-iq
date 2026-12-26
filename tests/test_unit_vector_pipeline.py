@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.vectors import Candidate
+from backend.vectors import Candidate, SimilarDocument
 from backend.vectors.base import _EmbeddingBackedStore
 
 
@@ -77,26 +77,40 @@ async def test_query_chunks_by_vector_is_raw() -> None:
 
 
 @pytest.mark.asyncio
-async def test_similar_metadata_aggregates_first_top_n_documents() -> None:
+async def test_similar_metadata_lists_first_top_n_documents_by_score() -> None:
     store = _FakeStore([
-        _hit(1, 0.9, tags_json='["a", ""]', correspondent="C1",
-             custom_fields_json='{"Year": 2000, "Empty": " "}'),
+        _hit(1, 0.9, tags_json='["a", ""]', correspondent="C1", storage_path="P1",
+             created="2000-01-01", custom_fields_json='{"Year": 2000}'),
         _hit(1, 0.8, tags_json='["ignored"]'),
         _hit(2, 0.7, tags_json="not json", document_type="T2", custom_fields_json="not json"),
         _hit(3, 0.6, correspondent="C3"),
     ])
-    meta = await store.query_similar_metadata("q", top_n=2, exclude_tag_id=9)
-    assert meta == {
-        "tags": {"a"},
-        "correspondents": {"C1"},
-        "document_types": {"T2"},
-        "custom_fields": {"Year": {"2000"}},
-    }
+    assert await store.query_similar_metadata("q", top_n=2, exclude_tag_id=9) == [
+        SimilarDocument("Doc 1", "C1", "", ["a"], {"Year": 2000}, "P1", "2000-01-01", 0.9),
+        SimilarDocument("Doc 2", "", "T2", [], {}, "", "", 0.7),
+    ]
     assert store.calls == [("q", 6, 9, None)]
     assert store.excluded_doc_id is None
 
     await store.query_similar_metadata("q", top_n=2, exclude_doc_id=1)
     assert store.excluded_doc_id == 1
+
+
+@pytest.mark.asyncio
+async def test_similar_metadata_min_score_drops_neighbours_and_searches_dense() -> None:
+    store = _FakeStore([_hit(1, 0.9), _hit(2, 0.7), _hit(3, 0.69)])
+
+    async def embed(text: str, *, is_query: bool = False) -> list[float]:
+        assert is_query
+        return [1.0]
+
+    store._embed = embed  # type: ignore[method-assign]
+
+    similar = await store.query_similar_metadata("q", top_n=5, min_score=0.7)
+
+    assert [d.score for d in similar] == [0.9, 0.7]
+    # A vector query is dense only, so the scores are similarities even with hybrid search.
+    assert [call[0] for call in store.calls] == [[1.0]]
 
 
 @pytest.mark.asyncio
@@ -113,7 +127,7 @@ async def test_similar_metadata_queries_head_chunks_and_merges_by_max_score() ->
         head + second + third + rest, top_n=2, exclude_tag_id=9, exclude_doc_id=7
     )
     # Document 2 ranks by its best hit (0.8), ahead of document 3 (0.5).
-    assert meta["correspondents"] == {"C1", "C2"}
+    assert [d.correspondent for d in meta] == ["C1", "C2"]
     assert store.calls == [(chunk, 6, 9, None) for chunk in (head, second, third)]
     assert store.excluded_doc_id == 7
 

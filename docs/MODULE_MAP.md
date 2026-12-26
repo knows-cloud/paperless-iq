@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 828. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 796. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -106,7 +106,7 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 178. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+Lines: 179. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
 
 ## `backend/eval/retrieval.py`
 
@@ -118,7 +118,7 @@ Lines: 211. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `ru
 
 Suggestion quality evaluation: analyze curated documents blind and compare with their metadata (D-44).
 
-Lines: 272. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
+Lines: 274. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
 
 ## `backend/firefly/__init__.py`
 
@@ -352,7 +352,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 463. Public: `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 464. Public: `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/ollama_queue.py`
 
@@ -394,7 +394,7 @@ Lines: 91. Public: `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 157. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 159. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -514,7 +514,13 @@ Lines: 397. Public: none
 
 Settings service for Paperless IQ.
 
-Lines: 457. Public: `SettingsService`
+Lines: 458. Public: `SettingsService`
+
+## `backend/similar_examples.py`
+
+Similar documents as ranked examples and vote counts in the analysis prompt (D-47).
+
+Lines: 99. Public: `entity_shortlists()`, `similar_examples_block()`
 
 ## `backend/translation.py`
 
@@ -538,13 +544,13 @@ Lines: 68. Public: `MigrationResult`, `migrate_embeddings()`, `migrate_memories(
 
 Vector store implementations for Paperless IQ.
 
-Lines: 20. Public: none
+Lines: 21. Public: none
 
 ## `backend/vectors/base.py`
 
 Helpers shared by the vector store backends.
 
-Lines: 431. Public: `Candidate`, `location_date_meta()`
+Lines: 438. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`
 
 ## `backend/vectors/bedrock_kb.py`
 

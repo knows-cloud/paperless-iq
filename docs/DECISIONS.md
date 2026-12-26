@@ -54,6 +54,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-44 | The suggestion eval analyzes through the application's service, blind and read-only | The analyzer must get neither the metadata nor the index entry of the document under test; the harness never writes to Paperless. |
 | D-45 | Similar documents are searched with the head of a document | Never embed a whole document as a search query. |
 | D-46 | Chunk metadata is built in one place and can be updated in place | Build upsert metadata with `document_meta()`; a new payload field must not require re-embedding. |
+| D-47 | Similar documents reach the prompt as ranked examples | Keep neighbours as one record per document; compare thresholds only with dense scores. |
 
 ---
 
@@ -562,3 +563,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The same metadata was assembled in several places, so a new field had to be added to each. A path that omits a field erases it on the next re-embed. Keeping the new fields out of the prefix leaves the vectors unchanged, so no re-index is needed.
 
 **Rule:** Every path that upserts a Paperless document takes its metadata from `document_meta()`. The approval path keeps the approved values and takes only `storage_path` and `created` from it. A field that is only stored goes through `_build_base_meta` and the backfill, not through a forced re-index.
+
+---
+
+## D-47 · Similar documents reach the prompt as ranked examples
+
+**Decision:** `query_similar_metadata` returns one `SimilarDocument` per neighbour, best first. `similar_examples.py` writes them into the prompt as examples with vote counts, and offers their entities ahead of the frequency fallback. Neighbours below `similar_docs_min_score` are dropped. A threshold above 0 searches by dense vector only; at 0 (default) the search stays as configured.
+
+**Rationale:** A flat alphabetical set of names lost rank, frequency and which values belong together. Hybrid (RRF) scores are relative to one result set, so a fixed threshold on them would mean nothing. No default threshold is set because the useful value depends on the embedding model and has not been measured.
+
+**Rule:** Never merge neighbours into name sets before the prompt. Never compare a score threshold with fused scores.

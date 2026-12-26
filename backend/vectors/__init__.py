@@ -4,7 +4,7 @@ Provides ChromaVectorStore (local, chunked embeddings), QdrantVectorStore and
 BedrockKnowledgeBaseStore (cloud) conforming to the VectorStore Protocol.
 """
 
-from backend.vectors.base import Candidate
+from backend.vectors.base import Candidate, SimilarDocument
 from backend.vectors.bedrock_kb import BedrockKnowledgeBaseStore
 from backend.vectors.chroma import ChromaVectorStore
 from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE
@@ -17,4 +17,5 @@ __all__ = [
     "Candidate",
     "ChromaVectorStore",
     "QdrantVectorStore",
+    "SimilarDocument",
 ]

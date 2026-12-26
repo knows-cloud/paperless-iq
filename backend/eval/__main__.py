@@ -58,6 +58,7 @@ _SUGGESTION_SETTINGS = {
     "search_overfetch_multiplier",
     "smart_entity_selection",
     "similar_docs_count",
+    "similar_docs_min_score",
     "frequency_fallback_count",
     "context_window_chars",
     "target_language",
