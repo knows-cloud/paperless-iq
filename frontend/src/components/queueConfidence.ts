@@ -1,6 +1,6 @@
 // Reads the per-field confidence and evidence of a queue suggestion (D-53, D-54).
 
-export type Confidence = "high" | "medium" | "low";
+type Confidence = "high" | "medium" | "low";
 
 export interface FieldNote {
   level: Confidence | null;
