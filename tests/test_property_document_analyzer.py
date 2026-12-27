@@ -716,13 +716,10 @@ async def test_property_6_correspondent_creation_policy(
     if suggested_correspondent is None:
         assert result.correspondent is None
     elif correspondent_policy == "existing_only":
-        if suggested_correspondent.lower() not in existing_lower:
-            assert result.correspondent is None, (
-                f"Correspondent {suggested_correspondent!r} not in existing set "
-                f"but kept with 'existing_only' policy"
-            )
-        else:
-            assert result.correspondent == suggested_correspondent
+        # D-49: a match takes the Paperless spelling, also across case and diacritics.
+        assert result.correspondent is None or result.correspondent in existing_correspondents
+        if suggested_correspondent.lower() in existing_lower:
+            assert (result.correspondent or "").casefold() == suggested_correspondent.casefold()
     else:  # allow_new
         assert result.correspondent == suggested_correspondent, (
             f"With 'allow_new' policy, correspondent must be kept. "
@@ -776,13 +773,10 @@ async def test_property_6_doctype_creation_policy(
     if suggested_doctype is None:
         assert result.document_type is None
     elif doctype_policy == "existing_only":
-        if suggested_doctype.lower() not in existing_lower:
-            assert result.document_type is None, (
-                f"Document type {suggested_doctype!r} not in existing set "
-                f"but kept with 'existing_only' policy"
-            )
-        else:
-            assert result.document_type == suggested_doctype
+        # D-49: a match takes the Paperless spelling, also across case and diacritics.
+        assert result.document_type is None or result.document_type in existing_doctypes
+        if suggested_doctype.lower() in existing_lower:
+            assert (result.document_type or "").casefold() == suggested_doctype.casefold()
     else:  # allow_new
         assert result.document_type == suggested_doctype, (
             f"With 'allow_new' policy, document type must be kept. "

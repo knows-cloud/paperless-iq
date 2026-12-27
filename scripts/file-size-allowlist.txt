@@ -15,5 +15,5 @@
 525 frontend/src/pages/firefly/ProposalsTab.tsx
 681 frontend/src/pages/settings/AIProviderTab.tsx
 864 tests/test_grooming.py
-848 tests/test_property_document_analyzer.py
+842 tests/test_property_document_analyzer.py
 649 tests/test_unit_provider_adapters.py
