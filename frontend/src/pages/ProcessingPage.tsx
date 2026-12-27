@@ -10,6 +10,14 @@ export default function ProcessingPage() {
   const { t } = useTranslation();
   const status = useQuery({ queryKey: ["status"], queryFn: api.getStatus, refetchInterval: 3000, retry: false });
   const tracking = useQuery({ queryKey: ["tracking"], queryFn: api.getTrackingStats, refetchInterval: 10000, retry: false });
+  const fieldLabels: [string, string][] = [
+    ["title", t("common.title")],
+    ["tags", t("analysis.tags_field")],
+    ["correspondent", t("analysis.correspondent")],
+    ["document_type", t("analysis.docType")],
+    ["storage_path", t("analysis.storagePath_field")],
+    ["custom_fields", t("analysis.customFields")],
+  ];
   const d = status.data;
   const proc = d?.processing as Record<string, unknown> | undefined;
   const tr = tracking.data;
@@ -130,6 +138,24 @@ export default function ProcessingPage() {
                 <Text size="sm" fw={600}>{tr.suggestions_pending}</Text>
               </Group>
             </Group>
+            {Object.keys(tr.field_acceptance).length > 0 && (
+              <Box>
+                <Text size="sm" fw={500}>{t("processing.acceptedUnchanged")}</Text>
+                <Text size="xs" c="dimmed" mb={4}>{t("processing.acceptedUnchangedHint")}</Text>
+                <Group gap="xl">
+                  {fieldLabels.map(([field, label]) => {
+                    const stat = tr.field_acceptance[field];
+                    return stat && (
+                      <Group gap="xs" key={field}>
+                        <Text size="sm" c="dimmed">{label}</Text>
+                        <Text size="sm" fw={600}>{Math.round(stat.rate * 100)}%</Text>
+                        <Text size="xs" c="dimmed">({stat.unchanged}/{stat.reviewed})</Text>
+                      </Group>
+                    );
+                  })}
+                </Group>
+              </Box>
+            )}
             <Text size="xs" c="dimmed">{t("processing.trackingHint")}</Text>
           </Stack>
         )}

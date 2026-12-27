@@ -30,7 +30,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-20 | Vector backend selection via factory; embeddings are app-side and portable | Build vector stores only via `make_vector_store`; no private store access from outside. |
 | D-21 | Schema changes go through Alembic; existing databases auto-adopt | Schema changes need an Alembic migration; no `create_all` or `ALTER` in runtime code. |
 | D-22 | Grooming merges queue re-embeds; chunk-payload staleness is bounded, not silent | Never re-embed inline in a merge (use `schedule_reembed()`); Paperless holds the truth. |
-| D-23 | A rejected grooming suggestion is a permanent answer | A deliberate reject records a dismissal; bulk and swap paths pass `record_dismissals=False`. |
+| D-23 | A rejected grooming suggestion is a permanent answer | A deliberate reject records a dismissal; Empty Queue and swap paths pass `record_judgment=False`. |
 | D-24 | Fail closed — refuse to start without `PAPERLESS_URL` | The app refuses to start without `PAPERLESS_URL`; no silent open mode. |
 | D-25 | Entity creation is gated per entity type, at approval time only | Entities are created only on approval, gated per type; analyze-time code only reads. |
 | D-26 | The PR audit gate blocks *new* advisories; a scheduled sweep watches main | The PR audit gate fails only on new advisories and stays last in the frontend job. |
@@ -57,6 +57,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-47 | Similar documents reach the prompt as ranked examples | Keep neighbours as one record per document; compare thresholds only with dense scores. |
 | D-48 | Grooming knowledge reaches the analysis prompt | Exclusions limit what is offered, never the current state or the policy check. |
 | D-49 | Suggested names are matched to existing ones before they are dropped | Compare entity names only through `name_matching.py`; never guess between two matches. |
+| D-50 | Corrections to suggestions are stored per field | Record only what a user decided; auto-apply and swaps say nothing. |
 
 ---
 
@@ -320,11 +321,11 @@ The bootstrap problem (first admin has no permissions yet) is solved by `sync_ng
 
 ## D-23 · A rejected grooming suggestion is a permanent answer
 
-**Decision:** Rejecting a grooming suggestion writes one `GroomingDismissalORM` row per action in its `evidence_json`; the scan then skips that (entity, document, action) forever — unless `grooming_resuggest_after_days > 0` (default 0 = never). A rejected `replace` also blocks a future `review` for the same (entity, document) and vice-versa (both mean "keep the incumbent, stop asking"). Clutter-clearing paths that aren't a judgment — Empty Queue and re-analyze swaps — pass `record_dismissals=False` and write no memory.
+**Decision:** Rejecting a grooming suggestion writes one `GroomingDismissalORM` row per action in its `evidence_json`; the scan then skips that (entity, document, action) forever — unless `grooming_resuggest_after_days > 0` (default 0 = never). A rejected `replace` also blocks a future `review` for the same (entity, document) and vice-versa (both mean "keep the incumbent, stop asking"). Clutter-clearing paths that aren't a judgment — Empty Queue and re-analyze swaps — pass `record_judgment=False` and write no memory.
 
 **Rationale:** Without rejection memory the scan re-suggests the same correction every run and nags forever. With it, reject = "I disagree, don't ask again." Distinguishing deliberate rejection from bulk clutter-clearing prevents an Empty Queue from silently suppressing every pending suggestion for good.
 
-**Rule:** Every new grooming rejection path must decide explicitly whether it records dismissals. Deliberate per-suggestion rejects record; bulk/swap operations pass `record_dismissals=False`. Dedup-pair dismissals use `action="dedup"` with `document_id=0` and are kept separate from scan-action dismissals.
+**Rule:** Every new grooming rejection path must decide explicitly whether it records dismissals. Deliberate rejects (single or bulk-reject) record; Empty Queue and re-analyze swaps pass `record_judgment=False`. Dedup-pair dismissals use `action="dedup"` with `document_id=0` and are kept separate from scan-action dismissals.
 
 ---
 
@@ -597,3 +598,17 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Known limit:** One added letter or a two-letter ending is usually a plural or a spelling variant, but can name something else ("Christian" / "Christiane"). `normalise_name` drops the dots of umlauts, so "Förderung" also matches an existing "Forderung". The short-form step cannot tell an abbreviation from another organisation that starts with the same words ("Example" / "Example Bank", if only one of them exists).
 
 **Rule:** Compare entity names only through `name_matching.py`. Never pick one of several matches.
+
+---
+
+## D-50 · Corrections to suggestions are stored per field
+
+**Decision:** Approving or rejecting a suggestion writes one `suggestion_feedback` row per field that had a value (`suggestion_feedback.record_approval` / `record_rejection`, same commit as the status change): the suggested value, the applied value and whether they differ. `/api/tracking/stats` returns `field_acceptance`: per field, `unchanged / reviewed` over **approvals**. Order of tags, duplicate tags and the kind of "empty" do not count as a change. Custom fields count as one field.
+
+**Limits:** `applied` is the approved value, not a confirmed one (if Paperless refuses to create a missing entity, it is only logged). A vision analysis run on a queue card replaces its values, so approving it counts the differences as corrections.
+
+**Rationale:** The audit log only holds what changed and is purged after `audit_retention_days`, so it cannot say what was kept as suggested. A rejection does not say which field was wrong, so it is stored but left out of the rate.
+
+**Not recorded:** auto-apply (`change_source="automation"`), pending siblings superseded by an approval, Empty Queue, re-analyze swaps and grooming suggestions (D-23). Suggestions decided before this table existed are not backfilled. The rows are not purged and outlive their suggestion.
+
+**Rule:** A new approve or reject path must say whether a user judged the suggestion. Unattended and bulk-cleanup paths record nothing.

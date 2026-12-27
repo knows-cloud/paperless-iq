@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import AuditLogORM, SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
+from backend.suggestion_feedback import SUGGESTION_FIELDS, record_approval, record_rejection
 
 logger = logging.getLogger(__name__)
 
@@ -260,17 +261,16 @@ class ApprovalQueueService:
         doc_title = document_title or row.title
 
         # Apply edits
-        editable_fields = ("title", "tags", "correspondent", "document_type", "storage_path", "custom_fields")
-        original: dict[str, Any] = {f: getattr(row, f) for f in editable_fields}
+        original: dict[str, Any] = {f: getattr(row, f) for f in SUGGESTION_FIELDS}
 
         if edits:
             for field, value in edits.items():
-                if field in editable_fields:
+                if field in SUGGESTION_FIELDS:
                     setattr(row, field, value)
 
         # Build the Paperless NGX PATCH payload
         patch_payload: dict[str, Any] = {}
-        for field in editable_fields:
+        for field in SUGGESTION_FIELDS:
             patch_payload[field] = getattr(row, field)
 
         # Content write-back (opt-in) — only when the suggestion carries transcribed
@@ -287,7 +287,7 @@ class ApprovalQueueService:
 
         # Write audit log entries — one per changed field
         now = datetime.now(UTC)
-        for field in editable_fields:
+        for field in SUGGESTION_FIELDS:
             old_val = original[field]
             new_val = getattr(row, field)
             if old_val != new_val:
@@ -340,6 +340,7 @@ class ApprovalQueueService:
         self._session.add(approval_event)
 
         row.status = "approved"
+        record_approval(self._session, row, original, change_source)
 
         # Supersede the other pending suggestions for this document: approving one
         # resolves the document, so the rest are rejected (one card → one decision).
@@ -382,18 +383,19 @@ class ApprovalQueueService:
         change_source: str = "human",
         document_title: str | None = None,
         session_id: str | None = None,
-        record_dismissals: bool = True,
+        record_judgment: bool = True,
     ) -> MetadataSuggestion:
         """
         Reject a suggestion — no Paperless NGX write.
 
         Idempotent: rejecting an already-rejected suggestion is a no-op.
 
-        For grooming suggestions a rejection is a permanent answer: one
+        A deliberate rejection is kept as suggestion feedback (D-50). For
+        grooming suggestions it is instead a permanent answer: one
         GroomingDismissalORM row is written per action in evidence_json so
         the scan never re-suggests it (unless grooming_resuggest_after_days
-        elapses). ``record_dismissals=False`` skips this — used by the
-        Empty Queue wipe, which clears clutter without recording judgments.
+        elapses). ``record_judgment=False`` skips both — used by Empty Queue
+        and re-analyze swaps, which say nothing about the suggestion.
         """
         row = await self._session.get(SuggestionORM, str(suggestion_id))
         if row is None:
@@ -407,8 +409,8 @@ class ApprovalQueueService:
             )
         row.status = "rejected"
 
-        if record_dismissals and row.analysis_mode == "grooming" and row.evidence_json:
-            self._record_grooming_dismissals(row)
+        if record_judgment:
+            record_rejection(self._session, row)
 
         rejection_event = AuditLogORM(
             id=str(uuid4()),
@@ -429,26 +431,6 @@ class ApprovalQueueService:
         await self._session.refresh(row)
         logger.info("Rejected suggestion %s for document %d.", row.id, row.document_id)
         return _orm_to_pydantic(row)
-
-    def _record_grooming_dismissals(self, row: SuggestionORM) -> None:
-        """Add one GroomingDismissalORM per evidence action (no commit)."""
-        from backend.orm_models import GroomingDismissalORM
-
-        try:
-            evidence = json.loads(row.evidence_json or "{}")
-        except (json.JSONDecodeError, TypeError):
-            return
-        for action in evidence.get("actions", []):
-            entity_id = action.get("entity_id")
-            if entity_id is None:
-                continue
-            self._session.add(GroomingDismissalORM(
-                entity_type=action.get("entity_type", ""),
-                entity_id=int(entity_id),
-                document_id=row.document_id,
-                action=action.get("action", ""),
-                other_entity_id=action.get("replacement_entity_id"),
-            ))
 
     # ------------------------------------------------------------------
     # bulk operations

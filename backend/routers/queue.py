@@ -27,6 +27,7 @@ from backend.manual_analysis import ManualAnalysisService
 from backend.models import MetadataSuggestion
 from backend.ollama_queue import OllamaQueue, Priority
 from backend.orm_models import DocumentTrackingORM, SuggestionORM
+from backend.suggestion_feedback import field_acceptance
 
 logger = logging.getLogger(__name__)
 
@@ -184,14 +185,14 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
     ) -> dict[str, Any]:
         """Reject all pending suggestions (empty the queue).
 
-        Clutter-clearing, not judgment: grooming dismissal memory is NOT written,
+        Clutter-clearing, not judgment: neither feedback nor grooming dismissals are written,
         so a later scan may re-suggest what was wiped here.
         """
         pending, _total = await svc.list(status="pending", page=1, page_size=10000)
         rejected = 0
         for s in pending:
             try:
-                await svc.reject(s.id, record_dismissals=False)
+                await svc.reject(s.id, record_judgment=False)
                 rejected += 1
             except ValueError:
                 pass
@@ -212,6 +213,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             "suggestions_pending": pending,
             "suggestions_approved": approved,
             "suggestions_rejected": rejected,
+            "field_acceptance": await field_acceptance(session),
         }
 
     @router.post("/api/tracking/reset", tags=["queue"],
@@ -298,9 +300,9 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             raise HTTPException(status_code=500, detail=f"Re-analysis failed (original kept): {exc}")
 
         # Only reject the old one after successful analysis. This is a swap, not a
-        # judgment — don't record grooming dismissals.
+        # judgment — don't record it as one.
         try:
-            await svc.reject(body.suggestion_id, record_dismissals=False)
+            await svc.reject(body.suggestion_id, record_judgment=False)
         except ValueError:
             pass
 
@@ -341,9 +343,9 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                     async with AsyncSessionLocal() as session:
                         q = ApprovalQueueService(session, get_app_state(request.app).paperless_client)
                         # Reject old only after successful analysis — a swap, not
-                        # a judgment: don't record grooming dismissals.
+                        # a judgment: don't record it as one.
                         try:
-                            await q.reject(old_id, record_dismissals=False)
+                            await q.reject(old_id, record_judgment=False)
                         except ValueError:
                             pass
                         await q.enqueue(suggestion)

@@ -6,7 +6,7 @@ Covers:
   hysteresis dead band, cohort percentile path, dismissal filtering
 - Scan pipeline end-to-end over a fake VectorStore into enqueued SuggestionORM
   rows with correct evidence_json; dry-run enqueues nothing; per-scan cap
-- Rejection → GroomingDismissalORM memory (and record_dismissals=False paths)
+- Rejection → GroomingDismissalORM memory (and record_judgment=False paths)
 - Merge writes audit rows and deletes loser entities (Paperless mocked via
   httpx MockTransport)
 - Route guards: scan unavailable on bedrock_kb; grooming routes 403 without
@@ -621,7 +621,7 @@ async def test_reject_grooming_suggestion_writes_dismissals(db_engine) -> None:
 
 
 @pytest.mark.asyncio
-async def test_reject_without_record_dismissals_writes_none(db_engine) -> None:
+async def test_reject_without_record_judgment_writes_none(db_engine) -> None:
     """Empty Queue / re-analyze swaps must not record permanent judgments."""
     from backend.approval_queue import ApprovalQueueService
     from uuid import UUID
@@ -633,7 +633,7 @@ async def test_reject_without_record_dismissals_writes_none(db_engine) -> None:
         await session.commit()
 
         svc = ApprovalQueueService(session, None)
-        await svc.reject(UUID(row.id), record_dismissals=False)
+        await svc.reject(UUID(row.id), record_judgment=False)
 
         dismissals = (await session.execute(select(GroomingDismissalORM))).scalars().all()
         assert dismissals == []

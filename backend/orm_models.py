@@ -63,6 +63,28 @@ class SuggestionORM(Base):
     evidence_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class SuggestionFeedbackORM(Base):
+    """One field of a suggestion the user approved or rejected (D-50).
+
+    ``changed`` and ``applied`` are NULL for rejections. No foreign key: the row
+    outlives its suggestion.
+    """
+
+    __tablename__ = "suggestion_feedback"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    suggestion_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    document_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    field: Mapped[str] = mapped_column(String(30), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(10), nullable=False)  # approved | rejected
+    suggested: Mapped[Any] = mapped_column(JSON(none_as_null=True), nullable=True)
+    applied: Mapped[Any] = mapped_column(JSON(none_as_null=True), nullable=True)
+    changed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
 class AuditLogORM(Base):
     """Persisted AuditLogEntry record."""
 

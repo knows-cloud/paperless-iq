@@ -68,6 +68,8 @@ The **Queue** page lists every pending suggestion. For each document you can:
 
 **Batch actions:** select multiple suggestions and approve or reject them in one click.
 
+**Accepted unchanged:** the Processing page shows, per field, the share of approved suggestions you kept as they were (all custom fields count as one field). Rejected suggestions, auto-apply and grooming suggestions are not counted. Counting starts with the first approval after the upgrade. The suggested and applied values stay in Paperless IQ's database and are not removed by the audit-log retention.
+
 ---
 
 ## Auto-apply

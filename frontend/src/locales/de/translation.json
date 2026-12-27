@@ -78,6 +78,8 @@
   "discovery.searching": "Dokumente werden durchsucht und Antwort wird generiert…",
   "discovery.sources": "Quellen:",
   "discovery.ask": "Fragen",
+  "processing.acceptedUnchanged": "Unverändert übernommen",
+  "processing.acceptedUnchangedHint": "Je Feld der Anteil der genehmigten Vorschläge, die du unverändert übernommen hast. Abgelehnte Vorschläge, automatisches Übernehmen und Grooming zählen nicht mit.",
   "processing.title": "Verarbeitungs-Pipeline",
   "processing.systemStatus": "Systemstatus",
   "processing.llm": "LLM",

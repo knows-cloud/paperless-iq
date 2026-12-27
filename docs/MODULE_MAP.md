@@ -34,7 +34,7 @@ Lines: 70. Public: `AppState`, `get_app_state()`
 
 Approval queue service for Paperless IQ.
 
-Lines: 811. Public: `creation_policy_map()`, `ApprovalQueueService`
+Lines: 793. Public: `creation_policy_map()`, `ApprovalQueueService`
 
 ## `backend/audit_log.py`
 
@@ -64,7 +64,7 @@ Lines: 46. Public: `Base`, `get_session()`
 
 Programmatic Alembic migration runner used at application startup.
 
-Lines: 154. Public: `run_migrations()`
+Lines: 157. Public: `run_migrations()`
 
 ## `backend/discovery/__init__.py`
 
@@ -376,7 +376,7 @@ Lines: 219. Public: `Priority`, `OllamaQueue`
 
 SQLAlchemy ORM models for Paperless IQ.
 
-Lines: 412. Public: `SuggestionORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
+Lines: 434. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
 
 ## `backend/paperless_client.py`
 
@@ -496,7 +496,7 @@ Lines: 47. Public: `make_router()`
 
 HTTP routes of the approval queue: review, tracking and re-analysis.
 
-Lines: 357. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `make_router()`
+Lines: 359. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `make_router()`
 
 ## `backend/routers/settings.py`
 
@@ -533,6 +533,12 @@ Lines: 458. Public: `SettingsService`
 Similar documents as ranked examples and vote counts in the analysis prompt (D-47).
 
 Lines: 99. Public: `one_line()`, `entity_shortlists()`, `similar_examples_block()`
+
+## `backend/suggestion_feedback.py`
+
+Record what a user's approve or reject teaches (D-50, D-23).
+
+Lines: 111. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
 
 ## `backend/translation.py`
 
