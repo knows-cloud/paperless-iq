@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 793. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 752. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -53,6 +53,12 @@ Lines: 271. Public: `create_session()`, `get_session_user()`, `revoke_session()`
 Start fire-and-forget coroutines without losing the task or its errors.
 
 Lines: 25. Public: `spawn()`
+
+## `backend/current_metadata.py`
+
+The "Current metadata already on this document" prompt section.
+
+Lines: 64. Public: `current_metadata_section()`
 
 ## `backend/database.py`
 
