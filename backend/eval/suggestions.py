@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from backend.manual_analysis import ManualAnalysisService
 from backend.models import PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
+from backend.past_corrections import HEADING as CORRECTIONS_HEADING
 from backend.protocols import LLMProvider, VectorStore
 from backend.vectors import SimilarDocument
 
@@ -90,6 +91,7 @@ class DocumentResult(BaseModel):
     current: Metadata
     suggested: Metadata = Metadata()
     similar_search: Literal["used", "failed", "not used"] = "not used"
+    corrections_used: bool = False  # earlier corrections were in the prompt
     error: str | None = None
 
 
@@ -190,6 +192,7 @@ async def run_documents(
         except Exception as exc:
             result.error = f"{type(exc).__name__}: {exc}"
         else:
+            result.corrections_used = CORRECTIONS_HEADING in suggestion.prompt_used
             result.suggested = Metadata(
                 correspondent=suggestion.correspondent,
                 document_type=suggestion.document_type,
@@ -270,5 +273,6 @@ def format_table(results: Sequence[DocumentResult]) -> str:
     lines.append(f"{'documents':<30}{len(results):>6}")
     lines.append(f"{'similar search used':<30}{sum(r.similar_search == 'used' for r in results):>6}")
     lines.append(f"{'similar search failed':<30}{sum(r.similar_search == 'failed' for r in results):>6}")
+    lines.append(f"{'earlier corrections used':<30}{sum(r.corrections_used for r in results):>6}")
     lines.append(f"{'errors':<30}{sum(r.error is not None for r in results):>6}")
     return "\n".join(lines)

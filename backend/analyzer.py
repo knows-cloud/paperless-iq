@@ -14,6 +14,7 @@ from backend.entity_hints import EntityHints, available_section, load_entity_hin
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
+from backend.past_corrections import past_corrections_block
 from backend.pdf_utils import get_page_count, render_pages
 from backend.protocols import LLMProvider
 from backend.similar_examples import entity_shortlists, similar_examples_block
@@ -420,6 +421,8 @@ class DocumentAnalyzer:
 
         Otherwise falls back to sending all entities.
 
+        Earlier corrections of the user on related documents are listed (D-51).
+
         While grooming is enabled, excluded entities are not offered and the
         others are listed with their description (D-48). The raw lists stay complete.
 
@@ -493,7 +496,10 @@ class DocumentAnalyzer:
 
         listed = (tags, correspondents, document_types)
         available = available_section(hints, listed, all_storage_paths, custom_field_defs)
-        sections = [section for section in (examples, available) if section]
+        corrections = await past_corrections_block(
+            doc_meta or {}, similar, id_maps, hints, all_storage_paths, custom_field_defs, self._config.inbox_tag_id
+        )
+        sections = [section for section in (examples, available, corrections) if section]
 
         # Inject current document state so the LLM outputs the full desired set
         if doc_meta:

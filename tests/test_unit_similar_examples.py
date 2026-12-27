@@ -10,7 +10,7 @@ from backend.vectors import SimilarDocument
 
 def _doc(correspondent: str = "", tags: list[str] | None = None, **fields: Any) -> SimilarDocument:
     values: dict[str, Any] = {
-        "title": "", "document_type": "", "custom_fields": {}, "storage_path": "", "created": "", "score": 0.5,
+        "title": "", "document_type": "", "custom_fields": {}, "storage_path": "", "created": "", "score": 0.5, "document_id": 1,
     }
     return SimilarDocument(correspondent=correspondent, tags=tags or [], **{**values, **fields})
 
