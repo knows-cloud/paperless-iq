@@ -490,7 +490,7 @@ Lines: 83. Public: `TokenBucket`, `RateLimiter`
 
 Rerankers for the shared vector-search query path.
 
-Lines: 463. Public: `LLMReranker`, `LocalCrossEncoderReranker`, `BedrockReranker`, `HTTPReranker`, `TEIReranker`, `build_reranker()`
+Lines: 462. Public: `LLMReranker`, `LocalCrossEncoderReranker`, `BedrockReranker`, `HTTPReranker`, `TEIReranker`, `build_reranker()`
 
 ## `backend/routers/__init__.py`
 

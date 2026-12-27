@@ -248,7 +248,7 @@ Ships **OFF**. Adds latency proportional to the number of candidates × passage 
 |---------|-----|---------|-----------------|
 | Enable re-ranking | `rerank_enabled` | `false` | Master switch. When on, the reranker's score **overrides** the vector/fusion score everywhere. |
 | Reranker | `rerank_method` | `llm` | See method comparison below. |
-| Re-rank top K | `rerank_top_k` | `20` | Minimum number of candidates passed to the reranker; `top_n × search_overfetch_multiplier` (Discovery also `4 × discovery_top_n`) if that is larger. Higher = better recall before reranking, more reranker latency. A filtered Discovery question can rerank twice (filtered, then the fill-up). |
+| Re-rank top K | `rerank_top_k` | `20` | Minimum number of candidates passed to the reranker; `top_n × search_overfetch_multiplier` (Discovery also `4 × discovery_top_n`) if that is larger. Higher = better recall before reranking, more reranker latency. A filtered Discovery question can rerank twice (filtered, then the fill-up). `llm` method: the reply is limited in length and may be cut off above roughly `120` passages; every passage then gets `0.5`. This also applies to `/api/search` (`top_n` above about `24` with the default multiplier). |
 | Model | `rerank_model` | `BAAI/bge-reranker-v2-m3` | HuggingFace ID (for `local`), Bedrock model ID/ARN (for `api`), or the model name the rerank server expects (for `cohere_api`). The default is multilingual (~560 MB, downloaded on first use). **TEI ignores this field** — it serves whichever model it was started with. |
 | Rerank endpoint | `rerank_base_url` | *(empty)* | Base URL of the rerank server, **without** the path — Paperless IQ appends `/v1/rerank` for `cohere_api` and `/rerank` for `tei`. Required for both HTTP methods; empty falls back to the OpenAI base URL when the LLM provider is OpenAI. |
 | Rerank API key | `rerank_api_key` | *(empty)* | Sent as a `Bearer` token. Empty = reuse the LLM API key (OpenAI/Anthropic only), or send none at all. Self-hosted vLLM and TEI usually need no key. |
@@ -444,9 +444,9 @@ database. Several are deliberately kept out of the DB for security.
 
 ## Quick caveat index
 
-- **"I raised Min Score but bad results still show / good ones disappeared."** → In
-  hybrid mode the score is *relative per query*; in dense mode it's an inflated
-  `(cos+1)/2`. See [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes). Use a **reranker** for real relevance gating.
+- **"I raised Min Score but bad results still show / good ones disappeared."** → Without
+  a reranker it compares an inflated `(cos+1)/2`, also in hybrid mode, where the shown
+  score is *relative per query*. See [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes). Use a **reranker** for real relevance gating.
 - **"I changed chunk size / embedding model / hybrid / quantization and nothing changed."**
   → Those need a **re-index** (Processing → Re-index Vector Store).
 - **"Discovery hangs / is very slow."** → Likely `rerank_method = local` on a CPU box,

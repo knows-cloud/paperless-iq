@@ -37,7 +37,6 @@ The query rewrite also reads filters from a follow-up question: correspondent, d
 
 - Names must stand for an existing Paperless entity; small spelling differences are tolerated, and a correspondent may be given by its short name. A name that matches nothing, or more than one entity, is ignored. The model does not get the list of your entities, so a word that differs from your name for it (another language, a synonym) does not match.
 - Matching documents come first. If they do not fill the result list, other documents follow, so a wrong filter cannot empty the answer — but it does decide what the answer sees first.
-- With hybrid search and no reranker, [Min Score](#understanding-min-score) does not drop documents that match the filters.
 - The first question of a conversation has no filters, because it is not rewritten.
 - ChromaDB applies only correspondent and document type, see [[Vector-Stores#search-filters-in-discovery]].
 

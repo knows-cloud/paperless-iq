@@ -33,7 +33,7 @@ Paperless IQ refuses to start without `PAPERLESS_URL` — there is no open/unaut
 
 ### "I raised Min Score but bad results still show"
 
-In **hybrid mode**, the score is relative per query — the top result is always ~1.0 even when nothing in the archive is relevant. Raising `min_score` trims lower-ranked candidates but cannot filter out a "best of a bad bunch."
+In **hybrid mode** without a reranker, the *shown* score is relative per query — the top result is always ~1.0, even when nothing in the archive is relevant. `min_score` is not compared with it but with the dense `(cosine + 1) / 2`, the same scale as in dense-only mode below.
 
 In **dense-only mode**, the score is `(cosine + 1) / 2`, which inflates scores — an unrelated document scores ~0.5, loose matches ~0.6–0.8. A threshold of `0.45` is already very permissive.
 
