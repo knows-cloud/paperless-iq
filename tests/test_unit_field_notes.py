@@ -6,6 +6,7 @@ import json
 from typing import Any
 from unittest.mock import AsyncMock
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from backend.analyzer import DocumentAnalyzer
@@ -54,6 +55,21 @@ def test_only_quotes_from_the_document_are_kept() -> None:
     assert json.loads(suggestion.evidence_json or "") == {
         "title": "invoice for SERVICES", "cf:Amount": "Total 1.000,50",
     }
+
+
+@pytest.mark.parametrize("levels", [("low", "high"), ("high", "low")])
+def test_repeated_notes_keep_the_lowest_confidence_and_first_quote(levels: tuple[str, str]) -> None:
+    suggestion = _noted({
+        "tags": ["a", "b"],
+        "field_notes": [
+            _note("tags", levels[0], "not in the document"),
+            _note("tags", levels[1], "Example GmbH"),
+            _note("tags", "high", "Total"),
+        ],
+    })
+
+    assert json.loads(suggestion.confidence_json or "") == {"tags": "low"}
+    assert json.loads(suggestion.evidence_json or "") == {"tags": "Example GmbH"}
 
 
 def test_unusable_notes_are_dropped() -> None:

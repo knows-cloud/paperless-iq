@@ -346,7 +346,7 @@ Lines: 91. Public: `get_machine_key()`
 
 The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
 
-Lines: 206. Public: `build_output_schema()`, `build_suggestion()`, `add_field_notes()`
+Lines: 210. Public: `build_output_schema()`, `build_suggestion()`, `add_field_notes()`
 
 ## `backend/main.py`
 

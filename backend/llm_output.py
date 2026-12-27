@@ -33,6 +33,7 @@ NOTES_INSTRUCTION = """
 Also return "field_notes": one entry for every field you filled, as
 {"field": "<key>", "confidence": "high" | "medium" | "low", "evidence": "<quote>"}.
 Keys are title, tags, correspondent, document_type, storage_path, created and cf:<custom field name>.
+"tags" gets one entry for the whole list, rated by its least certain tag.
 Use "high" only if the document states the value plainly and "low" if you are guessing.
 The evidence is a few words copied exactly from the document content, never translated or
 rephrased; use "" if no passage supports the value.
@@ -178,7 +179,9 @@ def _comparable(text: str) -> str:
 def add_field_notes(suggestion: MetadataSuggestion, parsed: dict[str, Any], content: str) -> MetadataSuggestion:
     """Attach confidence and evidence to the fields that still have a value (D-53).
 
-    A quote is kept only if it occurs in ``content``, ignoring whitespace and case.
+    A quote is kept only if it occurs in ``content``, ignoring whitespace, case and Unicode
+    compatibility variants (NFKC). Of several notes for one field, the lowest confidence and
+    the first such quote count.
     """
     notes = parsed.get("field_notes")
     if not isinstance(notes, list):
@@ -196,10 +199,11 @@ def add_field_notes(suggestion: MetadataSuggestion, parsed: dict[str, Any], cont
             continue
         level = str(note.get("confidence")).strip().lower()
         if level in _CONFIDENCE_LEVELS:
-            confidence[field] = level
+            # A field can be noted twice (one note per tag): the least certain one counts.
+            confidence[field] = max(confidence.get(field, level), level, key=_CONFIDENCE_LEVELS.index)
         quote = note.get("evidence")
         if isinstance(quote, str) and (needle := _comparable(quote)) and needle in text:
-            evidence[field] = " ".join(quote.split())[:_MAX_QUOTE_CHARS]
+            evidence.setdefault(field, " ".join(quote.split())[:_MAX_QUOTE_CHARS])
     return suggestion.model_copy(update={
         "confidence_json": json.dumps(confidence, ensure_ascii=False) if confidence else None,
         "evidence_json": json.dumps(evidence, ensure_ascii=False) if evidence else None,
