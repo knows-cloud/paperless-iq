@@ -72,6 +72,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         # (fastembed) is an optional dep, loaded lazily on first use. Tests may
         # inject a fake encoder by setting ``_sparse_encoder`` before indexing.
         self._hybrid_search = hybrid_search
+        self._relative_scores = hybrid_search
         self._sparse_model = sparse_model
         self._sparse_encoder: Any = None
         self._embed_sem = asyncio.Semaphore(embed_concurrency)

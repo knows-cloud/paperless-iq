@@ -254,7 +254,8 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     ``_llm``, ``_embed_concurrency``, ``_embed_batch_size``, ``_embed_sem``,
     ``_reranker``, ``_rerank_top_k``, ``_min_score``,
     ``_overfetch_multiplier``, ``_chunk_size``, ``_chunk_overlap`` and
-    ``_chunk_strategy`` in their constructor. Reranking, the score threshold,
+    ``_chunk_strategy`` in their constructor (``_relative_scores`` if text
+    search scores are not absolute). Reranking, the score threshold,
     grouping and the similar-document list live here only.
     """
 
@@ -269,6 +270,8 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     _chunk_size: int
     _chunk_overlap: int
     _chunk_strategy: str
+    # True if a text search's scores only rank within one result set (hybrid fusion).
+    _relative_scores: bool = False
 
     async def _search(
         self,
@@ -330,7 +333,9 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         rerank_scores = await _maybe_rerank(
             self._reranker, text, [c.passage for c in candidates]
         )
-        return _assemble_chunk_results(candidates, rerank_scores, self._min_score)
+        # A relative score says nothing about a filter match, so it must not remove one (D-57).
+        relative = bool(entity_filter) and rerank_scores is None and self._relative_scores
+        return _assemble_chunk_results(candidates, rerank_scores, 0.0 if relative else self._min_score)
 
     async def query_chunks_by_vector(
         self,

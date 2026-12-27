@@ -135,6 +135,18 @@ async def test_chroma_filters_by_correspondent_and_type_only(tmp_path):
     assert sorted(_ids(ignored)) == [1, 2, 3]
 
 
+class _LowReranker:
+    async def rerank(self, query: str, passages: list[str]) -> list[float]:
+        return [0.1] * len(passages)
+
+
+async def test_min_score_still_drops_filter_matches_with_a_reranker():
+    store = QdrantVectorStore(_Embedder(), url=":memory:", min_score=0.5, reranker=_LowReranker())
+    await _filled(store)
+
+    assert await store.query_chunks("q", 3, {"correspondent": "Example Club"}) == []
+
+
 async def test_failing_filtered_search_falls_back_to_unfiltered(tmp_path, monkeypatch):
     store = ChromaVectorStore(_Embedder(), persist_directory=str(tmp_path))
     await _filled(store)

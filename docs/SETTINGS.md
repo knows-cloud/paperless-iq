@@ -51,7 +51,9 @@ the active mode**:
   archive is actually relevant — so `min_score` **cannot** gate out a "best of a bad
   bunch." The number gives false confidence about absolute relevance.
 - Raising `min_score` in hybrid mode does **not** demand "better" matches; it just trims
-  more of the lower-ranked candidates *relative to that query's result set*.
+  more of the lower-ranked candidates *relative to that query's result set*. For the same
+  reason it does not apply in this mode to documents matching a Discovery
+  [search filter](Discovery#search-filters).
 - The thing that judges **absolute** relevance is the **reranker** (see
   [Re-ranking](#re-ranking)). If results feel insufficiently relevant, enable reranking
   rather than chasing a higher `min_score`.

@@ -287,11 +287,10 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 logger.warning("Discovery: memory retrieval failed", exc_info=True)
 
         # ── Search ──────────────────────────────────────────────────────────────
-        _MIN_SCORE = float(config.search_min_score)
-
         async def _search(q: str) -> list[Candidate]:
             try:
-                raw = await vs.query_chunks(q, body.top_n * 4, filters or None)
+                # The store applies search_min_score; a second check here would drop filter matches.
+                return await vs.query_chunks(q, body.top_n * 4, filters or None)
             except Exception as exc:
                 exc_str = str(exc)
                 if "dimension" in exc_str.lower() and (
@@ -306,11 +305,10 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                         ),
                     )
                 raise HTTPException(status_code=500, detail=f"Vector search failed: {exc}")
-            return [c for c in raw if c.score >= _MIN_SCORE]
 
         chunks = await _search(search_question)
 
-        logger.info("Discovery: %d chunks after score filter %.2f", len(chunks), _MIN_SCORE)
+        logger.info("Discovery: %d chunks", len(chunks))
         for c in chunks[:body.top_n]:
             logger.info("  chunk: doc_id=%s score=%.3f title=%r", c.document_id, c.score, c.title)
 

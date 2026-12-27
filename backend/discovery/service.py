@@ -35,7 +35,8 @@ class SelfQuery(BaseModel):
     A filter field of the wrong type counts as not set; it must not cost the query.
     """
 
-    model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
+    # The reply quotes the user's question: keep it out of the logged validation error.
+    model_config = ConfigDict(frozen=True, str_strip_whitespace=True, hide_input_in_errors=True)
 
     search_query: str
     correspondent: str = ""

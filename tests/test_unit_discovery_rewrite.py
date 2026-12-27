@@ -15,7 +15,8 @@ from backend.models import PaperlessIQConfig
 from backend.orm_models import ConversationSessionORM
 from backend.provider_registry import ProviderRegistry
 from backend.settings_service import _settings_svc
-from backend.vectors import Candidate
+from backend.vectors import Candidate, QdrantVectorStore
+from tests.test_unit_qdrant_hybrid import _FakeSparseEncoder, _MockLLMProvider
 
 _HISTORY = [
     {"role": "user", "content": "Show me the household insurance."},
@@ -76,11 +77,11 @@ class _Paperless:
         return {"correspondents": {1: "Example Insurance"}, "document_types": {}, "tags": {}}
 
 
-async def _ask(provider: _Provider, **body: Any) -> tuple[_Store, _Memory]:
+async def _post(provider: _Provider, store: Any, **body: Any) -> tuple[dict[str, Any], _Memory]:
     app = FastAPI()
     app.include_router(make_router(lambda _permission: lambda: None))
     state = get_app_state(app)
-    store, memory = _Store(), _Memory()
+    memory = _Memory()
     state.vector_store = store
     state.memory_store = memory
     state.paperless_client = _Paperless()
@@ -88,6 +89,12 @@ async def _ask(provider: _Provider, **body: Any) -> tuple[_Store, _Memory]:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post("/api/discover", json={"question": "And the notice period?", **body})
     assert response.status_code == 200, response.text
+    return response.json(), memory
+
+
+async def _ask(provider: _Provider, **body: Any) -> tuple[_Store, _Memory]:
+    store = _Store()
+    _, memory = await _post(provider, store, **body)
     return store, memory
 
 
@@ -112,6 +119,32 @@ async def test_filters_of_the_rewrite_reach_the_search(session_factory):
     store, _ = await _ask(_Provider(reply), history=_HISTORY)
 
     assert store.filters == [{"correspondent": "Example Insurance"}]
+
+
+async def test_min_score_keeps_filter_matches_with_hybrid_search(session_factory, monkeypatch):
+    # Hybrid scores are relative to one result set: the weakest match of a filtered search is 0.0.
+    monkeypatch.setattr(_settings_svc.config, "search_min_score", 0.3)
+    store = QdrantVectorStore(_MockLLMProvider(), url=":memory:", hybrid_search=True, min_score=0.3)
+    store._sparse_encoder = _FakeSparseEncoder()
+    for doc_id in range(1, 13):
+        matching = doc_id <= 5
+        await store.upsert(
+            doc_id,
+            "notice period " * doc_id if matching else f"household insurance {doc_id}",
+            {"correspondent": "Example Insurance" if matching else "Example Club"},
+        )
+    reply = f'{{"search_query": "{_REWRITTEN}", "correspondent": "Example Insurance"}}'
+
+    response, _ = await _post(_Provider(reply), store, history=_HISTORY)
+
+    assert {source["document_id"] for source in response["sources"][:5]} == {1, 2, 3, 4, 5}
+
+
+async def test_rejected_rewrite_reply_is_not_logged(session_factory, caplog):
+    await _ask(_Provider('{"correspondent": "Secret Sender"}'), history=_HISTORY)
+
+    assert "query rewrite failed" in caplog.text
+    assert "Secret Sender" not in caplog.text
 
 
 async def test_rewrite_sees_the_oldest_exchange_of_a_full_window(session_factory):

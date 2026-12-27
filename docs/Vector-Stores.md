@@ -156,7 +156,7 @@ Documents indexed before `storage_path`, `created` and `created_ts` existed do n
 
 ## Search filters in Discovery
 
-A follow-up question in Discovery can restrict the search by correspondent, document type, tags or document date ([how it works](Discovery#search-filters)). What a backend can apply differs:
+A follow-up question in Discovery can ask for a correspondent, document type, tags or document dates. Matching documents come first, others fill up the rest ([how it works](Discovery#search-filters)). What a backend can apply differs:
 
 | Filter | Qdrant | ChromaDB |
 |--------|--------|----------|
@@ -164,7 +164,7 @@ A follow-up question in Discovery can restrict the search by correspondent, docu
 | Tags (any of them) | yes | **no** (Chroma cannot filter on the stored tag list) |
 | Document date range | yes | **no** |
 
-A filter a backend cannot apply is ignored; the search itself still runs. Bedrock KB applies none.
+On Qdrant and ChromaDB, a filter the backend cannot apply is ignored and the search still runs. Discovery does not work with Bedrock KB, which lacks the chunk search it needs.
 
 On Qdrant:
 
