@@ -403,7 +403,7 @@
   "aiProvider.search.rerankMethod.cohereApi": "Rerank API（Cohere / Jina / vLLM）",
   "aiProvider.search.rerankMethod.tei": "Hugging Face TEI",
   "aiProvider.search.rerankTopK.label": "リランク top K",
-  "aiProvider.search.rerankTopK.tip": "リランカーに渡されるベクトル検索候補の数です。大きいほどリランキング前のリコールが向上しますが、リランカーのレイテンシが増加します。",
+  "aiProvider.search.rerankTopK.tip": "リランカーに渡す検索候補の最小数。top N × オーバーフェッチ倍率の方が大きい場合はその値。値が大きいほどリランキング前のリコールが向上しますが、リランカーのレイテンシが増加します。",
   "aiProvider.search.rerankModel.label": "モデル",
   "aiProvider.search.rerankModel.tip": "ローカル クロスエンコーダー用の HuggingFace モデルID、または API メソッド用の Bedrock モデルID/ARN です。",
   "aiProvider.search.rerankModel.description": "多言語コーパス（ドイツ語、フランス語など）には BAAI/bge-reranker-v2-m3 を推奨します。約560MB、初回使用時にダウンロード。",

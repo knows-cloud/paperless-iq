@@ -403,7 +403,7 @@
   "aiProvider.search.rerankMethod.cohereApi": "API de reclassement (Cohere, Jina, vLLM)",
   "aiProvider.search.rerankMethod.tei": "Hugging Face TEI",
   "aiProvider.search.rerankTopK.label": "Re-rank top K",
-  "aiProvider.search.rerankTopK.tip": "Nombre de candidats de recherche vectorielle transmis au reranker.",
+  "aiProvider.search.rerankTopK.tip": "Nombre minimal de candidats de recherche transmis au reranker ; top N × multiplicateur de surextraction si ce nombre est plus grand. Plus élevé = meilleur rappel avant le re-classement, plus de latence du reranker.",
   "aiProvider.search.rerankModel.label": "Modèle",
   "aiProvider.search.rerankModel.tip": "ID de modèle HuggingFace ou Bedrock pour le reclassement.",
   "aiProvider.search.rerankModel.description": "BAAI/bge-reranker-v2-m3 recommandé pour les corpus multilingues. ~560 Mo.",

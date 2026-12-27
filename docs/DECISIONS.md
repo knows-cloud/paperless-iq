@@ -66,6 +66,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-56 | Follow-up questions are always rewritten before retrieval | With history: one utility-model call, then search and memories use its query. Without: no call. |
 | D-57 | Self-query filters rank first and never empty the result | Filtered hits first, unfiltered fill-up; unresolved names are dropped. |
 | D-58 | The BM25 language follows the documents | Get it from `sparse_language(config)`; a change of the effective value asks for a re-index. |
+| D-59 | Min score is absolute; a reranker gets an over-fetched pool | Never threshold a fused score; pass `top_n_documents` to `query_chunks`. |
 
 ---
 
@@ -697,7 +698,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-57 · Self-query filters rank first and never empty the result
 
-**Decision:** The rewrite call of D-56 also returns `keywords`, `correspondent`, `document_type`, `tags`, `date_from` and `date_to`. Names are mapped to existing entities with `resolve_to_existing` (D-49); unresolved names and invalid or reversed dates are dropped. The result is the `entity_filter` of `query_chunks`: matching chunks first, then unfiltered ones until the requested number is reached; a filtered search that fails counts as no hit. `search_min_score` is applied by the store only; a fused (hybrid, not reranked) score is relative to one result set and does not remove a filter match. Several tags mean any of them. Qdrant applies all filters, Chroma only `correspondent` and `document_type`. All reply fields are required strings or lists (`""`/`[]` = not set), which strict structured output of every provider accepts. Nothing reads `keywords` yet.
+**Decision:** The rewrite call of D-56 also returns `keywords`, `correspondent`, `document_type`, `tags`, `date_from` and `date_to`. Names are mapped to existing entities with `resolve_to_existing` (D-49); unresolved names and invalid or reversed dates are dropped. The result is the `entity_filter` of `query_chunks`: matching chunks first, then unfiltered ones until the requested number is reached; a filtered search that fails counts as no hit. `search_min_score` is applied by the store only, to filter matches like to any other (D-59). Several tags mean any of them. Qdrant applies all filters, Chroma only `correspondent` and `document_type`. All reply fields are required strings or lists (`""`/`[]` = not set), which strict structured output of every provider accepts. Nothing reads `keywords` yet.
 
 **Rationale:** The filters are a model's guess. A hard filter would turn one wrong guess into "no documents found", and a document whose metadata is missing or stale would be unreachable. The effect on retrieval quality is not measured.
 
@@ -712,3 +713,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** fastembed defaults to English stop words and stemming, which is wrong for other documents. `target_language` is the only language the installation already knows, although it describes the output, so it can be overridden. The effect on retrieval quality is not measured.
 
 **Rule:** Get the language from `vectors/sparse_language.sparse_language(config)`, never from the two settings directly.
+
+---
+
+## D-59 · Min score is absolute; a reranker gets an over-fetched pool
+
+**Decision:** Without a reranker, Qdrant hybrid search sets `Candidate.dense_score` (the `(cosine + 1) / 2` of the same point, fetched with a second query when `search_min_score > 0`), and the threshold applies to it; `score` and the order stay the fused ones. With a reranker the store fetches `max(rerank_top_k, top_n × search_overfetch_multiplier)` candidates and cuts after reranking; `query_chunks` callers pass their document count as `top_n_documents`, and it never fetches fewer than the chunks asked for. TEI requests are split into batches of 32.
+
+**Rationale:** The fused score is min-max normalised per query, so any threshold dropped the weakest candidate however good it was, and never the best one however bad. A reranker can only choose among what it is given, and Discovery used to give it `4 × top_n` whatever the settings said. TEI rejects more than 32 texts per request by default. The effect on retrieval quality is not measured on real data.
+
+**Rule:** A score threshold needs an absolute score: the rerank score or a similarity, never a fused one.

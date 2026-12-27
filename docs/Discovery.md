@@ -97,7 +97,7 @@ All search tuning settings are applied **live** — no re-index required:
 
 | Setting | What it does |
 |---------|-------------|
-| **Overfetch multiplier** | Fetches `top_n × multiplier` candidates, then re-ranks or scores them. Higher = better recall, more post-processing. |
+| **Overfetch multiplier** | Fetches `top_n × multiplier` candidates for the search, and for the reranker when it is on (at least **Re-rank top K**). Higher = better recall, more post-processing. |
 | **Discovery top N** | How much the model gets to read: up to `2 × N` passages (default `N` = 8). Raise it for questions that span many documents; a local model needs a context window that holds them. |
 | **Min Score** | Drops results below this score. ⚠️ The meaning of the score depends on the mode — see below. |
 | **Hybrid search** (Qdrant only) | Combines dense semantic vectors with sparse BM25 keyword vectors via RRF fusion. Better recall on exact terms. Requires a re-index to build sparse vectors. Set the [keyword search language](SETTINGS.md#similarity-search-tuning) to the language of your documents. |
@@ -109,14 +109,13 @@ All search tuning settings are applied **live** — no re-index required:
 | Mode | What the score is |
 |------|------------------|
 | Dense only | `(cosine + 1) / 2` — inflated: unrelated docs score ~0.5, loose matches ~0.6–0.8 |
-| Hybrid, no rerank | RRF min-max normalised per query — the top result is **always 1.0**, the worst is 0.0. Relative, not absolute. |
+| Hybrid, no rerank | Shown: RRF min-max normalised per query, the top result is **always 1.0**. Min Score compares the dense `(cosine + 1) / 2` instead. |
 | Reranker on | The reranker's score overrides the above. LLM reranker: `rating/10`. Local cross-encoder: calibrated sigmoid. |
 
 **Practical advice:**
-- In hybrid mode, raising `min_score` trims lower-ranked candidates *relative to the query* — it doesn't demand more "absolutely" relevant matches. The top result is always ~1.0 even when nothing in the archive is relevant.
-- In hybrid mode without a reranker, it does not apply to documents matching a [search filter](#search-filters), so a follow-up does not lose them.
-- For genuine relevance gating, enable a reranker rather than chasing a higher `min_score`.
-- In dense-only mode, a threshold of `0.45` is already quite permissive (unrelated docs naturally score ~0.5).
+- Without a reranker, in dense-only and hybrid mode, a threshold of `0.45` is quite permissive (unrelated docs naturally score ~0.5).
+- Min Score also applies to documents matching a [search filter](#search-filters).
+- For better relevance gating, enable a reranker rather than chasing a higher `min_score`.
 
 See [[Settings#similarity-search-tuning]] for full details.
 

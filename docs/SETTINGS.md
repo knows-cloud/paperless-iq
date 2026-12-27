@@ -40,28 +40,27 @@ This is the single most misunderstood setting. `search_min_score` (UI: **Min Sco
 filters results by a score in `[0, 1]`, but **what that number represents depends on
 the active mode**:
 
-| Mode | What the score is | Practical meaning |
-|------|-------------------|-------------------|
-| **Dense only** (no hybrid, no rerank) | `(cosine + 1) / 2` | Inflated: unrelated (cos 0) → **0.5**, so even loose matches score ~0.6–0.8. A 0.45 threshold is very permissive. |
-| **Hybrid on, no rerank** (a common default) | RRF fusion score, **min-max normalised across that one query's results** | **Relative, not absolute.** The best hit in each search is always **1.0**, the worst **0.0**. `0.45` means "≈45% of the way from the weakest to the strongest candidate *in this batch*" — **not** "45% relevant." |
-| **Reranker on** (any fusion) | The reranker's own score (overrides the above) | LLM reranker → rating `0–10 ÷ 10`, i.e. quantised to `{0.0, 0.1 … 1.0}` (a 0.45 cutoff ≈ "keep ≥ 5/10"). Local cross-encoder → calibrated `sigmoid(logit)`. |
+| Mode | What the score is | What Min Score compares against |
+|------|-------------------|--------------------------------|
+| **Dense only** (no hybrid, no rerank) | `(cosine + 1) / 2`. Inflated: unrelated (cos 0) → **0.5**, so even loose matches score ~0.6–0.8. | That score. A 0.45 threshold is very permissive. |
+| **Hybrid on, no rerank** (a common default) | RRF fusion score, **min-max normalised across that one query's results**. Relative: the best hit is always **1.0**, the worst **0.0**. | **Not** that score, but the dense `(cosine + 1) / 2` of the same passage — the same scale as dense only. |
+| **Reranker on** (any fusion) | The reranker's own score (overrides the above). LLM reranker → rating `0–10 ÷ 10`, i.e. quantised to `{0.0, 0.1 … 1.0}` (a 0.45 cutoff ≈ "keep ≥ 5/10"). Local cross-encoder → calibrated `sigmoid(logit)`. | That score. |
 
 **Consequences to know:**
 
-- In **hybrid, no-rerank** mode the top result is *always* ~1.0 even when nothing in the
-  archive is actually relevant — so `min_score` **cannot** gate out a "best of a bad
-  bunch." The number gives false confidence about absolute relevance.
-- Raising `min_score` in hybrid mode does **not** demand "better" matches; it just trims
-  more of the lower-ranked candidates *relative to that query's result set*. For the same
-  reason it does not apply in this mode to documents matching a Discovery
-  [search filter](Discovery#search-filters).
-- The thing that judges **absolute** relevance is the **reranker** (see
+- In **hybrid, no-rerank** mode the *displayed* score of the top result is always ~1.0,
+  even when nothing in the archive is relevant. Min Score is what can drop such results.
+- There a passage that matches only by keyword (an ID, a rare name) but is semantically
+  far from the question is dropped too, once its dense score is below Min Score.
+- **Upgrading:** earlier versions applied Min Score to the relative fusion score in this
+  mode. A value chosen then means something else now; check it, or set `0`.
+- The thing that judges relevance best is the **reranker** (see
   [Re-ranking](#re-ranking)). If results feel insufficiently relevant, enable reranking
   rather than chasing a higher `min_score`.
-- Implementation: [`vectors/qdrant.py` → `_point_scores`](../backend/vectors/qdrant.py).
+- Implementation: [`vectors/qdrant.py` → `_search`](../backend/vectors/qdrant.py).
 
-> The in-app tooltip currently calls this a "normalised cosine score," which is only
-> accurate in the dense-only case. Treat the table above as the real behaviour.
+> The in-app tooltip calls this a "normalised cosine score," which is accurate only
+> without re-ranking.
 
 ---
 
@@ -233,23 +232,23 @@ Query-time relevance knobs — all applied **live** (no re-index). Index-build s
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| Overfetch multiplier | `search_overfetch_multiplier` | `5` | Candidates fetched = `top_n × this`. Higher = better recall, more post-processing. Also feeds the HNSW `ef` validation. |
+| Overfetch multiplier | `search_overfetch_multiplier` | `5` | Candidates fetched = `top_n × this`. Higher = better recall, more post-processing. With [re-ranking](#re-ranking) it also sizes the pool the reranker scores; Discovery without re-ranking does not use it. Also feeds the HNSW `ef` validation. |
 | Min Score | `search_min_score` | `0.0` (off) | Drop results below this `[0,1]` score. **⚠️ Meaning is mode-dependent — see [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes).** `0` disables the filter. |
-| Discovery top N | `discovery_top_n` | `8` | `1`–`50`. Discovery sends the model up to `2 × this` of the best matching passages (chunks); the sources list their documents. Higher covers more, but answers are slower and cost more. The default is about 16 × `chunk_size` characters of context plus the conversation: with a local model check that its context window is large enough (Ollama: `OLLAMA_CONTEXT_LENGTH` on the Ollama server), or part of the prompt is cut off without an error. With [re-ranking](#re-ranking) on, `4 × this` passages go to the reranker in one request, and a reranker that cannot take that many stops scoring without a visible error (every passage gets `0.5`, only a warning in the log; with Min Score above `0.5` Discovery then finds nothing). TEI: start the server with `--max-client-batch-size` of at least `4 × this` (its default of 32 is enough for `8`). `llm`: the reply is limited in length and may be cut off above roughly `30`. Env: `PIQ_DISCOVERY_TOP_N`. |
-| Hybrid search | `qdrant_hybrid_search` | `false` | *(Qdrant only.)* Combines dense (semantic) + sparse (BM25 keyword) vectors via **RRF fusion** — improves recall for precise/rare-term queries (names, IDs, exact phrases). It's a query strategy, so it lives here rather than with the index settings. **Caveats:** ① needs the `fastembed` sparse encoder (`paperless-iq[qdrant-hybrid]` extra). ② 🔁 **Requires re-index** to build the sparse vectors. ③ **changes the meaning of the score** to relative min-max — see [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes). |
+| Discovery top N | `discovery_top_n` | `8` | `1`–`50`. Discovery sends the model up to `2 × this` of the best matching passages (chunks); the sources list their documents. Higher covers more, but answers are slower and cost more. The default is about 16 × `chunk_size` characters of context plus the conversation: with a local model check that its context window is large enough (Ollama: `OLLAMA_CONTEXT_LENGTH` on the Ollama server), or part of the prompt is cut off without an error. With [re-ranking](#re-ranking) on, the reranker scores the larger of `rerank_top_k`, `this × search_overfetch_multiplier` and `4 × this` passages (`40` with the defaults). A reranker that cannot take that many stops scoring without a visible error (every passage gets `0.5`, only a warning in the log; with Min Score above `0.5` Discovery then finds nothing). `tei`: sent in requests of 32, its default `--max-client-batch-size`. `llm`: the reply is limited in length and may be cut off above roughly `120` passages. Env: `PIQ_DISCOVERY_TOP_N`. |
+| Hybrid search | `qdrant_hybrid_search` | `false` | *(Qdrant only.)* Combines dense (semantic) + sparse (BM25 keyword) vectors via **RRF fusion** — improves recall for precise/rare-term queries (names, IDs, exact phrases). It's a query strategy, so it lives here rather than with the index settings. **Caveats:** ① needs the `fastembed` sparse encoder (`paperless-iq[qdrant-hybrid]` extra). ② 🔁 **Requires re-index** to build the sparse vectors. ③ **changes the meaning of the shown score** to relative min-max — see [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes). |
 | Keyword search language | `qdrant_sparse_language` | `auto` | *(Qdrant hybrid search only.)* Stop words and word stemming of the BM25 half. `auto` derives it from [`target_language`](#language) (English or native name, or ISO 639-1 code, e.g. `German`, `Deutsch`, `de`); if that is empty or has no stemmer (e.g. Japanese), **English** is used. Choose the language of your **documents**: set it explicitly if it differs from the output language. One language for the whole index. Values: `auto`, `arabic`, `danish`, `dutch`, `english`, `finnish`, `french`, `german`, `greek`, `hungarian`, `italian`, `norwegian`, `portuguese`, `romanian`, `russian`, `spanish`, `swedish`, `tamil` (no stop words), `turkish`. 🔁 **Requires re-index** when the effective language changes, also through `target_language`; saving in the web UI then asks for it. **Upgrading:** earlier versions always used English. If your effective language is not English, re-index once after the update. Env: `PIQ_QDRANT_SPARSE_LANGUAGE`. |
 
 ### Re-ranking
 
 After vector search, re-score `(query, passage)` pairs to **significantly improve
 precision**. This is the real lever for relevance quality (more so than `min_score`).
-Ships **OFF**. Adds latency proportional to `rerank_top_k × passage length`.
+Ships **OFF**. Adds latency proportional to the number of candidates × passage length.
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
 | Enable re-ranking | `rerank_enabled` | `false` | Master switch. When on, the reranker's score **overrides** the vector/fusion score everywhere. |
 | Reranker | `rerank_method` | `llm` | See method comparison below. |
-| Re-rank top K | `rerank_top_k` | `20` | Candidates passed to the reranker. Higher = better recall before reranking, more reranker latency. |
+| Re-rank top K | `rerank_top_k` | `20` | Minimum number of candidates passed to the reranker; `top_n × search_overfetch_multiplier` (Discovery also `4 × discovery_top_n`) if that is larger. Higher = better recall before reranking, more reranker latency. A filtered Discovery question can rerank twice (filtered, then the fill-up). |
 | Model | `rerank_model` | `BAAI/bge-reranker-v2-m3` | HuggingFace ID (for `local`), Bedrock model ID/ARN (for `api`), or the model name the rerank server expects (for `cohere_api`). The default is multilingual (~560 MB, downloaded on first use). **TEI ignores this field** — it serves whichever model it was started with. |
 | Rerank endpoint | `rerank_base_url` | *(empty)* | Base URL of the rerank server, **without** the path — Paperless IQ appends `/v1/rerank` for `cohere_api` and `/rerank` for `tei`. Required for both HTTP methods; empty falls back to the OpenAI base URL when the LLM provider is OpenAI. |
 | Rerank API key | `rerank_api_key` | *(empty)* | Sent as a `Bearer` token. Empty = reuse the LLM API key (OpenAI/Anthropic only), or send none at all. Self-hosted vLLM and TEI usually need no key. |
