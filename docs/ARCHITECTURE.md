@@ -85,6 +85,7 @@ Key responsibilities:
 - `_fetch_entity_context()` → `tuple[str, list[str], list[str], list[str]]` — fetches all tags / correspondents / document types from Paperless NGX in parallel, returns both the formatted prompt string and the raw lists (to avoid duplicate API calls in `_apply_creation_policy`)
 - `entity_hints.py` — grooming descriptions and exclusions for those lists, matched by entity ID; `_apply_creation_policy` still gets the complete lists (D-48)
 - `_build_field_instructions()` — assembles per-field instruction text from `config.field_descriptions`
+- `analysis_prompt.py` — puts the prompt together, stable parts first and the document text last; `default_prompt.py` holds the built-in template and the old ones it replaces (D-55)
 - `name_matching.py` — `normalise_name` and `resolve_to_existing`, used by the creation policy and grooming dedup (D-49)
 - `past_corrections.py` — lists the latest corrections for related documents in the prompt, never those of the analyzed document (D-51)
 - `current_metadata.py` — the prompt section with what is already on the document

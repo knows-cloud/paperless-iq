@@ -7,9 +7,10 @@ import logging
 import re
 from typing import Any
 
+from backend.analysis_prompt import build_analysis_prompt
 from backend.current_metadata import current_metadata_section
 from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
-from backend.llm_output import NOTES_INSTRUCTION, SYSTEM_SUFFIX, add_field_notes, build_output_schema, build_suggestion
+from backend.llm_output import add_field_notes, build_output_schema, build_suggestion
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
@@ -33,6 +34,9 @@ _TRANSCRIBE_PROMPT = (
     "text), and numbers. Do not summarise, translate, or add commentary — output only "
     "the transcribed text."
 )
+
+
+_TRUNCATION_MARKER = "\n\n[... middle of the document omitted ...]\n\n"
 
 
 def resolve_prompt_template(
@@ -66,8 +70,8 @@ def truncate_to_context_window(
     document_id: int,
 ) -> str:
     """
-    Truncate text to fit within the context window.
-    Logs a warning when truncation occurs.
+    Truncate text to fit within the context window, keeping 70 % head and 30 % tail:
+    totals, signatures and notice periods are often at the end. Logs a warning.
     """
     if len(text) <= max_chars:
         return text
@@ -78,7 +82,11 @@ def truncate_to_context_window(
         len(text),
         max_chars,
     )
-    return text[:max_chars]
+    keep = max_chars - len(_TRUNCATION_MARKER)
+    if keep <= 0:
+        return text[:max_chars]
+    tail = keep * 3 // 10
+    return text[: keep - tail] + _TRUNCATION_MARKER + text[len(text) - tail :]
 
 
 def _parse_llm_response(raw: str, *, structured_output_attempted: bool = False) -> dict[str, Any]:
@@ -252,8 +260,8 @@ class DocumentAnalyzer:
       2. Fetch OCR text or full document bytes from Paperless NGX
       3. Fetch entity lists (tags, correspondents, document types, custom fields) for prompt context
       4. Resolve prompt template (per-doctype → per-field → global → default)
-      5. Truncate input to context window, logging a warning if needed
-      6. Build final prompt with entity context injected between template and document content
+      5. Truncate input to context window (head and tail), logging a warning if needed
+      6. Build the final prompt, stable parts first and the document text last (D-55)
       7. Call LLMProvider.complete() with the resolved prompt
       8. Parse JSON response into MetadataSuggestion
       9. Enforce creation policies (existing_only / allow_new) for tags, correspondents, document types
@@ -378,7 +386,7 @@ class DocumentAnalyzer:
         corrections = await past_corrections_block(
             doc_meta or {}, similar, id_maps, hints, all_storage_paths, custom_field_defs, self._config.inbox_tag_id
         )
-        sections = [section for section in (examples, available, corrections) if section]
+        sections = [section for section in (available, examples, corrections) if section]
 
         # Inject current document state so the LLM outputs the full desired set
         if doc_meta:
@@ -424,48 +432,6 @@ class DocumentAnalyzer:
 
         return "\n".join(lines)
 
-    def _build_prompt(
-        self,
-        template: str,
-        content: str,
-        entity_context: str,
-        field_instructions: str,
-        lang: str | None,
-        use_structured_output: bool,
-    ) -> str:
-        """Assemble the final prompt string from components.
-
-        When ``use_structured_output`` is True, the SYSTEM_SUFFIX (which
-        describes the expected JSON format) is omitted — the schema carries
-        that information instead.
-        """
-        context_parts = [p for p in (entity_context, field_instructions) if p]
-        context_block = "\n\n".join(context_parts)
-
-        lang_instruction = ""
-        if lang:
-            lang_instruction = (
-                f"\nIMPORTANT: All output values (title, tags, correspondent, document_type, "
-                f"storage_path, custom field values) MUST be in {lang}. "
-                f"Use {lang} language for all metadata values. "
-                f"Do NOT use English unless the original value is a proper noun or brand name.\n"
-            )
-
-        suffix = NOTES_INSTRUCTION if use_structured_output else SYSTEM_SUFFIX + NOTES_INSTRUCTION
-
-        if "{content}" in template:
-            combined_content = (context_block + "\n\n" + content) if context_block else content
-            return template.format(content=combined_content) + lang_instruction + suffix
-        else:
-            context_section = f"\n\n{context_block}" if context_block else ""
-            return (
-                template
-                + context_section
-                + f"\n\nDocument content:\n{content}\n"
-                + lang_instruction
-                + suffix
-            )
-
     async def analyze(self, document_id: int) -> MetadataSuggestion:
         """Run a full analysis for the given document ID.
 
@@ -500,26 +466,25 @@ class DocumentAnalyzer:
         )
         field_instructions = self._build_field_instructions()
         template = resolve_prompt_template(self._config, document_type_id)
-        content = truncate_to_context_window(content, self._context_window_chars, document_id)
+        prompt_content = truncate_to_context_window(content, self._context_window_chars, document_id)
 
         output_schema = build_output_schema(
             include_content=False,
             custom_field_defs=self._custom_field_defs or None,
         )
-        prompt = self._build_prompt(
+        prompt = build_analysis_prompt(
             template=template,
-            content=content,
+            content=prompt_content,
             entity_context=entity_context,
             field_instructions=field_instructions,
             lang=self._config.target_language,
-            use_structured_output=True,
         )
 
         logger.info(
             "Analyzing doc %d: provider=%s model=%s mode=%s content=%d chars "
             "entity_ctx=%d chars total_prompt=%d chars (~%d tokens est.)",
             document_id, self._provider_name, self._config.llm_model, analysis_mode,
-            len(content), len(entity_context), len(prompt), len(prompt) // 4,
+            len(prompt_content), len(entity_context), len(prompt), len(prompt) // 4,
         )
 
         raw_response = await self._provider.complete(

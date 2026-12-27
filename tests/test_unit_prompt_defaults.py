@@ -5,6 +5,8 @@ Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5
 
 from __future__ import annotations
 
+import pytest
+
 from backend.models import PaperlessIQConfig
 from backend.settings_service import SettingsService
 
@@ -34,26 +36,18 @@ class TestDefaultPromptContent:
     def test_default_describes_custom_fields(self) -> None:
         assert "custom_fields" in DEFAULT_PROMPT or "custom fields" in DEFAULT_PROMPT.lower()
 
-    def test_default_describes_json_output(self) -> None:
+    def test_default_asks_for_json(self) -> None:
         assert "JSON" in DEFAULT_PROMPT
 
-    def test_default_describes_title_key(self) -> None:
-        assert '"title"' in DEFAULT_PROMPT
+    @pytest.mark.parametrize(
+        "key", ["title", "tags", "correspondent", "document_type", "storage_path", "created", "custom_fields"]
+    )
+    def test_default_describes_key(self, key: str) -> None:
+        assert f"- {key}: " in DEFAULT_PROMPT
 
-    def test_default_describes_tags_key(self) -> None:
-        assert '"tags"' in DEFAULT_PROMPT
-
-    def test_default_describes_correspondent_key(self) -> None:
-        assert '"correspondent"' in DEFAULT_PROMPT
-
-    def test_default_describes_document_type_key(self) -> None:
-        assert '"document_type"' in DEFAULT_PROMPT
-
-    def test_default_describes_storage_path_key(self) -> None:
-        assert '"storage_path"' in DEFAULT_PROMPT
-
-    def test_default_describes_custom_fields_key(self) -> None:
-        assert '"custom_fields"' in DEFAULT_PROMPT
+    def test_default_has_no_json_example(self) -> None:
+        # The output schema describes the format; an example beside it contradicts it.
+        assert "{" not in DEFAULT_PROMPT
 
 
 class TestPromptRevertOnClear:

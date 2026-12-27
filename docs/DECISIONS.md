@@ -62,6 +62,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-52 | The analysis suggests the document date | Accept only `YYYY-MM-DD`; no date means Paperless keeps its own. |
 | D-53 | Confidence and evidence per suggested field | Store a quote only if it is in the document text; a missing confidence is not `high`. |
 | D-54 | Bulk approve in the queue | By default only what is rated `high` in every field and destroys nothing unrated. |
+| D-55 | The analysis prompt has a fixed order | Stable parts first, document text last; the format comes from the output schema. |
 
 ---
 
@@ -666,3 +667,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Not done:** Keeping the other custom fields is a backend change (`approval_queue._patch_paperless`); single approve and auto-apply have the same loss. New entities are created on approval as with a single approve, also in the default selection. Only the loaded page (20 suggestions) is covered, by the filter too. The rating is the model's own estimate.
 
 **Rule:** Anything an approval writes or removes that has no `high` rating stays out of the default selection.
+
+---
+
+## D-55 · The analysis prompt has a fixed order
+
+**Decision:** `analysis_prompt.py` writes instruction, field rules, available entries, similar documents, earlier corrections, current metadata and document text, in that order. A template with `{content}` gets everything but itself at that place. The built-in template names the fields in prose and carries no JSON example. Document text over `context_window_chars` keeps 70 % head and 30 % tail. A stored template that equals an earlier built-in one is replaced by the current one (`PaperlessIQConfig`).
+
+**Rationale:** Providers can only cache an unchanged prefix, so what differs per document comes late. The example contradicted the schema (`storage_path`: "or null" against "omit"). Field names and "one JSON object" stay in the text because not every model or compatible server applies the schema: Ollama does not show it to the model, and Bedrock falls back to unstructured output for some models. Totals, signatures and notice periods are often at the end of a document. Saving the settings stores every value, so most installations hold the old built-in text.
+
+**Limits:** No provider sets explicit cache breakpoints, and with smart entity selection the entry lists differ per document. The effect on suggestion quality and on cost is not measured.
+
+**Rule:** Put a new prompt section by how often it changes, never after the document text. When the built-in template changes, add the previous one to `OLD_DEFAULT_PROMPT_TEMPLATES`.

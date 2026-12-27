@@ -124,7 +124,7 @@ async def test_neighbours_and_fallback_do_not_offer_excluded_entities() -> None:
 
     await _analyze(provider, fallback=2)
 
-    examples = provider.prompt.split("Available:")[0]
+    examples = provider.prompt.split("Most similar curated documents")[1].split("Current metadata")[0]
     assert "Hidden" not in examples
     assert "Example Bank" not in examples
     assert "Tag Club: 1 of 1" in examples

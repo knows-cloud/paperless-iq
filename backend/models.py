@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.default_prompt import DEFAULT_PROMPT_TEMPLATE, OLD_DEFAULT_PROMPT_TEMPLATES
+
 # Type alias for encrypted credential blobs
 EncryptedBlob = bytes
 
@@ -191,24 +193,7 @@ class PaperlessIQConfig(BaseModel):
     embed_batch_size: int = 32
 
     # Prompt templates
-    global_prompt_template: str = (
-        "You are a document metadata classifier for a Paperless NGX document management system.\n"
-        "Your task is to analyze the provided document content and suggest appropriate metadata values.\n\n"
-        "You will receive:\n"
-        "- The document's OCR text or full content\n"
-        "- A list of existing tags, correspondents, document types, and custom fields from the system\n\n"
-        "You must return a JSON object with these keys (omit keys you cannot determine):\n"
-        '{\n  "title": "<descriptive document title>",\n'
-        '  "tags": ["<tag1>", "<tag2>", ...],\n'
-        '  "correspondent": "<person or organization name>",\n'
-        '  "document_type": "<type of document>",\n'
-        '  "storage_path": "<folder path or null>",\n'
-        '  "created": "<date of the document as YYYY-MM-DD>",\n'
-        '  "custom_fields": {"<field_name>": "<value>", ...}\n}\n\n'
-        "Only use values from the provided lists for tags, correspondents, and document types "
-        "unless instructed otherwise by the creation policy.\n"
-        "Return ONLY the raw JSON object, no markdown, no explanation."
-    )
+    global_prompt_template: str = DEFAULT_PROMPT_TEMPLATE
     per_field_prompt_templates: dict[str, str] = {}
     per_doctype_prompt_templates: dict[int, str] = {}
     discovery_system_prompt: str | None = None  # configurable body for the discovery RAG prompt
@@ -347,6 +332,12 @@ class PaperlessIQConfig(BaseModel):
         if v < 1:
             raise ValueError("batch_size must be at least 1")
         return v
+
+    @field_validator("global_prompt_template")
+    @classmethod
+    def replace_old_default_prompt(cls, v: str) -> str:
+        """An untouched default of an earlier release is stored with the settings; use today's (D-55)."""
+        return DEFAULT_PROMPT_TEMPLATE if v in OLD_DEFAULT_PROMPT_TEMPLATES else v
 
     @field_validator("paperless_public_url", mode="before")
     @classmethod

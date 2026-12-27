@@ -268,7 +268,7 @@ Ships **OFF**. Adds latency proportional to `rerank_top_k × passage length`.
 |---------|-----|---------|-----------------|
 | Default analysis mode | `default_analysis_mode` | `ocr` | `ocr` = send the existing OCR text (fast, cheap). `full_document` = send the rendered document (vision models; higher quality, higher cost). |
 | Per-doctype analysis mode | `per_doctype_analysis_mode` | `{}` | Override the mode per document type (id → `ocr`/`full_document`). |
-| Context window (chars) | `context_window_chars` | `128000` | Max characters sent to the LLM; content beyond this is **truncated**. Keep ≤ your model's context window. |
+| Context window (chars) | `context_window_chars` | `128000` | Max characters of document text sent to the LLM; a longer text is **truncated**, keeping its first 70 % and last 30 %. Keep well below your model's context window: instructions and entity lists come on top. |
 | Vision page warning | `vision_max_pages_warning` | `5` | When `full_document` is used and a doc exceeds this page count, the UI warns (Keep / Limit / Cancel) before incurring vision cost. |
 
 ### Smart entity selection
@@ -307,7 +307,7 @@ documents indexed before these fields were stored, until you run the metadata ba
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| Global prompt template | `global_prompt_template` | built-in classifier prompt | The base instruction sent for metadata analysis. |
+| Global prompt template | `global_prompt_template` | built-in classifier prompt | The instruction that opens the analysis prompt; context and document text follow. See [Prompt templates](Document-Analysis#prompt-templates). |
 | Per-field prompt templates | `per_field_prompt_templates` | `{}` | Override the prompt for a specific field. |
 | Per-doctype prompt templates | `per_doctype_prompt_templates` | `{}` | Override the prompt per document type. |
 | Discovery system prompt | `discovery_system_prompt` | `null` (built-in default) | The system prompt body for the Discovery (RAG) answer. |
