@@ -1,8 +1,9 @@
 """Provider registry — role-aware factory for LLM provider instances.
 
-Paperless IQ uses providers in three distinct *roles*:
+Paperless IQ uses providers in distinct *roles*:
 
 - ``llm``    — chat / analysis completions
+- ``utility`` — short helper calls; the chat provider on ``utility_model``
 - ``embed``  — vector embeddings
 - ``rerank`` — second-pass relevance scoring
 
@@ -300,6 +301,18 @@ class ProviderRegistry(dict[str, LLMProvider]):
         """The chat provider. Always present — construction would have raised."""
         return self._llm
 
+    def for_utility(self) -> LLMProvider:
+        """The provider for short helper calls: ``utility_model`` on the chat
+        provider's endpoint and credentials, or the chat provider when empty.
+        """
+        model = self._config.utility_model.strip()
+        if not model:
+            return self._llm
+        if "utility" not in self._role_cache:
+            config = self._config.model_copy(update={"llm_model": model})
+            self._role_cache["utility"] = _build_llm_provider(config, self._secret_key)
+        return self._role_cache["utility"]
+
     def for_embed(self) -> Any | None:
         """The embedding provider, or None when the role is unconfigured.
 
@@ -355,3 +368,11 @@ def _llm_provider(providers: Any, config: PaperlessIQConfig) -> Any | None:
     if for_llm is not None:
         return for_llm()
     return providers.get(config.llm_provider)
+
+
+def _utility_provider(providers: Any, config: PaperlessIQConfig) -> Any | None:
+    """Like :func:`_llm_provider`, for the utility role; a bare dict has only the chat provider."""
+    for_utility = getattr(providers, "for_utility", None)
+    if for_utility is not None:
+        return for_utility()
+    return _llm_provider(providers, config)

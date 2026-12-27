@@ -33,7 +33,7 @@ class _FakeProvider:
     async def chat(self, messages: list[dict[str, str]], max_tokens: int) -> str:
         return "It says so in [1]."
 
-    async def complete(self, prompt: str, max_tokens: int) -> str:
+    async def complete(self, prompt: str, max_tokens: int, output_schema: dict | None = None) -> str:
         return ""
 
 
@@ -47,7 +47,7 @@ def session_factory(db_engine, monkeypatch):
 
 def _use_stack(monkeypatch, vector_store, provider) -> None:
     async def _build_stack():
-        return vector_store, provider
+        return vector_store, provider, provider
 
     monkeypatch.setattr(cli, "build_stack", _build_stack)
 

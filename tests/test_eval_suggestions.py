@@ -82,7 +82,7 @@ async def harness(tmp_path, monkeypatch):
         await store.upsert(doc["id"], doc["content"], meta)
 
     async def _build_stack():
-        return store, provider
+        return store, provider, provider
 
     config = PaperlessIQConfig(
         llm_provider="ollama", llm_model="m", inbox_tag_id=1, frequency_fallback_count=0, context_window_chars=10_000

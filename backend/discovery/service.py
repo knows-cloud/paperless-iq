@@ -2,18 +2,53 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 
 from sqlalchemy import update as sa_update
 
+from backend.analyzer import _parse_llm_response  # pyright: ignore[reportPrivateUsage]  # the one JSON reply parser
 from backend.database import AsyncSessionLocal
+from backend.discovery.prompts import (
+    _REWRITE_PROMPT,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _REWRITE_SCHEMA,  # pyright: ignore[reportPrivateUsage]  # package-internal
+)
 from backend.memory_store import MemoryStore
 from backend.models import PaperlessIQConfig
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
 from backend.protocols import LLMProvider
 
 logger = logging.getLogger(__name__)
+
+_MAX_QUERY_CHARS = 300
+
+
+async def rewrite_question(
+    provider: LLMProvider,
+    question: str,
+    history: list[dict[str, str]],
+    summary: str | None,
+    timeout: float | None,
+) -> str:
+    """The follow-up ``question`` as a standalone search query (D-56).
+
+    Best effort: if the call or its reply is unusable, the question itself is returned.
+    """
+    lines = [f"[Earlier context]: {summary}"] if summary else []
+    lines.extend(f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:400]}" for h in history[-6:])
+    prompt = _REWRITE_PROMPT.format(conversation="\n".join(lines), question=question)
+    try:
+        raw = await asyncio.wait_for(provider.complete(prompt, 200, output_schema=_REWRITE_SCHEMA), timeout=timeout)
+        reply = _parse_llm_response(raw)
+        # Valid JSON need not be an object, whatever the annotation says.
+        query = reply.get("search_query") if isinstance(reply, dict) else None  # pyright: ignore[reportUnnecessaryIsInstance]
+        if isinstance(query, str) and 0 < len(query := query.strip()) <= _MAX_QUERY_CHARS:
+            return query
+        logger.warning("Discovery: the rewrite reply holds no usable search query")
+    except Exception:
+        logger.warning("Discovery: query rewrite failed", exc_info=True)
+    return question
 
 
 async def _extract_memories_from_session(  # pyright: ignore[reportUnusedFunction]  # used by sibling modules

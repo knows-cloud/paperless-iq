@@ -63,6 +63,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-53 | Confidence and evidence per suggested field | Store a quote only if it is in the document text; a missing confidence is not `high`. |
 | D-54 | Bulk approve in the queue | By default only what is rated `high` in every field and destroys nothing unrated. |
 | D-55 | The analysis prompt has a fixed order | Stable parts first, document text last; the format comes from the output schema. |
+| D-56 | Follow-up questions are always rewritten before retrieval | With history: one utility-model call, then search and memories use its query. Without: no call. |
 
 ---
 
@@ -679,3 +680,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Limits:** No provider sets explicit cache breakpoints, and with smart entity selection the entry lists differ per document. The effect on suggestion quality and on cost is not measured.
 
 **Rule:** Put a new prompt section by how often it changes, never after the document text. When the built-in template changes, add the previous one to `OLD_DEFAULT_PROMPT_TEMPLATES`.
+
+---
+
+## D-56 · Follow-up questions are always rewritten before retrieval
+
+**Decision:** When a Discovery question has history (stored session or inline `history`), `rewrite_question` turns it into a standalone search query with one call; memory retrieval and vector search use that query, the answer call keeps the question as typed. Without history there is no call. The call goes to the utility role (`ProviderRegistry.for_utility()`): `utility_model` on the LLM provider's endpoint and credentials, or the LLM model when empty (D-27). The reply is structured (`{"search_query": ...}`); on any failure the question is searched as typed.
+
+**Rationale:** The rewrite used to run only when the search found nothing, which almost never happens: unrelated text scores about 0.5 in dense mode and the best hybrid hit is always 1.0. So "when does it expire?" was searched as is. The effect on retrieval quality is not measured.
+
+**Rule:** Don't make the rewrite depend on search scores. Other short helper calls use `for_utility()`, not a second model setting.

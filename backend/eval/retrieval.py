@@ -19,7 +19,6 @@ from backend.app_state import get_app_state
 from backend.discovery.router import make_router
 from backend.protocols import LLMProvider, VectorStore
 from backend.provider_registry import ProviderRegistry
-from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # the route reads this one
 
 logger = logging.getLogger(__name__)
 
@@ -97,8 +96,21 @@ def _allow_all(_permission: str) -> Callable[[], None]:
     return lambda: None
 
 
+class _Roles:
+    """The roles the route asks the provider registry for."""
+
+    def __init__(self, llm: _RecordingProvider, utility: LLMProvider) -> None:
+        self._llm, self._utility = llm, utility
+
+    def for_llm(self) -> _RecordingProvider:
+        return self._llm
+
+    def for_utility(self) -> LLMProvider:
+        return self._utility
+
+
 async def run_cases(
-    cases: Sequence[EvalCase], vector_store: VectorStore, provider: LLMProvider, top_n: int
+    cases: Sequence[EvalCase], vector_store: VectorStore, provider: LLMProvider, utility: LLMProvider, top_n: int
 ) -> list[CaseResult]:
     """Run the cases one after another. Long-term memory is off so that runs are comparable."""
     recorder = _RecordingProvider(provider)
@@ -106,8 +118,7 @@ async def run_cases(
     app.include_router(make_router(_allow_all))
     state = get_app_state(app)
     state.vector_store = vector_store
-    # The route also accepts a plain name-keyed dict (``_llm_provider``).
-    state.providers = cast("ProviderRegistry", {_settings_svc.config.llm_provider: recorder})
+    state.providers = cast("ProviderRegistry", _Roles(recorder, utility))
     state.memory_store = None
 
     transport = httpx.ASGITransport(app=app)

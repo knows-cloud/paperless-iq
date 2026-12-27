@@ -121,6 +121,7 @@ then authenticates by the Personal Access Token alone, and Paperless IQ uses the
 | Provider | `llm_provider` | — (required) | One of `ollama`, `bedrock`, `anthropic`, `openai`. |
 | Model | `llm_model` | provider-specific | Per-provider defaults: ollama `llama3`, bedrock `claude-3-haiku`, anthropic `claude-3-5-haiku`, openai `gpt-4o-mini`. |
 | Credentials | `llm_credentials` | — | **Fernet-encrypted**, never returned to the UI. The `__KEEP__` sentinel means "keep the stored value." |
+| Utility model | `utility_model` | `""` (= `llm_model`) | Model for short helper calls, currently the query rewrite of follow-up questions in Discovery. A small, fast model is enough. It uses the LLM provider's endpoint and credentials, so it must exist there; change or clear it when you switch providers, otherwise follow-ups are searched as typed (a warning is logged). Env: `PIQ_UTILITY_MODEL`. |
 | Ollama URL | `ollama_url` | `http://localhost:11434` | Only used when provider is `ollama`. |
 | LLM timeout (s) | `llm_timeout_seconds` | `120` | Max seconds to wait for an LLM response. `0` = no limit. Applies to analysis, discovery answers, and the LLM reranker. |
 

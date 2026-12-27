@@ -277,6 +277,8 @@
   "aiProvider.context.divider": "Contesto",
   "aiProvider.contextWindow.label": "Finestra di contesto (caratteri)",
   "aiProvider.contextWindow.description": "Massimo di caratteri inviati all’LLM. Predefinito: 128 000.",
+  "aiProvider.utilityModel.description": "Modello facoltativo, di solito più piccolo, dello stesso provider per brevi chiamate di supporto, come la riformulazione delle domande successive in Discovery. Vuoto: il modello sopra.",
+  "aiProvider.utilityModel.label": "Modello di supporto",
   "aiProvider.visionThreshold.label": "Soglia avviso pagine visione",
   "aiProvider.visionDpi.tip": "Risoluzione per il rendering delle pagine del documento in immagini prima dell'analisi del documento completo. Più alto = testo più nitido (migliore trascrizione) ma immagini più grandi e più token. 150 è un buon compromesso; aumenta a ~200 per testo fitto/piccolo.",
   "aiProvider.visionDpi.label": "DPI di rendering (visione)",

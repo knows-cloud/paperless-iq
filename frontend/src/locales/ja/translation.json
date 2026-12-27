@@ -277,6 +277,8 @@
   "aiProvider.context.divider": "コンテキスト",
   "aiProvider.contextWindow.label": "コンテキストウィンドウ（文字数）",
   "aiProvider.contextWindow.description": "LLM に送信する最大文字数です。デフォルト：128,000。",
+  "aiProvider.utilityModel.description": "短い補助呼び出し（Discovery の追加質問の書き換えなど）に使う、同じプロバイダーの任意の（通常はより小さい）モデル。空欄の場合は上のモデルを使用します。",
+  "aiProvider.utilityModel.label": "補助モデル",
   "aiProvider.visionThreshold.label": "ビジョンページ警告しきい値",
   "aiProvider.visionDpi.tip": "文書全体の分析前にページを画像にレンダリングする際の解像度です。高いほどテキストが鮮明になります（転写精度が向上）が、画像サイズとトークン数が増加します。150が良いバランスです。密集した小さなテキストには～200に上げてください。",
   "aiProvider.visionDpi.label": "ビジョン レンダリング DPI",

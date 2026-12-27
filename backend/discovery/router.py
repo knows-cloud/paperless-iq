@@ -24,9 +24,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app_state import get_app_state
 from backend.database import AsyncSessionLocal, get_session
 from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT  # pyright: ignore[reportPrivateUsage]  # package-internal
-from backend.discovery.service import _extract_memories_from_session  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.discovery.service import (
+    _extract_memories_from_session,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    rewrite_question,
+)
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
-from backend.provider_registry import _llm_provider  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.provider_registry import (
+    _llm_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
+    _utility_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
+)
 from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vectors import Candidate
 
@@ -227,22 +233,6 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         if provider is None:
             raise HTTPException(status_code=503, detail="LLM provider not available.")
 
-        # ── Retrieve relevant long-term memories ────────────────────────────────
-        memory_store = get_app_state(request.app).memory_store
-        injected_memories: list[str] = []
-        if memory_store and config.memory_enabled:
-            try:
-                mem_pairs = await memory_store.query(body.question, top_n=5)
-                relevant_ids = [mid for mid, score in mem_pairs if score > 0.50]
-                if relevant_ids:
-                    async with AsyncSessionLocal() as db:
-                        rows = await db.execute(
-                            select(UserMemoryORM).where(UserMemoryORM.id.in_(relevant_ids))
-                        )
-                        injected_memories = [row.text for row in rows.scalars()]
-            except Exception:
-                logger.warning("Discovery: memory retrieval failed", exc_info=True)
-
         # ── Load session (Phase 2) or fall back to inline history (Phase 1) ──────
         session_id: str | None = body.session_id
         stored_turns: list[dict[str, str]] = []
@@ -264,13 +254,33 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 if h.get("role") in ("user", "assistant") and h.get("content", "").strip()
             ]
 
-        # ── Search: raw question first, reformulate only as a no-results fallback ──
-        # Reformulation (which requires an LLM call) is deferred: we only spend it
-        # when the raw question returns nothing AND there is conversation history that
-        # suggests this is a follow-up ("when does it expire?"). If the raw search
-        # already finds relevant chunks, no LLM call is needed before the answer.
+        # ── Follow-ups are rewritten into a standalone search query (D-56) ──────
+        # Not only when the search finds nothing: with dense or hybrid scores it
+        # almost always finds something, also for "when does it expire?".
         search_question = body.question
-        context_for_rewrite = history or stored_turns
+        utility = _utility_provider(providers, config)
+        if utility and (history or stored_summary):
+            search_question = await rewrite_question(
+                utility, body.question, history, stored_summary, config.llm_timeout_seconds or None
+            )
+
+        # ── Retrieve relevant long-term memories ────────────────────────────────
+        memory_store = get_app_state(request.app).memory_store
+        injected_memories: list[str] = []
+        if memory_store and config.memory_enabled:
+            try:
+                mem_pairs = await memory_store.query(search_question, top_n=5)
+                relevant_ids = [mid for mid, score in mem_pairs if score > 0.50]
+                if relevant_ids:
+                    async with AsyncSessionLocal() as db:
+                        rows = await db.execute(
+                            select(UserMemoryORM).where(UserMemoryORM.id.in_(relevant_ids))
+                        )
+                        injected_memories = [row.text for row in rows.scalars()]
+            except Exception:
+                logger.warning("Discovery: memory retrieval failed", exc_info=True)
+
+        # ── Search ──────────────────────────────────────────────────────────────
         _MIN_SCORE = float(config.search_min_score)
 
         async def _search(q: str) -> list[Candidate]:
@@ -293,38 +303,6 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             return [c for c in raw if c.score >= _MIN_SCORE]
 
         chunks = await _search(search_question)
-
-        # No results on the raw question — try reformulation if we have history.
-        if not chunks and context_for_rewrite:
-            try:
-                parts: list[str] = []
-                if stored_summary:
-                    parts.append(f"[Earlier context]: {stored_summary}")
-                parts.extend(
-                    f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:400]}"
-                    for h in context_for_rewrite[-6:]
-                )
-                rewrite_prompt = (
-                    "Rewrite the latest user question as a self-contained search query "
-                    "for a document archive. Output ONLY the search query, nothing else.\n\n"
-                    f"Conversation:\n{chr(10).join(parts)}\n\n"
-                    f"Latest question: {body.question}\n\n"
-                    "Search query:"
-                )
-                _rewrite_timeout = config.llm_timeout_seconds or None
-                reformulated = (
-                    await asyncio.wait_for(
-                        provider.complete(rewrite_prompt, 60), timeout=_rewrite_timeout
-                    )
-                ).strip().strip('*"`#_ \t\n').strip("'")
-                if reformulated and len(reformulated) <= 300:
-                    search_question = reformulated
-                    logger.info("Discovery: reformulated %r → %r (no raw results)", body.question, reformulated)
-                    chunks = await _search(search_question)
-            except HTTPException:
-                raise
-            except Exception:
-                logger.warning("Discovery: query reformulation failed", exc_info=True)
 
         logger.info("Discovery: %d chunks after score filter %.2f", len(chunks), _MIN_SCORE)
         for c in chunks[:body.top_n]:
