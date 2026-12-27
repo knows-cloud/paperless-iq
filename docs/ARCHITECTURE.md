@@ -86,6 +86,7 @@ Key responsibilities:
 - `entity_hints.py` — grooming descriptions and exclusions for those lists, matched by entity ID; `_apply_creation_policy` still gets the complete lists (D-48)
 - `_build_field_instructions()` — assembles per-field instruction text from `config.field_descriptions`
 - `name_matching.py` — `normalise_name` and `resolve_to_existing`, used by the creation policy and grooming dedup (D-49)
+- `suggestion_feedback.py` — what an approve or reject records: per-field feedback and the acceptance rate (D-50), grooming dismissals (D-23)
 - `_apply_creation_policy(suggestion, …, all_tags, all_correspondents, all_document_types)` — accepts pre-fetched entity lists as keyword args to skip redundant API calls; falls back to fetching individually if not provided
 
 **OCR vs full-document mode:**
@@ -146,6 +147,7 @@ SQLAlchemy 2 ORM declarations. Core tables (the `firefly_*` tables are described
 | Table | Purpose |
 |-------|---------|
 | `suggestions` | Pending / approved / rejected metadata suggestions (incl. `evidence_json` for grooming scans) |
+| `suggestion_feedback` | One row per field of a suggestion a user approved or rejected: suggested, applied, changed (D-50) |
 | `audit_log` | Field-level change history |
 | `document_tracking` | Documents seen by the inbox monitor (first seen, last analyzed, `reembed_dirty_since` (pending deferred re-embed), `last_embedded_at` (vector last refreshed; drives content-drift reindex), `last_tag_ids_json` (tag IDs embedded last time; drives tag-drift reindex)) |
 | `settings` | Single-row JSON blob for `PaperlessIQConfig` |
