@@ -19,6 +19,7 @@ from backend.vectors import (
     ChromaVectorStore,
     QdrantVectorStore,
 )
+from backend.vectors.sparse_language import sparse_language
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ def make_vector_store(
             hnsw_m=config.qdrant_hnsw_m,
             quantization=config.qdrant_quantization,
             hybrid_search=config.qdrant_hybrid_search,
+            sparse_language=sparse_language(config),
         )
 
     if backend == "bedrock_kb":

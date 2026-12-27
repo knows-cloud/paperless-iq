@@ -418,6 +418,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 | `PIQ_QDRANT_HNSW_M` | `16` | Qdrant HNSW M parameter |
 | `PIQ_QDRANT_QUANTIZATION` | `none` | `none` · `scalar` · `binary` |
 | `PIQ_QDRANT_HYBRID_SEARCH` | `false` | Enable dense + sparse BM25 hybrid search |
+| `PIQ_QDRANT_SPARSE_LANGUAGE` | `auto` | Stemming language of the BM25 half; `auto` follows `PIQ_TARGET_LANGUAGE`, else English |
 
 #### Automation
 

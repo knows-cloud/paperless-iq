@@ -1,8 +1,9 @@
-import { Select, TextInput, PasswordInput, NumberInput, Paper, Text, Divider, Stack, Badge, Switch, Checkbox } from "@mantine/core";
+import { Select, TextInput, PasswordInput, NumberInput, Paper, Text, Divider, Stack, Badge, Switch } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { InfoLabel } from "../../components/InfoLabel";
 import LlmModelFields from "./LlmModelFields";
 import SearchQueryFields from "./SearchQueryFields";
+import HybridSearchFields from "./HybridSearchFields";
 import {
   LLM_MODEL_DEFAULTS,
   EMBED_MODEL_DEFAULTS,
@@ -562,11 +563,7 @@ export function AIProviderTab({
 
           {/* Hybrid search — a query strategy, so it lives with search tuning (Qdrant only) */}
           {vectorStoreBackend === "qdrant" && (
-            <Checkbox
-              label={<InfoLabel label={t("aiProvider.search.qdrantHybrid.label")} tip={t("aiProvider.search.qdrantHybrid.tip")} />}
-              name="qdrant_hybrid_search"
-              defaultChecked={Boolean(s.qdrant_hybrid_search)}
-            />
+            <HybridSearchFields s={s} />
           )}
 
           {/* Reranker */}

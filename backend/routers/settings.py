@@ -30,6 +30,7 @@ from backend.scheduler import _automation_loop  # pyright: ignore[reportPrivateU
 from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vector_factory import make_vector_store
 from backend.vector_migrate import migrate_embeddings, migrate_memories
+from backend.vectors.sparse_language import sparse_language
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +72,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         old_embed_endpoint = effective_embed_endpoint(_old)
         old_chunk_size = _old.chunk_size
         old_chunk_strategy = _old.chunk_strategy
+        old_sparse_language = sparse_language(_old)
 
         try:
             await _settings_svc.update_and_persist(body)
@@ -102,6 +104,12 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         chunk_changed = (
             new_config.chunk_size != old_chunk_size
             or new_config.chunk_strategy != old_chunk_strategy
+        )
+        # Sparse vectors built with another language no longer match the query terms.
+        sparse_changed = (
+            new_config.vector_store_backend == "qdrant"
+            and new_config.qdrant_hybrid_search
+            and sparse_language(new_config) != old_sparse_language
         )
         # Resolved while rebuilding the store below; surfaced to the UI at the end.
         # reindex_reason_code is a stable key the frontend maps to a localized string;
@@ -246,11 +254,14 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             # backend changed AND the embedding model is unchanged — otherwise the old
             # vectors are stale / wrong-dimension and only a full re-index is correct.
             result["can_migrate"] = backend_changed and not embed_changed
-        elif chunk_changed and not embed_changed:
+        elif (chunk_changed or sparse_changed) and not embed_changed:
             result["needs_reindex"] = True
-            result["reindex_reason_code"] = "chunk_changed"
+            result["reindex_reason_code"] = "chunk_changed" if chunk_changed else "sparse_language_changed"
             result["reindex_reason"] = (
                 "Chunk settings changed. Existing documents keep their old chunk structure "
+                "until re-indexed."
+                if chunk_changed else
+                "Keyword search language changed. Existing sparse vectors no longer match "
                 "until re-indexed."
             )
             result["can_migrate"] = False

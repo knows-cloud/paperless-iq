@@ -100,7 +100,7 @@ All search tuning settings are applied **live** — no re-index required:
 | **Overfetch multiplier** | Fetches `top_n × multiplier` candidates, then re-ranks or scores them. Higher = better recall, more post-processing. |
 | **Discovery top N** | How much the model gets to read: up to `2 × N` passages (default `N` = 8). Raise it for questions that span many documents; a local model needs a context window that holds them. |
 | **Min Score** | Drops results below this score. ⚠️ The meaning of the score depends on the mode — see below. |
-| **Hybrid search** (Qdrant only) | Combines dense semantic vectors with sparse BM25 keyword vectors via RRF fusion. Better recall on exact terms. Requires a re-index to build sparse vectors. |
+| **Hybrid search** (Qdrant only) | Combines dense semantic vectors with sparse BM25 keyword vectors via RRF fusion. Better recall on exact terms. Requires a re-index to build sparse vectors. Set the [keyword search language](SETTINGS.md#similarity-search-tuning) to the language of your documents. |
 
 ### Understanding "Min Score"
 

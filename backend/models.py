@@ -13,6 +13,12 @@ from backend.default_prompt import DEFAULT_PROMPT_TEMPLATE, OLD_DEFAULT_PROMPT_T
 
 # Type alias for encrypted credential blobs
 EncryptedBlob = bytes
+# "auto" or a Snowball language fastembed's BM25 encoder supports
+SparseLanguage = Literal[
+    "auto", "arabic", "danish", "dutch", "english", "finnish", "french", "german", "greek",
+    "hungarian", "italian", "norwegian", "portuguese", "romanian", "russian", "spanish",
+    "swedish", "tamil", "turkish",
+]
 
 
 def iso_date(value: object) -> str | None:
@@ -159,6 +165,7 @@ class PaperlessIQConfig(BaseModel):
     qdrant_hnsw_m: int = 16
     qdrant_quantization: Literal["none", "scalar", "binary"] = "none"
     qdrant_hybrid_search: bool = False  # dense + sparse (named vectors)
+    qdrant_sparse_language: SparseLanguage = "auto"  # auto: from target_language
 
     # Analysis defaults
     # Standard analysis is always OCR-text based; full-document (vision) analysis is
