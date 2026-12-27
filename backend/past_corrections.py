@@ -91,13 +91,6 @@ async def past_corrections_block(  # noqa: PLR0913, PLR0917 - data the analyzer 
         .where(feedback.changed.is_(True), feedback.document_id != (doc_meta.get("id") or 0), or_(*related))
         .order_by(feedback.id.desc())  # newest first; the same rows give the same prompt
     )
-    try:
-        async with AsyncSessionLocal() as db:
-            rows = (await db.scalars(query)).all()
-    except Exception:
-        logger.warning("Failed to load earlier corrections; proceeding without them.", exc_info=True)
-        return ""
-
     inbox = id_maps.get("tag", {}).get(inbox_tag_id or 0)
     offered: dict[str, Sequence[str]] = {"storage_path": storage_paths}
     excluded: dict[str, frozenset[str]] = {}
@@ -111,9 +104,16 @@ async def past_corrections_block(  # noqa: PLR0913, PLR0917 - data the analyzer 
         excluded["tags"] |= {inbox}
 
     definitions = {d["name"]: d for d in custom_field_defs}
-    lines = (_line(row, offered, excluded, definitions) for row in rows)
+    # A broken row or database must not fail the analysis: feedback values are not validated.
+    try:
+        async with AsyncSessionLocal() as db:
+            rows = (await db.scalars(query)).all()
+        lines = [line for row in rows if (line := _line(row, offered, excluded, definitions))]
+    except Exception:
+        logger.warning("Failed to load earlier corrections; proceeding without them.", exc_info=True)
+        return ""
     # Distinct lines: one repeated mistake must not fill the block.
-    latest = list(dict.fromkeys(line for line in lines if line))[:_MAX_CORRECTIONS]
+    latest = list(dict.fromkeys(lines))[:_MAX_CORRECTIONS]
     if not latest:
         return ""
     intro = f"{HEADING} on related documents (newest first). Do not repeat these mistakes where they apply:"

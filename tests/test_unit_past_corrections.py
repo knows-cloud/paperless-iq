@@ -135,6 +135,13 @@ async def test_custom_fields_show_only_what_changed_with_option_labels(factory) 
     ]
 
 
+async def test_a_malformed_stored_value_does_not_break_the_analysis(factory) -> None:
+    # Edits are not validated; an object cannot be looked up in the set of excluded names.
+    await _store(factory, _row(5, "tags", [{"a": 1}], []))
+
+    assert await _block([_neighbour(5)]) == []
+
+
 async def test_unreadable_feedback_leaves_the_block_out(monkeypatch: pytest.MonkeyPatch) -> None:
     def _broken() -> None:
         raise RuntimeError("no database")
