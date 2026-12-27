@@ -139,7 +139,7 @@ export default function ManualPage() {
     const cfEntries = Object.entries(suggestion.custom_fields ?? {});
     const isQueuing = queuingDocs.has(docId);
     const isQueued = queuedDocs.has(docId);
-    const hasFields = suggestion.title || suggestion.tags.length > 0 || suggestion.correspondent || suggestion.document_type || suggestion.storage_path || cfEntries.length > 0;
+    const hasFields = suggestion.title || suggestion.tags.length > 0 || suggestion.correspondent || suggestion.document_type || suggestion.storage_path || suggestion.created || cfEntries.length > 0;
 
     return (
       <Paper withBorder p="sm" radius="sm" mt="sm" bg="var(--mantine-color-default-hover)">
@@ -158,6 +158,7 @@ export default function ManualPage() {
             {suggestion.correspondent && <Group gap="sm"><Text size="xs" c="dimmed" w={110}>{t("analysis.correspondent")}</Text><Text size="sm">{suggestion.correspondent}</Text></Group>}
             {suggestion.document_type && <Group gap="sm"><Text size="xs" c="dimmed" w={110}>{t("analysis.docType")}</Text><Text size="sm">{suggestion.document_type}</Text></Group>}
             {suggestion.storage_path && <Group gap="sm"><Text size="xs" c="dimmed" w={110}>{t("analysis.storagePath_field")}</Text><Text size="sm">{suggestion.storage_path}</Text></Group>}
+            {suggestion.created && <Group gap="sm"><Text size="xs" c="dimmed" w={110}>{t("analysis.documentDate")}</Text><Text size="sm">{suggestion.created}</Text></Group>}
             {cfEntries.map(([key, val]) => <Group key={key} gap="sm"><Text size="xs" c="dimmed" w={110}>{key}</Text><Text size="sm">{String(val ?? "")}</Text></Group>)}
           </Stack>
         )}

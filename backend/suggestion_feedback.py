@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.orm_models import GroomingDismissalORM, SuggestionFeedbackORM, SuggestionORM
 
 SUGGESTION_FIELDS = (
-    "title", "tags", "correspondent", "document_type", "storage_path", "custom_fields",
+    "title", "tags", "correspondent", "document_type", "storage_path", "custom_fields", "created",
 )
 
 

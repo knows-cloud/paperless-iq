@@ -106,6 +106,7 @@ export interface MetadataSuggestionResponse {
   correspondent: string | null;
   document_type: string | null;
   storage_path: string | null;
+  created: string | null;
   custom_fields: Record<string, unknown>;
   llm_provider: string;
   llm_model: string;

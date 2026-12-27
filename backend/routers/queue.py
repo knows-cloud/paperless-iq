@@ -112,8 +112,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                     doc = await pc.get_document(result.document_id)
                     content = doc.get("content") or ""
                     if content:
-                        # Not part of the suggestion (date) or possibly unchanged by it
-                        # (path): take both from the patched document.
+                        # An emptied date or an unchanged path keeps the Paperless value:
+                        # take both from the patched document.
                         stored = document_meta(doc, await pc.entity_maps_for(doc))
                         meta = {
                             "title": result.title or "",

@@ -45,6 +45,7 @@ class SuggestionORM(Base):
     document_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     storage_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     custom_fields: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created: Mapped[str | None] = mapped_column(String(10), nullable=True)  # document date
 
     # Provenance
     llm_provider: Mapped[str] = mapped_column(String(50), nullable=False)

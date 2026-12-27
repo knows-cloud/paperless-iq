@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -11,6 +11,18 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 # Type alias for encrypted credential blobs
 EncryptedBlob = bytes
+
+
+def iso_date(value: object) -> str | None:
+    """``value`` as ``YYYY-MM-DD``, or None if it is not exactly such a calendar date."""
+    text = value.strip() if isinstance(value, str) else ""
+    # fromisoformat also takes "20300131" and week dates; Paperless does not.
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        return None
 
 
 class MetadataSuggestion(BaseModel):
@@ -28,6 +40,16 @@ class MetadataSuggestion(BaseModel):
     document_type: str | None = None
     storage_path: str | None = None
     custom_fields: dict[str, Any] = {}
+    created: str | None = None  # document date, YYYY-MM-DD (D-52)
+
+    @field_validator("created")
+    @classmethod
+    def _check_created(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if (day := iso_date(value)) is None:
+            raise ValueError("created must be a date in the form YYYY-MM-DD")
+        return day
 
     # Provenance
     llm_provider: str
@@ -178,6 +200,7 @@ class PaperlessIQConfig(BaseModel):
         '  "correspondent": "<person or organization name>",\n'
         '  "document_type": "<type of document>",\n'
         '  "storage_path": "<folder path or null>",\n'
+        '  "created": "<date of the document as YYYY-MM-DD>",\n'
         '  "custom_fields": {"<field_name>": "<value>", ...}\n}\n\n'
         "Only use values from the provided lists for tags, correspondents, and document types "
         "unless instructed otherwise by the creation policy.\n"

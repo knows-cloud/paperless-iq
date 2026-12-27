@@ -59,6 +59,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-49 | Suggested names are matched to existing ones before they are dropped | Compare entity names only through `name_matching.py`; never guess between two matches. |
 | D-50 | Corrections to suggestions are stored per field | Record only what a user decided; auto-apply and swaps say nothing. |
 | D-51 | Earlier corrections reach the analysis prompt | Never the analyzed document's own feedback; offer only values that still exist. |
+| D-52 | The analysis suggests the document date | Accept only `YYYY-MM-DD`; no date means Paperless keeps its own. |
 
 ---
 
@@ -628,3 +629,14 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Rule:** Never offer an entity from a correction (the value the user set) that is excluded or no longer exists in Paperless, or it comes back after a merge.
 
+---
+
+## D-52 · The analysis suggests the document date
+
+**Decision:** The output schema has an optional `created`. It is stored in `suggestions.created`, editable in the queue and written to Paperless on approval, including auto-apply, like every other field. `models.iso_date` accepts exactly `YYYY-MM-DD`: anything else from the model is dropped, an invalid edit refuses the approval. No date, or an emptied field, leaves the date in Paperless alone.
+
+**Rationale:** Since API version 9 `created` is a date in Paperless. Guessing the order of day and month in another format would write wrong dates.
+
+**Not done:** The model does not see the date Paperless has, so it reads it from the text instead of repeating it. Date corrections are recorded (D-50) but not listed in the prompt (D-51): a date belongs to one document. The suggestion eval does not score dates.
+
+**Rule:** Accept only `YYYY-MM-DD`; no date means Paperless keeps its own.

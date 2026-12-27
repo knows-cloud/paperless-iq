@@ -107,6 +107,8 @@ async def past_corrections_block(  # noqa: PLR0913, PLR0917 - data the analyzer 
     query = (
         select(feedback)
         .where(feedback.changed.is_(True), feedback.document_id != (doc_meta.get("id") or 0), or_(*related))
+        # A date belongs to its document and teaches nothing about another one (D-52).
+        .where(feedback.field != "created")
         .order_by(feedback.id.desc())  # newest first; the same rows give the same prompt
     )
     inbox = id_maps.get("tag", {}).get(inbox_tag_id or 0)

@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 756. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 635. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -34,7 +34,7 @@ Lines: 70. Public: `AppState`, `get_app_state()`
 
 Approval queue service for Paperless IQ.
 
-Lines: 793. Public: `creation_policy_map()`, `ApprovalQueueService`
+Lines: 756. Public: `creation_policy_map()`, `ApprovalQueueService`
 
 ## `backend/audit_log.py`
 
@@ -70,7 +70,7 @@ Lines: 46. Public: `Base`, `get_session()`
 
 Programmatic Alembic migration runner used at application startup.
 
-Lines: 157. Public: `run_migrations()`
+Lines: 166. Public: `run_migrations()`
 
 ## `backend/discovery/__init__.py`
 
@@ -342,6 +342,12 @@ Machine key generation and persistent storage.
 
 Lines: 91. Public: `get_machine_key()`
 
+## `backend/llm_output.py`
+
+The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
+
+Lines: 134. Public: `build_output_schema()`, `build_suggestion()`
+
 ## `backend/main.py`
 
 FastAPI application entry point for Paperless IQ.
@@ -364,7 +370,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 464. Public: `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 487. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/name_matching.py`
 
@@ -382,7 +388,7 @@ Lines: 219. Public: `Priority`, `OllamaQueue`
 
 SQLAlchemy ORM models for Paperless IQ.
 
-Lines: 434. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
+Lines: 435. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
 
 ## `backend/paperless_client.py`
 
@@ -394,7 +400,7 @@ Lines: 342. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `Pa
 
 Earlier corrections of the user on related documents in the analysis prompt (D-51).
 
-Lines: 148. Public: `past_corrections_block()`
+Lines: 150. Public: `past_corrections_block()`
 
 ## `backend/payload_backfill.py`
 
@@ -551,6 +557,12 @@ Lines: 99. Public: `one_line()`, `entity_shortlists()`, `custom_values()`, `simi
 Record what a user's approve or reject teaches (D-50, D-23).
 
 Lines: 111. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
+
+## `backend/suggestion_rows.py`
+
+Conversion between a suggestion row and the ``MetadataSuggestion`` model.
+
+Lines: 58. Public: `orm_to_pydantic()`, `pydantic_to_orm()`
 
 ## `backend/translation.py`
 

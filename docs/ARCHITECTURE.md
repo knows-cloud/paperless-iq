@@ -88,7 +88,9 @@ Key responsibilities:
 - `name_matching.py` — `normalise_name` and `resolve_to_existing`, used by the creation policy and grooming dedup (D-49)
 - `past_corrections.py` — lists the latest corrections for related documents in the prompt, never those of the analyzed document (D-51)
 - `current_metadata.py` — the prompt section with what is already on the document
+- `llm_output.py` — the output schema, its fallback text and how a parsed answer becomes a suggestion
 - `suggestion_feedback.py` — what an approve or reject records: per-field feedback and the acceptance rate (D-50), grooming dismissals (D-23)
+- `suggestion_rows.py` — converts between `SuggestionORM` and `MetadataSuggestion`
 - `_apply_creation_policy(suggestion, …, all_tags, all_correspondents, all_document_types)` — accepts pre-fetched entity lists as keyword args to skip redundant API calls; falls back to fetching individually if not provided
 
 **OCR vs full-document mode:**
@@ -148,7 +150,7 @@ SQLAlchemy 2 ORM declarations. Core tables (the `firefly_*` tables are described
 
 | Table | Purpose |
 |-------|---------|
-| `suggestions` | Pending / approved / rejected metadata suggestions (incl. `evidence_json` for grooming scans) |
+| `suggestions` | Pending / approved / rejected metadata suggestions (incl. the document date `created`, and `evidence_json` for grooming scans) |
 | `suggestion_feedback` | One row per field of a suggestion a user approved or rejected: suggested, applied, changed (D-50) |
 | `audit_log` | Field-level change history |
 | `document_tracking` | Documents seen by the inbox monitor (first seen, last analyzed, `reembed_dirty_since` (pending deferred re-embed), `last_embedded_at` (vector last refreshed; drives content-drift reindex), `last_tag_ids_json` (tag IDs embedded last time; drives tag-drift reindex)) |
@@ -185,6 +187,7 @@ frontend/src/
 ├── main.tsx                 # React root
 │
 ├── components/
+│   ├── GroomingEvidence.tsx  # Scan evidence on a queue card
 │   ├── MarkdownText.tsx      # renderInline + MarkdownText component + Source type
 │   │                         # Used by DiscoveryPage for LLM answer rendering
 │   └── SourceCard.tsx        # One cited document in the Discovery sources panel

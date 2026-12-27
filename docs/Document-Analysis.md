@@ -1,6 +1,6 @@
 # Document Analysis
 
-Paperless IQ analyses documents from your Paperless-NGX archive and produces structured metadata suggestions: title, tags, correspondent, document type, storage path, and any custom fields. Nothing is written to Paperless automatically unless you enable auto-apply — every suggestion lands in the **approval queue** first.
+Paperless IQ analyses documents from your Paperless-NGX archive and produces structured metadata suggestions: title, tags, correspondent, document type, storage path, document date, and any custom fields. Nothing is written to Paperless automatically unless you enable auto-apply — every suggestion lands in the **approval queue** first.
 
 ---
 
@@ -61,7 +61,8 @@ Vision mode requires a vision-capable model: multimodal Ollama models, Claude 3/
 The **Queue** page lists every pending suggestion. For each document you can:
 
 - **See the suggested values** side-by-side with the current values in Paperless
-- **Edit any field inline** before approving (title, tags, correspondent, document type, storage path, custom fields)
+- **Edit any field inline** before approving (title, tags, correspondent, document type, storage path, document date, custom fields)
+- **Check the document date** — the date the analysis read from the document. It replaces the date in Paperless on approval (also with auto-apply). Leave the field empty to keep the current date
 - **Keep existing tags** — merge the suggested tags with the document's current tags rather than replacing them
 - **Approve** — writes the suggestion back to Paperless NGX via its API and records an audit entry
 - **Reject** — dismisses the suggestion without touching Paperless
@@ -90,7 +91,7 @@ In **Settings → Prompts & Fields**, you can give the LLM explicit instructions
 - `Storage Path`: "Use format `invoices/YYYY/MM-correspondent-title`"
 - Custom field `Contract End Date`: "Extract the contract termination date, not the signing date. Format as YYYY-MM-DD."
 
-These instructions are appended to the prompt for every analysis. Per-document-type prompt templates let you go further — different instructions for invoices vs. contracts vs. letters.
+These instructions are appended to the prompt for every analysis. A `Date / Created` instruction must keep the format `YYYY-MM-DD`, otherwise the date is dropped. Per-document-type prompt templates let you go further — different instructions for invoices vs. contracts vs. letters.
 
 ---
 

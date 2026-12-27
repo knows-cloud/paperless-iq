@@ -1,14 +1,14 @@
 # Legacy files over the limit of scripts/check-file-size.py (600 lines Python, 400 TSX).
 # Format: <lines> <path>. Lower a number when the file shrinks, drop the line once it
 # is within the limit. Never raise a number or add a file (D-40).
-756 backend/analyzer.py
-793 backend/approval_queue.py
+635 backend/analyzer.py
+756 backend/approval_queue.py
 651 backend/firefly/planning.py
 1314 backend/grooming.py
 606 backend/routers/system.py
 461 frontend/src/pages/DiscoveryPage.tsx
 735 frontend/src/pages/LibraryPage.tsx
-718 frontend/src/pages/QueuePage.tsx
+674 frontend/src/pages/QueuePage.tsx
 773 frontend/src/pages/SettingsPage.tsx
 412 frontend/src/pages/firefly/AutomationTab.tsx
 597 frontend/src/pages/firefly/PlanningTab.tsx

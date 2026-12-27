@@ -26,7 +26,7 @@ from hypothesis import strategies as st
 from backend.analyzer import (
     DocumentAnalyzer,
     _apply_creation_policy,
-    _build_suggestion,
+    build_suggestion,
     _parse_llm_response,
     resolve_prompt_template,
     truncate_to_context_window,
@@ -228,7 +228,7 @@ def test_property_3_suggestion_completeness(
 
     Validates: Requirements 2.1
     """
-    suggestion = _build_suggestion(
+    suggestion = build_suggestion(
         document_id=document_id,
         parsed=parsed,
         llm_provider="openai",
@@ -270,7 +270,7 @@ def test_property_3_empty_llm_response_still_complete(document_id: int) -> None:
 
     Validates: Requirements 2.1
     """
-    suggestion = _build_suggestion(
+    suggestion = build_suggestion(
         document_id=document_id,
         parsed={},
         llm_provider="openai",
@@ -354,7 +354,7 @@ def test_property_4_json_schema_conformance(
 
     Validates: Requirements 2.2
     """
-    suggestion = _build_suggestion(
+    suggestion = build_suggestion(
         document_id=document_id,
         parsed=parsed,
         llm_provider="openai",
@@ -553,7 +553,7 @@ def _make_suggestion_with_entities(
     document_type: str | None,
 ) -> MetadataSuggestion:
     """Build a MetadataSuggestion with specific entity values."""
-    return _build_suggestion(
+    return build_suggestion(
         document_id=document_id,
         parsed={
             "title": "Test",
