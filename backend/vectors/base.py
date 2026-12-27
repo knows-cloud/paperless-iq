@@ -154,13 +154,21 @@ def _meta_has_tag(meta: Mapping[str, Any], tag_id: int) -> bool:  # pyright: ign
     return tag_id in ids
 
 
+def format_passage_header(hit: Candidate) -> str:
+    """``Title | Correspondent | Type | Date`` of a hit; empty fields are left out.
+
+    Put above the passage for the reranker and in the LLM context.
+    """
+    return " | ".join(v for v in (hit.title, hit.correspondent, hit.document_type, hit.created) if v)
+
+
 async def _maybe_rerank(
-    reranker: Reranker | None, query: str, passages: list[str]
+    reranker: Reranker | None, query: str, candidates: list[Candidate]
 ) -> list[float] | None:
-    """Per-passage rerank scores in [0,1], or None when no reranker is set."""
-    if reranker is None or not passages:
+    """Per-candidate rerank scores in [0,1], or None when no reranker is set."""
+    if reranker is None or not candidates:
         return None
-    return await reranker.rerank(query, passages)
+    return await reranker.rerank(query, [f"{format_passage_header(c)}\n{c.passage}" for c in candidates])
 
 
 def _assemble_doc_results(
@@ -301,9 +309,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         When a reranker is configured, candidates are re-scored before grouping.
         """
         candidates = await self._search(text, self._candidate_count(top_n))
-        rerank_scores = await _maybe_rerank(
-            self._reranker, text, [c.passage for c in candidates]
-        )
+        rerank_scores = await _maybe_rerank(self._reranker, text, candidates)
         return _assemble_doc_results(candidates, rerank_scores, self._min_score, top_n)
 
     async def query_chunks(
@@ -330,9 +336,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
     ) -> list[Candidate]:
         candidates = await self._search(text, top_n_chunks, entity_filter=entity_filter)
-        rerank_scores = await _maybe_rerank(
-            self._reranker, text, [c.passage for c in candidates]
-        )
+        rerank_scores = await _maybe_rerank(self._reranker, text, candidates)
         # A relative score says nothing about a filter match, so it must not remove one (D-57).
         relative = bool(entity_filter) and rerank_scores is None and self._relative_scores
         return _assemble_chunk_results(candidates, rerank_scores, 0.0 if relative else self._min_score)

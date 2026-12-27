@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from backend.vectors import Candidate, SimilarDocument
-from backend.vectors.base import _EmbeddingBackedStore
+from backend.vectors.base import _EmbeddingBackedStore, format_passage_header
 
 
 def _hit(doc_id: int, score: float, passage: str = "p", **fields: str) -> Candidate:
@@ -16,10 +16,14 @@ def _hit(doc_id: int, score: float, passage: str = "p", **fields: str) -> Candid
 
 
 class _Reranker:
-    """Scores each passage by parsing it as a float."""
+    """Scores each passage by parsing the text below its header as a float."""
+
+    def __init__(self) -> None:
+        self.seen: list[list[str]] = []
 
     async def rerank(self, query: str, passages: list[str]) -> list[float]:
-        return [float(p) for p in passages]
+        self.seen.append(passages)
+        return [float(p.rsplit("\n", 1)[-1]) for p in passages]
 
 
 class _FakeStore(_EmbeddingBackedStore):
@@ -66,6 +70,21 @@ async def test_reranker_overrides_scores_and_candidate_count() -> None:
     chunks = await store.query_chunks("q", top_n_chunks=4)
     assert [(c.document_id, c.score) for c in chunks] == [(3, 0.9), (2, 0.6)]
     assert [call[1] for call in store.calls] == [7, 4]
+
+
+def test_passage_header_leaves_out_empty_fields() -> None:
+    full = _hit(1, 0.9, correspondent="C1", document_type="Invoice", created="2000-01-31")
+    assert format_passage_header(full) == "Doc 1 | C1 | Invoice | 2000-01-31"
+    assert format_passage_header(_hit(2, 0.9, created="2000-01-31")) == "Doc 2 | 2000-01-31"
+
+
+@pytest.mark.asyncio
+async def test_reranker_sees_the_header_but_results_keep_the_bare_passage() -> None:
+    reranker = _Reranker()
+    store = _FakeStore([_hit(1, 0.9, "0.4", correspondent="C1", created="2000-01-31")], reranker=reranker)
+    assert [r.passage for r in await store.query("q", top_n=2)] == ["0.4"]
+    assert [c.passage for c in await store.query_chunks("q", top_n_chunks=2)] == ["0.4"]
+    assert reranker.seen == [["Doc 1 | C1 | 2000-01-31\n0.4"]] * 2
 
 
 @pytest.mark.asyncio
@@ -137,13 +156,18 @@ async def test_discover_route_builds_sources_from_candidates(app_client, monkeyp
     from backend.discovery import router as discovery_router
     from backend.main import app
 
+    prompts: list[str] = []
+
     class _Provider:
         async def chat(self, messages: list[dict], max_tokens: int) -> str:
+            prompts.append(messages[-1]["content"])
             return "answer [1] [2]"
 
-    app.state.vector_store = _FakeStore(
-        [_hit(4, 0.91234, "first"), _hit(5, 0.8, "second"), _hit(4, 0.7, "third")]
-    )
+    app.state.vector_store = _FakeStore([
+        _hit(4, 0.91234, "first", correspondent="C1", document_type="Invoice", created="2000-01-31"),
+        _hit(5, 0.8, "second"),
+        _hit(4, 0.7, "third"),
+    ])
     app.state.memory_store = None
     app.state.providers = {"any": object()}  # only its truthiness is checked
     monkeypatch.setattr(discovery_router, "_llm_provider", lambda *a: _Provider())
@@ -158,6 +182,7 @@ async def test_discover_route_builds_sources_from_candidates(app_client, monkeyp
         (5, "Doc 5", 0.8, "second"),
     ]
     assert sources[0]["deeplink_url"].endswith("/documents/4/details")
+    assert "[1] Doc 4 | C1 | Invoice | 2000-01-31 (ID 4)\nfirst\n\n[2] Doc 5 (ID 5)\nsecond" in prompts[0]
 
 
 class _NoSession:

@@ -100,7 +100,7 @@ Lines: 50. Public: none
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 491. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 492. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 
@@ -604,7 +604,7 @@ Lines: 21. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 466. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`
+Lines: 470. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
 
 ## `backend/vectors/bedrock_kb.py`
 
