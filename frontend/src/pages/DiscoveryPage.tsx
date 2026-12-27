@@ -68,7 +68,7 @@ export default function DiscoveryPage() {
     textareaRef.current?.focus();
 
     try {
-      const result = await api.discover(q, 5, sessionIdRef.current);
+      const result = await api.discover(q, sessionIdRef.current);
       setMessages(prev => [
         ...prev.slice(0, -1),
         { role: "assistant", content: result.answer, sources: result.sources },

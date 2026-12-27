@@ -22,6 +22,13 @@ export default function SearchQueryFields({ s }: { s: Record<string, unknown> })
         defaultValue={Number(s.search_min_score ?? 0)}
         style={{ flex: 1, minWidth: "150px" }}
       />
+      <NumberInput
+        label={<InfoLabel label={t("aiProvider.search.discoveryTopN.label")} tip={t("aiProvider.search.discoveryTopN.tip")} />}
+        name="discovery_top_n"
+        min={1} max={50}
+        defaultValue={Number(s.discovery_top_n ?? 8)}
+        style={{ flex: 1, minWidth: "150px" }}
+      />
     </div>
   );
 }

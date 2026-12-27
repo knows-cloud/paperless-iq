@@ -514,12 +514,11 @@ export const api = {
 
   discover: (
     question: string,
-    topN = 5,
     sessionId: string | null = null,
     history: Array<{ role: string; content: string }> = [],
   ) =>
     request<{ answer: string; sources: Array<{ document_id: number; title: string; score: number; deeplink_url: string; snippet: string }>; question: string; session_id: string | null }>(
-      "/discover", { method: "POST", body: JSON.stringify({ question, top_n: topN, session_id: sessionId, history }) }
+      "/discover", { method: "POST", body: JSON.stringify({ question, session_id: sessionId, history }) }
     ),
 
   analyze: (documentId: number, overrides?: Record<string, unknown>) =>

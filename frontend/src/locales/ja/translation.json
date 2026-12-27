@@ -352,6 +352,8 @@
   "aiProvider.vectorStore.migrateDone": "{count} 件のベクトルを移行しました。ディスカバリーの準備ができました。",
   "aiProvider.vectorStore.migrateFailed": "移行に失敗しました — 完全な再インデックスをお試しください。",
   "aiProvider.vectorStore.migrateNeedsReindex": "移行ですべてのベクトルを転送できませんでした — 再インデックスが必要です。",
+  "aiProvider.search.discoveryTopN.label": "Discovery の Top N",
+  "aiProvider.search.discoveryTopN.tip": "Discovery は、この値の最大 2 倍の関連箇所をモデルに渡し、ソースにはその文書が表示されます。値を大きくすると対象は広がりますが、遅くなり、トークン消費が増え、より大きなコンテキストウィンドウが必要になります。",
   "aiProvider.search.title": "類似検索チューニング",
   "aiProvider.search.overfetch.label": "オーバーフェッチ倍率",
   "aiProvider.search.overfetch.tip": "取得する候補チャンク数 = top_n × この値。値が大きいほどリコールが向上しますが、後処理が増加します。",

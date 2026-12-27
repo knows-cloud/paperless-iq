@@ -352,6 +352,8 @@
   "aiProvider.vectorStore.migrateDone": "{count} Vektoren migriert. Discovery ist bereit.",
   "aiProvider.vectorStore.migrateFailed": "Migration fehlgeschlagen — vollständige Neuindizierung empfohlen.",
   "aiProvider.vectorStore.migrateNeedsReindex": "Migration konnte nicht alle Vektoren übertragen — Neuindizierung erforderlich.",
+  "aiProvider.search.discoveryTopN.label": "Discovery Top N",
+  "aiProvider.search.discoveryTopN.tip": "Discovery gibt dem Modell bis zu 2 × so viele passende Textstellen; die Quellen nennen deren Dokumente. Höher deckt mehr ab, ist aber langsamer, kostet mehr Tokens und braucht ein größeres Kontextfenster.",
   "aiProvider.search.title": "Ähnlichkeitssuche-Einstellungen",
   "aiProvider.search.overfetch.label": "Overfetch-Multiplikator",
   "aiProvider.search.overfetch.tip": "Kandidaten-Chunks = top_n × dieser Wert. Höher = besserer Recall bei mehr Nachverarbeitung.",

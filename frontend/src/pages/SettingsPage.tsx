@@ -389,7 +389,7 @@ export default function SettingsPage() {
     if (settingsTab === "aiProvider") {
       // Cast number fields that come from NumberInput as strings
       for (const k of [
-        "search_overfetch_multiplier", "search_min_score",
+        "search_overfetch_multiplier", "search_min_score", "discovery_top_n",
         "chunk_size", "chunk_overlap",
         "chroma_hnsw_search_ef", "chroma_hnsw_m", "chroma_hnsw_construction_ef",
         "qdrant_hnsw_ef", "qdrant_hnsw_m",

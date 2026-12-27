@@ -15,7 +15,7 @@ from typing import Annotated, Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 from sqlalchemy import update as sa_update
@@ -44,7 +44,7 @@ _DISCOVER_VERBATIM_WINDOW = 8
 
 class DiscoverBody(BaseModel):
     question: str
-    top_n: int = 5
+    top_n: int | None = Field(None, ge=1, le=50)  # None = the discovery_top_n setting
     # Session-based memory (Phase 2).  When provided the backend loads history
     # from the DB and persists the new turn automatically.
     session_id: str | None = None
@@ -287,10 +287,12 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 logger.warning("Discovery: memory retrieval failed", exc_info=True)
 
         # ── Search ──────────────────────────────────────────────────────────────
+        top_n = body.top_n or config.discovery_top_n
+
         async def _search(q: str) -> list[Candidate]:
             try:
                 # The store applies search_min_score; a second check here would drop filter matches.
-                return await vs.query_chunks(q, body.top_n * 4, filters or None)
+                return await vs.query_chunks(q, top_n * 4, filters or None)
             except Exception as exc:
                 exc_str = str(exc)
                 if "dimension" in exc_str.lower() and (
@@ -309,7 +311,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         chunks = await _search(search_question)
 
         logger.info("Discovery: %d chunks", len(chunks))
-        for c in chunks[:body.top_n]:
+        for c in chunks[:top_n]:
             logger.info("  chunk: doc_id=%s score=%.3f title=%r", c.document_id, c.score, c.title)
 
         if not chunks:
@@ -343,7 +345,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         seen_doc_ids: list[int] = []
         # Best chunk per document (for snippet and score in the sources panel)
         best_chunk_per_doc: dict[int, Candidate] = {}
-        for chunk in chunks[:body.top_n * 2]:
+        for chunk in chunks[:top_n * 2]:
             doc_id = chunk.document_id
             passage = chunk.passage
             if not passage:

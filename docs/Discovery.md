@@ -98,6 +98,7 @@ All search tuning settings are applied **live** — no re-index required:
 | Setting | What it does |
 |---------|-------------|
 | **Overfetch multiplier** | Fetches `top_n × multiplier` candidates, then re-ranks or scores them. Higher = better recall, more post-processing. |
+| **Discovery top N** | How much the model gets to read: up to `2 × N` passages (default `N` = 8). Raise it for questions that span many documents; a local model needs a context window that holds them. |
 | **Min Score** | Drops results below this score. ⚠️ The meaning of the score depends on the mode — see below. |
 | **Hybrid search** (Qdrant only) | Combines dense semantic vectors with sparse BM25 keyword vectors via RRF fusion. Better recall on exact terms. Requires a re-index to build sparse vectors. |
 
@@ -163,7 +164,7 @@ docker compose exec paperless-iq python -m backend.eval retrieval \
   --cases /data/eval/discovery_cases.jsonl --out /data/eval/results
 ```
 
-In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (defaults: `data/eval/discovery_cases.jsonl` and `data/eval/results/`). `--top-n` defaults to 5, the value the web page sends.
+In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (defaults: `data/eval/discovery_cases.jsonl` and `data/eval/results/`). `--top-n` defaults to the [Discovery top N](#search-quality-tuning) setting, which the web page uses.
 
 - Each case costs at least one LLM call (two with `history`, for the query rewrite), plus embeddings and possibly reranking.
 - Correspondent, type and tag [filters](#search-filters) of follow-up cases need the entity names from Paperless, read with `PAPERLESS_URL` and `PAPERLESS_TOKEN` (set in the container). Without them the run warns and uses date filters only.

@@ -133,6 +133,7 @@ class PaperlessIQConfig(BaseModel):
     # --- Search tuning: COMMON (apply to every backend) ---
     search_overfetch_multiplier: int = 5  # candidates fetched = top_n * this
     search_min_score: float = 0.0  # drop results below this normalized score (0 = off)
+    discovery_top_n: int = Field(8, ge=1, le=50)  # Discovery sends up to 2 × this many passages to the LLM
     chunk_size: int = 1000  # chars per chunk
     chunk_overlap: int = 200  # overlap between chunks
     chunk_strategy: Literal["char", "sentence"] = "char"

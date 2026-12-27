@@ -29,12 +29,14 @@ class _Store:
     def __init__(self) -> None:
         self.queries: list[str] = []
         self.filters: list[dict[str, Any] | None] = []
+        self.sizes: list[int] = []
 
     async def query_chunks(
         self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
     ) -> list[Candidate]:
         self.queries.append(text)
         self.filters.append(entity_filter)
+        self.sizes.append(top_n_chunks)
         return [Candidate(document_id=1, chunk_index=0, title="Doc", passage="p", score=0.9)]
 
 
@@ -111,6 +113,17 @@ async def test_follow_up_is_rewritten_although_the_raw_question_would_find_hits(
     assert store.filters == [None]
     # The answer still gets the question as typed.
     assert provider.messages[-1]["content"].endswith("Question: And the notice period?")
+
+
+@pytest.mark.parametrize(("body", "chunks"), [({}, 12), ({"top_n": 2}, 8)])
+async def test_search_size_follows_the_setting_unless_the_request_names_one(
+    session_factory, monkeypatch, body, chunks
+):
+    monkeypatch.setattr(_settings_svc.config, "discovery_top_n", 3)
+
+    store, _ = await _ask(_Provider("unused"), **body)
+
+    assert store.sizes == [chunks]
 
 
 async def test_filters_of_the_rewrite_reach_the_search(session_factory):
