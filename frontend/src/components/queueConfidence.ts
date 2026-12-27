@@ -56,7 +56,7 @@ export function isAllHigh(raw: Raw): boolean {
 }
 
 export interface BulkState {
-  /** The card differs from the suggestion: fields edited or replaced by a vision run. */
+  /** The card differs from the suggestion: fields or tags changed, or a vision run. */
   edited: boolean;
   /** Approving would also overwrite the document text, which carries no rating. */
   writesContent: boolean;
