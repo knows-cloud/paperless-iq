@@ -59,8 +59,9 @@ class SuggestionORM(Base):
     # the document's OCR text at analysis time, kept for the side-by-side diff.
     extracted_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     original_ocr_content: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Grooming scan evidence — JSON list of per-action records (populated only
-    # when analysis_mode == "grooming"). Null for all other analysis modes.
+    # JSON {field: "high"|"medium"|"low"} as judged by the model (D-53).
+    confidence_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # JSON. Analysis: {field: quote} (D-53). Grooming: per-action records.
     evidence_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 

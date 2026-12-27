@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -25,6 +27,21 @@ The "tags" list must be the COMPLETE desired set — include every tag you want 
 both existing ones to keep and new ones to add. Current tags you omit will be removed.
 Do not include any explanation or markdown — only the raw JSON object.
 """
+
+# Appended to every analysis prompt: Ollama does not show the schema to the model.
+NOTES_INSTRUCTION = """
+Also return "field_notes": one entry for every field you filled, as
+{"field": "<key>", "confidence": "high" | "medium" | "low", "evidence": "<quote>"}.
+Keys are title, tags, correspondent, document_type, storage_path, created and cf:<custom field name>.
+"tags" gets one entry for the whole list, rated by its least certain tag.
+Use "high" only if the document states the value plainly and "low" if you are guessing.
+The evidence is a few words copied exactly from the document content, never translated or
+rephrased; use "" if no passage supports the value.
+"""
+
+_NOTED_FIELDS = ("title", "tags", "correspondent", "document_type", "storage_path", "created")
+_CONFIDENCE_LEVELS = ("high", "medium", "low")
+_MAX_QUOTE_CHARS = 200
 
 def build_output_schema(
     include_content: bool = False,
@@ -90,6 +107,27 @@ def build_output_schema(
         },
     }
 
+    # One list instead of an object per field: Anthropic caps optional parameters per schema.
+    # Last and optional, so it is written after the values it judges (D-53).
+    noted = [*_NOTED_FIELDS, *(f"cf:{name}" for name in cf_properties)]
+    properties["field_notes"] = {
+        "type": "array",
+        "description": "Confidence and supporting quote for every field you filled",
+        "items": {
+            "type": "object",
+            "properties": {
+                "field": {"type": "string", "enum": noted},
+                "confidence": {"type": "string", "enum": list(_CONFIDENCE_LEVELS)},
+                "evidence": {
+                    "type": "string",
+                    "description": "Short verbatim quote from the document content, or empty",
+                },
+            },
+            "required": ["field", "confidence", "evidence"],
+            "additionalProperties": False,
+        },
+    }
+
     if include_content:
         properties["content"] = {
             "type": "string",
@@ -132,3 +170,41 @@ def build_suggestion(  # noqa: PLR0913, PLR0917 - one argument per provenance co
         prompt_used=prompt_used,
         raw_llm_response=raw_llm_response,
     )
+
+
+def _comparable(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
+
+
+def add_field_notes(suggestion: MetadataSuggestion, parsed: dict[str, Any], content: str) -> MetadataSuggestion:
+    """Attach confidence and evidence to the fields that still have a value (D-53).
+
+    A quote is kept only if it occurs in ``content``, ignoring whitespace, case and Unicode
+    compatibility variants (NFKC). Of several notes for one field, the lowest confidence and
+    the first such quote count.
+    """
+    notes = parsed.get("field_notes")
+    if not isinstance(notes, list):
+        return suggestion
+    values: dict[str, Any] = {name: getattr(suggestion, name) for name in _NOTED_FIELDS}
+    values |= {f"cf:{name}": value for name, value in suggestion.custom_fields.items()}
+    text = _comparable(content)
+    confidence: dict[str, str] = {}
+    evidence: dict[str, str] = {}
+    for note in notes:
+        if not isinstance(note, dict):
+            continue
+        field = note.get("field")
+        if not isinstance(field, str) or values.get(field) in (None, "", []):
+            continue
+        level = str(note.get("confidence")).strip().lower()
+        if level in _CONFIDENCE_LEVELS:
+            # A field can be noted twice (one note per tag): the least certain one counts.
+            confidence[field] = max(confidence.get(field, level), level, key=_CONFIDENCE_LEVELS.index)
+        quote = note.get("evidence")
+        if isinstance(quote, str) and (needle := _comparable(quote)) and needle in text:
+            evidence.setdefault(field, " ".join(quote.split())[:_MAX_QUOTE_CHARS])
+    return suggestion.model_copy(update={
+        "confidence_json": json.dumps(confidence, ensure_ascii=False) if confidence else None,
+        "evidence_json": json.dumps(evidence, ensure_ascii=False) if evidence else None,
+    })

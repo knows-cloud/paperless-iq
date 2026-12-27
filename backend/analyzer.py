@@ -9,7 +9,7 @@ from typing import Any
 
 from backend.current_metadata import current_metadata_section
 from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
-from backend.llm_output import SYSTEM_SUFFIX, build_output_schema, build_suggestion
+from backend.llm_output import NOTES_INSTRUCTION, SYSTEM_SUFFIX, add_field_notes, build_output_schema, build_suggestion
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
@@ -451,7 +451,7 @@ class DocumentAnalyzer:
                 f"Do NOT use English unless the original value is a proper noun or brand name.\n"
             )
 
-        suffix = "" if use_structured_output else SYSTEM_SUFFIX
+        suffix = NOTES_INSTRUCTION if use_structured_output else SYSTEM_SUFFIX + NOTES_INSTRUCTION
 
         if "{content}" in template:
             combined_content = (context_block + "\n\n" + content) if context_block else content
@@ -523,7 +523,7 @@ class DocumentAnalyzer:
         )
 
         raw_response = await self._provider.complete(
-            prompt, self._max_tokens, output_schema=output_schema
+            prompt, self._max_tokens * 2 + 100 * len(self._custom_field_defs), output_schema=output_schema
         )
         logger.info("LLM response for doc %d: %d chars", document_id, len(raw_response))
 
@@ -550,7 +550,7 @@ class DocumentAnalyzer:
             custom_field_defs=self._custom_field_defs,
         )
 
-        return suggestion
+        return add_field_notes(suggestion, parsed, content)
 
     async def _transcribe_images(
         self, document_id: int, page_images: list[bytes]

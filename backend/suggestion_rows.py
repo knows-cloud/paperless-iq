@@ -29,6 +29,7 @@ def orm_to_pydantic(row: SuggestionORM) -> MetadataSuggestion:
         raw_llm_response=row.raw_llm_response,
         extracted_content=row.extracted_content,
         original_ocr_content=row.original_ocr_content,
+        confidence_json=row.confidence_json,
         evidence_json=row.evidence_json,
     )
 
@@ -54,5 +55,6 @@ def pydantic_to_orm(suggestion: MetadataSuggestion) -> SuggestionORM:
         raw_llm_response=suggestion.raw_llm_response,
         extracted_content=suggestion.extracted_content,
         original_ocr_content=suggestion.original_ocr_content,
+        confidence_json=suggestion.confidence_json,
         evidence_json=suggestion.evidence_json,
     )
