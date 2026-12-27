@@ -30,13 +30,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.grooming import (
     GroomingService,
-    _name_similarity,
-    _normalise_name,
     _transitive_clusters,
     classify_single_valued_entity,
     classify_tag_entity,
     compute_cohort_percentiles,
 )
+from backend.name_matching import name_similarity, normalise_name
 from backend.paperless_client import PaperlessNGXClient
 from backend.vectors import Candidate
 from backend.orm_models import (
@@ -51,13 +50,13 @@ from backend.orm_models import (
 # ---------------------------------------------------------------------------
 
 def test_normalise_name_folds_case_and_diacritics() -> None:
-    assert _normalise_name("  Köln ") == "koln"
-    assert _normalise_name("ABC") == _normalise_name("abc")
+    assert normalise_name("  Köln ") == "koln"
+    assert normalise_name("ABC") == normalise_name("abc")
 
 
 def test_name_similarity_identical_after_normalisation() -> None:
-    assert _name_similarity("Insurance", "insurance ") == 1.0
-    assert _name_similarity("Insurance", "Banking") < 0.5
+    assert name_similarity("Insurance", "insurance ") == 1.0
+    assert name_similarity("Insurance", "Banking") < 0.5
 
 
 def test_transitive_clusters_chains_pairs() -> None:

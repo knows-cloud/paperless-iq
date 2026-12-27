@@ -406,7 +406,7 @@
   "automation.cron.placeholder": "例：0 */6 * * *（6時間ごと）",
   "automation.cron.description": "固定スケジュールで処理をトリガーするオプションの cron 式です。",
   "automation.policies.title": "作成ポリシー",
-  "automation.policies.description": "Paperless NGX にまだ存在しない値を LLM が提案できるかどうかを制御します。「既存のみ」はそれらをフィルタリングし、「新規を許可」は保持して提案の適用時にエンティティを自動作成します。",
+  "automation.policies.description": "Paperless NGX にまだ存在しない値を LLM が提案できるかを設定します。「既存のみ」は可能な場合は既存の名前に割り当て、残りは削除します。「新規を許可」は値を保持し、提案の適用時に項目を作成します。",
   "automation.policies.alert": "自動適用が有効な場合にのみ関連します。手動レビューでは、承認時に新しい値が常に作成されます。自動適用と「新規を許可」を組み合わせると、エンティティがレビューなしで自動作成されます。",
   "metadataRules.similarDocsMinScore.description": "この値（0～1）を下回る類似ドキュメントは例として使いません。0 = 無効。",
   "metadataRules.similarDocsMinScore.label": "例の最小類似度",

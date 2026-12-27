@@ -56,6 +56,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-46 | Chunk metadata is built in one place and can be updated in place | Build upsert metadata with `document_meta()`; a new payload field must not require re-embedding. |
 | D-47 | Similar documents reach the prompt as ranked examples | Keep neighbours as one record per document; compare thresholds only with dense scores. |
 | D-48 | Grooming knowledge reaches the analysis prompt | Exclusions limit what is offered, never the current state or the policy check. |
+| D-49 | Suggested names are matched to existing ones before they are dropped | Compare entity names only through `name_matching.py`; never guess between two matches. |
 
 ---
 
@@ -339,7 +340,7 @@ The bootstrap problem (first admin has no permissions yet) is solved by `sync_ng
 
 ## D-25 · Entity creation is gated per entity type, at approval time only
 
-**Decision:** Creating a tag / correspondent / document type / storage path in Paperless happens in exactly one place — `_resolve_or_create_entity_ids`, reached only from `ApprovalQueueService.approve()`. Nothing creates entities at analyze time; `_apply_creation_policy` only *filters* an `existing_only` suggestion down to what already exists. The `create_missing` argument threaded into `approve()` / `_patch_paperless()` is either a `bool` (one answer for every type — the human-approve routes, where an explicit edit is authority enough) or a `Mapping[str, bool]` keyed by Paperless endpoint name (`tags`, `correspondents`, `document_types`, `storage_paths`, `custom_fields`). Unattended runs (`auto_apply`) always pass the mapping built by `creation_policy_map(config)`, so each type is gated on its own policy. Custom fields have no policy and are never created unattended. Auto-applied approvals are audited as `change_source="automation"`, not `"human"`.
+**Decision:** Creating a tag / correspondent / document type / storage path in Paperless happens in exactly one place — `_resolve_or_create_entity_ids`, reached only from `ApprovalQueueService.approve()`. Nothing creates entities at analyze time; `_apply_creation_policy` limits an `existing_only` suggestion to names that already exist, replacing a suggested value by the one it stands for (D-49). The `create_missing` argument threaded into `approve()` / `_patch_paperless()` is either a `bool` (one answer for every type — the human-approve routes, where an explicit edit is authority enough) or a `Mapping[str, bool]` keyed by Paperless endpoint name (`tags`, `correspondents`, `document_types`, `storage_paths`, `custom_fields`). Unattended runs (`auto_apply`) always pass the mapping built by `creation_policy_map(config)`, so each type is gated on its own policy. Custom fields have no policy and are never created unattended. Auto-applied approvals are audited as `change_source="automation"`, not `"human"`.
 
 **Rationale:** `create_missing` used to be a single bool OR-ed across the three policies, so `allow_new` on tags alone silently granted permission to create correspondents, document types *and* storage paths — defeating an explicit `existing_only` on each. Storage paths were worse: they had no policy at all, so they were created unconditionally whenever any other type allowed it. Separately, `bulk_approve` omitted `create_missing` entirely and so silently dropped new entities that single-approve would have created — the same click producing different results depending on which button you used. Auto-apply logging itself as `"human"` made unattended writes indistinguishable from reviewed ones in the audit log, which is precisely the confusion that surfaced this bug.
 
@@ -584,3 +585,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** A description tells similarly named entities apart. The current metadata of the document and the lists of `_apply_creation_policy` stay complete: the model is told that omitted tags are removed, so hiding an assigned tag would delete it on approval. With grooming off the Library is hidden, so nothing from it may act where the user cannot see it. Entries are matched by ID, because the stored name can be outdated.
 
 **Rule:** Exclusions limit what is offered, never the current state or the policy check. Names are never cut, only descriptions.
+
+---
+
+## D-49 · Suggested names are matched to existing ones before they are dropped
+
+**Decision:** Under `existing_only`, `_apply_creation_policy` replaces each suggested value by the Paperless name it stands for (`name_matching.resolve_to_existing`) and drops it only if there is none. In this order: same name ignoring case; same after `normalise_name` (also diacritics) or with umlauts written as ae/oe/ue; near spelling (same numbers, and the names match word for word; words are divided at spaces, hyphens, slashes and similar separators, and if the number of words differs the letters must be identical). A word matches only if it is equal, has one letter added after the first one (shorter word of at least 7 letters) or has an ending of two letters added (at least 14); a changed letter never matches. Then, for correspondents also short versus full name, where the shorter one is the leading whole words of the longer. Two candidates on the same step mean no match. Grooming dedup uses the same function to pair short and full correspondent names, and only if each resolves to the other.
+
+**Rationale:** A case-insensitive exact match dropped plurals, missing umlauts and short company names. The match is applied without review when `auto_apply` is on, so it errs towards an empty field. One different or extra word can reverse a name ("deductible" / "not deductible"), so a ratio over the whole name is not used. Short forms are limited to correspondents: "Tax" and "Tax return" are different tags. Entity vectors are not compared: they embed type, name and description, so a threshold against a bare name has no measured meaning.
+
+**Known limit:** One added letter or a two-letter ending is usually a plural or a spelling variant, but can name something else ("Christian" / "Christiane"). `normalise_name` drops the dots of umlauts, so "Förderung" also matches an existing "Forderung". The short-form step cannot tell an abbreviation from another organisation that starts with the same words ("Example" / "Example Bank", if only one of them exists).
+
+**Rule:** Compare entity names only through `name_matching.py`. Never pick one of several matches.

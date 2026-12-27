@@ -296,8 +296,8 @@ documents indexed before these fields were stored, until you run the metadata ba
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| Tag policy | `tag_creation_policy` | `existing_only` | `existing_only` = LLM may only pick from existing tags. `allow_new` = LLM may propose new ones. |
-| Correspondent policy | `correspondent_creation_policy` | `existing_only` | As above, for correspondents. |
+| Tag policy | `tag_creation_policy` | `existing_only` | `existing_only` = only existing tags; a near spelling is assigned to the existing one. `allow_new` = LLM may propose new ones. |
+| Correspondent policy | `correspondent_creation_policy` | `existing_only` | As above, for correspondents. Also matches short and full names ("Example" ↔ "Example Insurance Ltd."). A short name can belong to a different organisation with the same first words, and auto-apply writes the match without review. |
 | Document-type policy | `doctype_creation_policy` | `existing_only` | As above, for document types. |
 | Storage-path policy | `storage_path_creation_policy` | `existing_only` | As above, for storage paths. |
 
@@ -344,7 +344,7 @@ description generation. See **D-42/D-22/D-23** for the design decisions.
 |---------|-----|---------|-----------------|
 | Enable grooming | `grooming_enabled` | `false` | Master switch. Off = Library page hidden, scheduled scans idle, analysis ignores descriptions and exclusions. On = the analysis prompt lists each offered tag, correspondent and document type with its description (cut to 120 characters) and does not offer excluded ones or the inbox tag. Descriptions make the prompt longer and are sent to the LLM; generated ones are based on document contents and can be read in the stored prompt by anyone with queue access. |
 | Entity types | `grooming_entity_types` | `["tag","correspondent","document_type"]` | Which entity kinds the Library manages. |
-| Dedup — name threshold | `grooming_dedup_name_threshold` | `0.85` | `[0,1]` fuzzy-name similarity to flag a name-duplicate pair (LLM-free). |
+| Dedup — name threshold | `grooming_dedup_name_threshold` | `0.85` | `[0,1]` fuzzy-name similarity to flag a name-duplicate pair (LLM-free). Short and full correspondent names are paired regardless. |
 | Dedup — embedding threshold | `grooming_dedup_embed_threshold` | `0.90` | `[0,1]` cosine between **entity** vectors to flag a semantic-duplicate pair. Only fires for entities that have a generated description (hence an embedding). |
 | Description — sample docs | `grooming_desc_sample_docs` | `5` | How many representative documents are sampled to generate an entity's description. |
 | Description — snippet chars | `grooming_desc_snippet_chars` | `300` | Characters of content per sampled doc included in the generation prompt. |

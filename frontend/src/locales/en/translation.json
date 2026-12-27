@@ -406,7 +406,7 @@
   "automation.cron.placeholder": "e.g. 0 */6 * * * (every 6 hours)",
   "automation.cron.description": "Optional cron expression to trigger processing on a fixed schedule.",
   "automation.policies.title": "Creation Policies",
-  "automation.policies.description": "Controls whether the LLM can suggest values that don't yet exist in Paperless NGX. \"Existing only\" filters them out; \"Allow new\" keeps them and creates the entity when the suggestion is applied.",
+  "automation.policies.description": "Controls whether the LLM can suggest values that don't yet exist in Paperless NGX. \"Existing only\" matches them to existing names where possible and removes the rest; \"Allow new\" keeps them and creates the entity when the suggestion is applied.",
   "automation.policies.alert": "Only relevant when auto-apply is enabled. For manual review, new values are always created when you approve. With auto-apply and \"Allow new\", entities are created automatically without review.",
   "metadataRules.similarDocsMinScore.description": "Similar documents scoring below this (0–1) are not used as examples. 0 = off.",
   "metadataRules.similarDocsMinScore.label": "Minimum similarity of examples",

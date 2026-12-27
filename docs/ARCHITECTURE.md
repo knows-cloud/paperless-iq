@@ -85,6 +85,7 @@ Key responsibilities:
 - `_fetch_entity_context()` → `tuple[str, list[str], list[str], list[str]]` — fetches all tags / correspondents / document types from Paperless NGX in parallel, returns both the formatted prompt string and the raw lists (to avoid duplicate API calls in `_apply_creation_policy`)
 - `entity_hints.py` — grooming descriptions and exclusions for those lists, matched by entity ID; `_apply_creation_policy` still gets the complete lists (D-48)
 - `_build_field_instructions()` — assembles per-field instruction text from `config.field_descriptions`
+- `name_matching.py` — `normalise_name` and `resolve_to_existing`, used by the creation policy and grooming dedup (D-49)
 - `_apply_creation_policy(suggestion, …, all_tags, all_correspondents, all_document_types)` — accepts pre-fetched entity lists as keyword args to skip redundant API calls; falls back to fetching individually if not provided
 
 **OCR vs full-document mode:**
@@ -134,7 +135,7 @@ Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_
 - **Entity sync** from Paperless + lazy description rows (`sync_and_list_entities`, `update_entity`)
 - **Descriptions** — single + bulk LLM generation (`_generate_one`, `start_bulk_generate`); the only LLM spend in grooming
 - **Entity embedding** — `_embed_entity_row` stores the vector as JSON on the row (D-42), not in a collection
-- **Dedup** — name + embedding candidate clusters via transitive closure (`get_dedup_candidates`), `merge_entities` (Paperless bulk edit + audit rows + loser deletion)
+- **Dedup** — name, short-form (correspondents, D-49) + embedding candidate clusters via transitive closure (`get_dedup_candidates`), `merge_entities` (Paperless bulk edit + audit rows + loser deletion)
 - **Mismatch scan** — `collect_scan_candidates` (zero-LLM/zero-embed: entity vector → `query_chunks_by_vector` → classify with hysteresis), `run_scan_dry` (calibration preview), `start_scan`/`_scan_bg` (background, capped enqueue, dismissal memory). Pure classification helpers (`classify_tag_entity`, `classify_single_valued_entity`, `compute_cohort_percentiles`) are module-level and unit-tested.
 
 Module-level `_generate_lock` / `_scan_lock` (plain `asyncio.Lock`s — single-process app) serialise the two background operations; status dicts back the polled `/status` endpoints.
