@@ -53,8 +53,8 @@ def _sigmoid(x: float) -> float:
 class LLMReranker:
     """Listwise reranking via the configured chat provider (reuses LLM creds)."""
 
-    # Cap passage length sent to the LLM to bound token cost.
-    _MAX_PASSAGE_CHARS = 1000
+    # Cap passage length sent to the LLM to bound token cost; fits a default-size chunk plus its header.
+    _MAX_PASSAGE_CHARS = 1500
 
     def __init__(self, provider: LLMProvider) -> None:
         self._provider = provider

@@ -36,6 +36,7 @@ from backend.provider_registry import (
 )
 from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vectors import Candidate
+from backend.vectors.base import format_passage_header
 
 logger = logging.getLogger(__name__)
 
@@ -356,7 +357,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             if doc_id not in best_chunk_per_doc or chunk.score > best_chunk_per_doc[doc_id].score:
                 best_chunk_per_doc[doc_id] = chunk
             cite_n = seen_doc_ids.index(doc_id) + 1
-            context_parts.append(f"[{cite_n}] {chunk.title} (ID {doc_id})\n{passage}")
+            context_parts.append(f"[{cite_n}] {format_passage_header(chunk)} (ID {doc_id})\n{passage}")
 
         # Build source list in citation order so [1] → sources[0], [2] → sources[1], etc.
         # This guarantees the panel always has exactly as many entries as the highest citation number.

@@ -25,7 +25,7 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 4. **Vector search** — the (rewritten) question is embedded and used to find the most relevant document chunks from your archive; if the question asked for [search filters](#search-filters), matching documents come first. The number of results, minimum score, and whether to use hybrid search are all configurable.
 
-5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. It generates an answer with inline source citations.
+5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. Each passage in that context starts with the document's title, correspondent, type and date (as far as they are set), so the model can answer questions such as "the latest invoice from that company" for the passages it was given. It generates an answer with inline source citations.
 
 6. **Source citations** — every answer links to the documents it drew from. Citations appear inline in the answer and as a collapsible list below. Deep-links take you directly to the document in Paperless NGX.
 
@@ -75,7 +75,7 @@ When you close a session, Paperless IQ extracts memorable facts from the full co
 
 ## Re-ranking
 
-Re-ranking improves retrieval precision by rescoring the top-K retrieved chunks as `(query, passage)` pairs, so the model sees only the most relevant passages.
+Re-ranking improves retrieval precision by rescoring the top-K retrieved chunks as `(query, passage)` pairs, so the model sees only the most relevant passages. The reranker reads each passage below the same `Title | Correspondent | Type | Date` line as the answering model.
 
 Three methods are available:
 

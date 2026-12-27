@@ -102,6 +102,20 @@ async def test_llm_reranker_failure_returns_neutral() -> None:
 
 
 @pytest.mark.asyncio
+async def test_llm_reranker_keeps_the_end_of_a_default_chunk_below_its_header() -> None:
+    prompts: list[str] = []
+
+    class _Provider(_MockProvider):
+        async def complete(self, prompt, max_tokens, output_schema=None, images=None) -> str:
+            prompts.append(prompt)
+            return '{"scores": [1]}'
+
+    header = " | ".join(["x" * 128] * 3 + ["2000-01-31"])  # Paperless caps each name at 128
+    await LLMReranker(_Provider()).rerank("q", [header + "\n" + "y" * 996 + "TAIL"])
+    assert "TAIL" in prompts[0]
+
+
+@pytest.mark.asyncio
 async def test_reranker_empty_passages() -> None:
     r = LLMReranker(_MockProvider())
     assert await r.rerank("q", []) == []
