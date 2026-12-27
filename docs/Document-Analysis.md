@@ -18,13 +18,28 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 3. **Earlier corrections** — up to five of your latest changes to suggestions are listed in the prompt as "suggested X, user set Y". They come from the similar documents above, and from documents whose correspondent or document type matches the most frequent one among those or the one already on this document. Values you set that name an entity deleted, merged or excluded since are not offered again. There is nothing to set up; the list fills as you correct suggestions in the queue. Rejected and auto-applied suggestions do not count.
 
-4. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
+4. **Prompt assembly** — one prompt, always in this order: the instruction (your prompt template), the field rules (per-field instructions, output language), the available entries, the similar documents, earlier corrections, the current metadata and last the document text. See [Prompt templates](#prompt-templates).
 
 5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field, and for each field how sure it is (`high`, `medium`, `low`) and a short quote from the document. A quote that is not in the document text is discarded. The confidence is the model's own estimate, not a checked one. Both are stored with the suggestion and returned by the queue API (`confidence_json`, `evidence_json`), and the Queue page shows them.
 
 6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 
 7. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on, it is applied immediately to Paperless and no manual review is needed.
+
+---
+
+## Prompt templates
+
+The template (global, or per document type) is only the instruction. Paperless IQ adds everything else after it, and the answer format is enforced by the provider's structured output, so a template needs no JSON description.
+
+- **`{content}`:** a template with this placeholder gets all added parts, in the order above, at that place. In such a template every other brace must be doubled (`{{`, `}}`).
+- **Long documents:** if the text exceeds `context_window_chars`, the first 70 % and the last 30 % of that budget are kept, with a marker in between.
+
+**Updating from an earlier release:** the built-in template no longer contains a JSON example.
+
+- An untouched built-in template that was saved with your settings is replaced automatically.
+- Templates you wrote or changed (including a translated one) stay as they are and keep working. Their text is now followed by the rules and context, with the document last. To get the new built-in text, empty the global template field and save.
+- A JSON example left in your own template is harmless, but it may contradict the enforced format (for example `"storage_path": "... or null"`), so consider removing it.
 
 ---
 
@@ -94,7 +109,7 @@ In **Settings → Prompts & Fields**, you can give the LLM explicit instructions
 - `Storage Path`: "Use format `invoices/YYYY/MM-correspondent-title`"
 - Custom field `Contract End Date`: "Extract the contract termination date, not the signing date. Format as YYYY-MM-DD."
 
-These instructions are appended to the prompt for every analysis. A `Date / Created` instruction must keep the format `YYYY-MM-DD`, otherwise the date is dropped. Per-document-type prompt templates let you go further — different instructions for invoices vs. contracts vs. letters.
+These instructions are part of every analysis prompt. A `Date / Created` instruction must keep the format `YYYY-MM-DD`, otherwise the date is dropped. Per-document-type prompt templates let you go further — different instructions for invoices vs. contracts vs. letters.
 
 ---
 

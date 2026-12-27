@@ -36,6 +36,9 @@ _TRANSCRIBE_PROMPT = (
 )
 
 
+_TRUNCATION_MARKER = "\n\n[... middle of the document omitted ...]\n\n"
+
+
 def resolve_prompt_template(
     config: PaperlessIQConfig,
     document_type_id: int | None,
@@ -67,8 +70,8 @@ def truncate_to_context_window(
     document_id: int,
 ) -> str:
     """
-    Truncate text to fit within the context window.
-    Logs a warning when truncation occurs.
+    Truncate text to fit within the context window, keeping 70 % head and 30 % tail:
+    totals, signatures and notice periods are often at the end. Logs a warning.
     """
     if len(text) <= max_chars:
         return text
@@ -79,7 +82,11 @@ def truncate_to_context_window(
         len(text),
         max_chars,
     )
-    return text[:max_chars]
+    keep = max_chars - len(_TRUNCATION_MARKER)
+    if keep <= 0:
+        return text[:max_chars]
+    tail = keep * 3 // 10
+    return text[: keep - tail] + _TRUNCATION_MARKER + text[len(text) - tail :]
 
 
 def _parse_llm_response(raw: str, *, structured_output_attempted: bool = False) -> dict[str, Any]:
@@ -253,8 +260,8 @@ class DocumentAnalyzer:
       2. Fetch OCR text or full document bytes from Paperless NGX
       3. Fetch entity lists (tags, correspondents, document types, custom fields) for prompt context
       4. Resolve prompt template (per-doctype → per-field → global → default)
-      5. Truncate input to context window, logging a warning if needed
-      6. Build final prompt with entity context injected between template and document content
+      5. Truncate input to context window (head and tail), logging a warning if needed
+      6. Build the final prompt, stable parts first and the document text last (D-55)
       7. Call LLMProvider.complete() with the resolved prompt
       8. Parse JSON response into MetadataSuggestion
       9. Enforce creation policies (existing_only / allow_new) for tags, correspondents, document types
@@ -379,7 +386,7 @@ class DocumentAnalyzer:
         corrections = await past_corrections_block(
             doc_meta or {}, similar, id_maps, hints, all_storage_paths, custom_field_defs, self._config.inbox_tag_id
         )
-        sections = [section for section in (examples, available, corrections) if section]
+        sections = [section for section in (available, examples, corrections) if section]
 
         # Inject current document state so the LLM outputs the full desired set
         if doc_meta:
@@ -459,7 +466,7 @@ class DocumentAnalyzer:
         )
         field_instructions = self._build_field_instructions()
         template = resolve_prompt_template(self._config, document_type_id)
-        content = truncate_to_context_window(content, self._context_window_chars, document_id)
+        prompt_content = truncate_to_context_window(content, self._context_window_chars, document_id)
 
         output_schema = build_output_schema(
             include_content=False,
@@ -467,7 +474,7 @@ class DocumentAnalyzer:
         )
         prompt = build_analysis_prompt(
             template=template,
-            content=content,
+            content=prompt_content,
             entity_context=entity_context,
             field_instructions=field_instructions,
             lang=self._config.target_language,
@@ -477,7 +484,7 @@ class DocumentAnalyzer:
             "Analyzing doc %d: provider=%s model=%s mode=%s content=%d chars "
             "entity_ctx=%d chars total_prompt=%d chars (~%d tokens est.)",
             document_id, self._provider_name, self._config.llm_model, analysis_mode,
-            len(content), len(entity_context), len(prompt), len(prompt) // 4,
+            len(prompt_content), len(entity_context), len(prompt), len(prompt) // 4,
         )
 
         raw_response = await self._provider.complete(

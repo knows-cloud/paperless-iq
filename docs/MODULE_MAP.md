@@ -22,13 +22,13 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Assembly of the analysis prompt.
 
-Lines: 39. Public: `build_analysis_prompt()`
+Lines: 33. Public: `build_analysis_prompt()`
 
 ## `backend/analyzer.py`
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 593. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 600. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -77,6 +77,12 @@ Lines: 46. Public: `Base`, `get_session()`
 Programmatic Alembic migration runner used at application startup.
 
 Lines: 170. Public: `run_migrations()`
+
+## `backend/default_prompt.py`
+
+The built-in analysis instruction and the earlier versions it replaces (D-55).
+
+Lines: 45. Public: none
 
 ## `backend/discovery/__init__.py`
 
@@ -376,7 +382,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 490. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 481. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/name_matching.py`
 

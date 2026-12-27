@@ -179,22 +179,22 @@ def test_property_2_truncation_logs_warning_when_needed(
     context_limit=st.integers(min_value=10, max_value=500),
     document_id=_doc_id_strategy,
 )
-def test_property_2_truncated_text_is_prefix(
-    text: str,
-    context_limit: int,
-    document_id: int,
-) -> None:
+def test_property_2_truncated_text_keeps_head_and_tail(text: str, context_limit: int, document_id: int) -> None:
     """
-    # Feature: paperless-iq, Property 2: Context window truncation (prefix preserved)
+    # Feature: paperless-iq, Property 2: Context window truncation (head and tail preserved)
 
-    The truncated text must be a prefix of the original text.
-
+    The result fits the limit, starts like the original and, if the omission marker fits, ends like it.
     Validates: Requirements 1.4
     """
     result = truncate_to_context_window(text, context_limit, document_id)
-    assert text.startswith(result), (
-        "Truncated text must be a prefix of the original"
-    )
+    if len(text) <= context_limit:
+        assert result == text
+        return
+    assert len(result) == context_limit
+    head, marker, tail = result.partition("\n\n[... middle of the document omitted ...]\n\n")
+    assert text.startswith(head)
+    if marker:
+        assert text.endswith(tail)
 
 
 # ---------------------------------------------------------------------------

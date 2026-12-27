@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from backend.models import MetadataSuggestion, iso_date
 
-# Appended to every analysis prompt: Ollama does not show the schema to the model.
+# Part of every analysis prompt: Ollama does not show the schema to the model.
 NOTES_INSTRUCTION = """
 Also return "field_notes": one entry for every field you filled, as
 {"field": "<key>", "confidence": "high" | "medium" | "low", "evidence": "<quote>"}.
