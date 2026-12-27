@@ -30,7 +30,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-20 | Vector backend selection via factory; embeddings are app-side and portable | Build vector stores only via `make_vector_store`; no private store access from outside. |
 | D-21 | Schema changes go through Alembic; existing databases auto-adopt | Schema changes need an Alembic migration; no `create_all` or `ALTER` in runtime code. |
 | D-22 | Grooming merges queue re-embeds; chunk-payload staleness is bounded, not silent | Never re-embed inline in a merge (use `schedule_reembed()`); Paperless holds the truth. |
-| D-23 | A rejected grooming suggestion is a permanent answer | A deliberate reject records a dismissal; bulk and swap paths pass `record_judgment=False`. |
+| D-23 | A rejected grooming suggestion is a permanent answer | A deliberate reject records a dismissal; Empty Queue and swap paths pass `record_judgment=False`. |
 | D-24 | Fail closed — refuse to start without `PAPERLESS_URL` | The app refuses to start without `PAPERLESS_URL`; no silent open mode. |
 | D-25 | Entity creation is gated per entity type, at approval time only | Entities are created only on approval, gated per type; analyze-time code only reads. |
 | D-26 | The PR audit gate blocks *new* advisories; a scheduled sweep watches main | The PR audit gate fails only on new advisories and stays last in the frontend job. |
@@ -603,7 +603,9 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-50 · Corrections to suggestions are stored per field
 
-**Decision:** Approving or rejecting a suggestion writes one `suggestion_feedback` row per field that had a value (`suggestion_feedback.record_approval` / `record_rejection`, same commit as the status change): the suggested value, the applied value and whether they differ. `/api/tracking/stats` returns `field_acceptance`: per field, `unchanged / reviewed` over **approvals**. Order of tags and the kind of "empty" do not count as a change. Custom fields count as one field.
+**Decision:** Approving or rejecting a suggestion writes one `suggestion_feedback` row per field that had a value (`suggestion_feedback.record_approval` / `record_rejection`, same commit as the status change): the suggested value, the applied value and whether they differ. `/api/tracking/stats` returns `field_acceptance`: per field, `unchanged / reviewed` over **approvals**. Order of tags, duplicate tags and the kind of "empty" do not count as a change. Custom fields count as one field.
+
+**Limits:** `applied` is the approved value, not a confirmed one (if Paperless refuses to create a missing entity, it is only logged). A vision analysis run on a queue card replaces its values, so approving it counts the differences as corrections.
 
 **Rationale:** The audit log only holds what changed and is purged after `audit_retention_days`, so it cannot say what was kept as suggested. A rejection does not say which field was wrong, so it is stored but left out of the rate.
 

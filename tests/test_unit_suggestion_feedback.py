@@ -74,6 +74,13 @@ async def test_approve_stores_suggested_and_applied_per_field(factory) -> None:
         assert {r.outcome for r in stored.values()} == {"approved"}
 
 
+async def test_a_tag_suggested_twice_and_applied_once_is_no_correction(factory) -> None:
+    async with factory() as session:
+        await _approve(session, _row(tags=["alpha", "alpha"]), edits={"tags": ["alpha"]})
+
+        assert (await _feedback(session))["tags"].changed is False
+
+
 async def test_reject_stores_the_suggestion_without_an_applied_value(factory) -> None:
     async with factory() as session:
         row = _row()

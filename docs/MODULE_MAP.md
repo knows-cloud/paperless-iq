@@ -536,9 +536,9 @@ Lines: 99. Public: `one_line()`, `entity_shortlists()`, `similar_examples_block(
 
 ## `backend/suggestion_feedback.py`
 
-What a user's approve or reject teaches: per-field feedback (D-50) and
+Record what a user's approve or reject teaches (D-50, D-23).
 
-Lines: 108. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
+Lines: 111. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
 
 ## `backend/translation.py`
 

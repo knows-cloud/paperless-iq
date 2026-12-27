@@ -1,5 +1,7 @@
-"""What a user's approve or reject teaches: per-field feedback (D-50) and
-grooming dismissals (D-23)."""
+"""Record what a user's approve or reject teaches (D-50, D-23).
+
+Per-field suggestion feedback and grooming dismissals.
+"""
 
 from __future__ import annotations
 
@@ -17,11 +19,12 @@ SUGGESTION_FIELDS = (
 
 
 def _canonical(value: Any) -> Any:
-    """Comparable form of a field value: order-free, every kind of "empty" is None."""
+    """Comparable form of a field value: lists are sets, every kind of "empty" is None."""
     if isinstance(value, dict):
         value = {k: v for k, v in value.items() if v not in (None, "")}
     elif isinstance(value, list):
-        value = sorted(value, key=str)
+        # The queue UI de-duplicates tags; str() so an unvalidated edit cannot raise here.
+        value = sorted({str(v) for v in value})
     return None if value in ("", [], {}) else value
 
 
