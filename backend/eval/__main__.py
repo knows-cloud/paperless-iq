@@ -87,10 +87,11 @@ async def build_stack() -> tuple[VectorStore, LLMProvider, LLMProvider]:
     return vector_store, providers.for_llm(), providers.for_utility()
 
 
-async def run_retrieval(cases_path: Path, out_dir: Path, top_n: int) -> int:
+async def run_retrieval(cases_path: Path, out_dir: Path, top_n: int | None) -> int:
     """Print the table, write the JSON result. Returns 1 if any case failed."""
     cases = load_cases(cases_path)
     vector_store, provider, utility = await build_stack()
+    top_n = top_n or _settings_svc.config.discovery_top_n  # loaded by build_stack
     try:
         client = paperless_client()  # names the entity filters of follow-up cases
     except ValueError as exc:
@@ -170,7 +171,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     retrieval = commands.add_parser("retrieval", help="evaluate Discovery retrieval")
     retrieval.add_argument("--cases", type=Path, default=Path("data/eval/discovery_cases.jsonl"))
     retrieval.add_argument("--out", type=Path, default=Path("data/eval/results"))
-    retrieval.add_argument("--top-n", type=int, default=5, choices=range(1, 51), metavar="1..50")
+    retrieval.add_argument(
+        "--top-n", type=int, choices=range(1, 51), metavar="1..50", help="default: the discovery_top_n setting"
+    )
     suggest = commands.add_parser("suggestions", help="evaluate analysis suggestions")
     suggest.add_argument("--n", type=_positive, default=50, help="number of curated documents")
     suggest.add_argument("--out", type=Path, default=Path("data/eval/results"))

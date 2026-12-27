@@ -352,6 +352,8 @@
   "aiProvider.vectorStore.migrateDone": "Migrated {count} vectors. Discovery is ready.",
   "aiProvider.vectorStore.migrateFailed": "Migration failed — try a full re-index.",
   "aiProvider.vectorStore.migrateNeedsReindex": "Migration couldn't carry all vectors over — a re-index is needed.",
+  "aiProvider.search.discoveryTopN.label": "Discovery top N",
+  "aiProvider.search.discoveryTopN.tip": "Discovery sends the model up to 2 × this many matching passages; the sources list their documents. Higher covers more, but is slower, costs more tokens and needs a larger context window.",
   "aiProvider.search.title": "Similarity Search Tuning",
   "aiProvider.search.overfetch.label": "Overfetch Multiplier",
   "aiProvider.search.overfetch.tip": "Candidate chunks fetched = top_n × this. Higher values improve recall at the cost of more post-processing.",

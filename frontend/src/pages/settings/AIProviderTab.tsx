@@ -2,6 +2,7 @@ import { Select, TextInput, PasswordInput, NumberInput, Paper, Text, Divider, St
 import { useTranslation } from "react-i18next";
 import { InfoLabel } from "../../components/InfoLabel";
 import LlmModelFields from "./LlmModelFields";
+import SearchQueryFields from "./SearchQueryFields";
 import {
   LLM_MODEL_DEFAULTS,
   EMBED_MODEL_DEFAULTS,
@@ -557,24 +558,7 @@ export function AIProviderTab({
         <Text fw={600} mb="md">{t("aiProvider.search.title")}</Text>
         <Stack gap="md">
 
-          {/* Common query-time knobs */}
-          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-            <NumberInput
-              label={<InfoLabel label={t("aiProvider.search.overfetch.label")} tip={t("aiProvider.search.overfetch.tip")} />}
-              name="search_overfetch_multiplier"
-              min={1} max={20}
-              defaultValue={Number(s.search_overfetch_multiplier ?? 5)}
-              style={{ flex: 1, minWidth: "150px" }}
-            />
-            <NumberInput
-              label={<InfoLabel label={t("aiProvider.search.minScore.label")} tip={t("aiProvider.search.minScore.tip")} />}
-              name="search_min_score"
-              min={0} max={1} step={0.05}
-              decimalScale={2}
-              defaultValue={Number(s.search_min_score ?? 0)}
-              style={{ flex: 1, minWidth: "150px" }}
-            />
-          </div>
+          <SearchQueryFields s={s} />
 
           {/* Hybrid search — a query strategy, so it lives with search tuning (Qdrant only) */}
           {vectorStoreBackend === "qdrant" && (

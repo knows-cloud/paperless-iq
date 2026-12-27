@@ -352,6 +352,8 @@
   "aiProvider.vectorStore.migrateDone": "{count} vectores migrados. Discovery está listo.",
   "aiProvider.vectorStore.migrateFailed": "Fallo en la migración — se recomienda reindexación completa.",
   "aiProvider.vectorStore.migrateNeedsReindex": "La migración no pudo transferir todos los vectores — se requiere reindexación.",
+  "aiProvider.search.discoveryTopN.label": "Top N de Discovery",
+  "aiProvider.search.discoveryTopN.tip": "Discovery envía al modelo hasta 2 × esta cantidad de pasajes coincidentes; las fuentes muestran sus documentos. Un valor mayor abarca más, pero es más lento, consume más tokens y requiere una ventana de contexto mayor.",
   "aiProvider.search.title": "Ajuste de búsqueda por similitud",
   "aiProvider.search.overfetch.label": "Multiplicador de sobreextracción",
   "aiProvider.search.overfetch.tip": "Chunks candidatos = top_n × este valor. Mayor = mejor recall.",
