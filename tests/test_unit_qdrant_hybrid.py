@@ -116,3 +116,28 @@ async def test_migration_into_hybrid_reencodes_sparse() -> None:
 
     results = await dst.query("tax income", top_n=5)
     assert any(r.document_id == 1 for r in results)
+
+
+class _AxisProvider:
+    """Embeds by the last word, so the cosine to the query is chosen by the test."""
+
+    _VECTORS = {"near": [1.0, 0.0], "close": [0.8, 0.6], "keyword": [0.0, 1.0]}
+
+    async def embed(self, text: str, *, is_query: bool = False) -> list[float]:
+        return [1.0, 0.0] if is_query else self._VECTORS[text.split()[-1]]
+
+
+@pytest.mark.asyncio
+async def test_hybrid_min_score_is_an_absolute_bound_on_the_dense_score() -> None:
+    store = QdrantVectorStore(
+        _AxisProvider(), url=":memory:", hybrid_search=True, min_score=0.75  # cosine >= 0.5
+    )
+    store._sparse_encoder = _FakeSparseEncoder()
+    await store.upsert(1, "invoice near", {})
+    await store.upsert(2, "close", {})  # weakest fused score, but close to the query
+    await store.upsert(3, "invoice keyword", {})  # keyword match, far from the query
+
+    chunks = await store.query_chunks("invoice", top_n_chunks=3)
+    assert sorted(c.document_id for c in chunks) == [1, 2]
+    assert {c.document_id: round(c.dense_score or 0.0, 2) for c in chunks} == {1: 1.0, 2: 0.9}
+    assert sorted(r.document_id for r in await store.query("invoice", top_n=3)) == [1, 2]

@@ -73,7 +73,6 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         # (fastembed) is an optional dep, loaded lazily on first use. Tests may
         # inject a fake encoder by setting ``_sparse_encoder`` before indexing.
         self._hybrid_search = hybrid_search
-        self._relative_scores = hybrid_search
         self._sparse_model = sparse_model
         self._sparse_language = sparse_language
         self._sparse_encoder: Any = None
@@ -346,7 +345,8 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         """Dense retrieval, or dense+sparse RRF for a text query with hybrid on.
 
         A vector query always uses the dense vector only: RRF-fused scores are
-        not similarities and would not be comparable to the scan thresholds.
+        not similarities and would not be comparable to the scan thresholds. For
+        the same reason ``min_score`` without a reranker needs ``dense_score``.
         Filters are applied server-side (``tag_ids`` is a real integer array).
         """
         if not await self._collection_present():
@@ -378,6 +378,19 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 with_payload=True,
             )
 
+        dense_scores: dict[Any, float] | None = None
+        if fused_text is not None and self._min_score > 0 and self._reranker is None and res.points:
+            # Fusion returns no similarities; ask for those of exactly these points.
+            exact = await self._client.query_points(
+                collection_name=self._collection,
+                query=dense,
+                using="dense",
+                query_filter=models.Filter(must=[models.HasIdCondition(has_id=[p.id for p in res.points])]),
+                limit=len(res.points),
+                with_payload=False,
+            )
+            dense_scores = {p.id: self._norm_score(p.score) for p in exact.points}
+
         candidates: list[Candidate] = []
         scores = self._point_scores(res.points, fused=fused_text is not None)
         for p, score in zip(res.points, scores):
@@ -387,6 +400,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 document_id=payload.get("document_id", 0),
                 passage=payload.get("passage", ""),
                 score=score,
+                dense_score=None if dense_scores is None else dense_scores.get(p.id, 0.0),
             ))
         return candidates
 

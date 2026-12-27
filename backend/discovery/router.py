@@ -292,8 +292,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         async def _search(q: str) -> list[Candidate]:
             try:
-                # The store applies search_min_score; a second check here would drop filter matches.
-                return await vs.query_chunks(q, top_n * 4, filters or None)
+                # The store applies search_min_score; ``score`` here may only be relative.
+                return await vs.query_chunks(q, top_n * 4, filters or None, top_n_documents=top_n)
             except Exception as exc:
                 exc_str = str(exc)
                 if "dimension" in exc_str.lower() and (

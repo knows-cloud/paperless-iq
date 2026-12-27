@@ -6,9 +6,10 @@ import asyncio
 import hashlib
 import json
 
+import httpx
 import pytest
 
-from backend.rerankers import LLMReranker, build_reranker
+from backend.rerankers import LLMReranker, TEIReranker, build_reranker
 
 
 # ---------------------------------------------------------------------------
@@ -166,3 +167,22 @@ async def test_query_uses_reranker_scores_and_order() -> None:
     assert results[0].document_id == 2, "reranked-preferred doc must rank first"
     assert results[0].score == pytest.approx(1.0)
     assert results[1].score == pytest.approx(0.1)
+
+
+@pytest.mark.asyncio
+async def test_tei_sends_at_most_32_passages_per_request(monkeypatch) -> None:
+    sizes: list[int] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        texts = json.loads(request.content)["texts"]
+        sizes.append(len(texts))
+        return httpx.Response(200, json=[{"index": i, "score": float(t) / 100} for i, t in enumerate(texts)])
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handle), **kw)
+    )
+    scores = await TEIReranker("http://tei.example.com", "m").rerank("q", [str(i) for i in range(70)])
+
+    assert sizes == [32, 32, 6]
+    assert scores == [i / 100 for i in range(70)]

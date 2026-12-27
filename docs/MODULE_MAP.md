@@ -436,7 +436,7 @@ Lines: 91. Public: `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 163. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 168. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -490,7 +490,7 @@ Lines: 83. Public: `TokenBucket`, `RateLimiter`
 
 Rerankers for the shared vector-search query path.
 
-Lines: 455. Public: `LLMReranker`, `LocalCrossEncoderReranker`, `BedrockReranker`, `HTTPReranker`, `TEIReranker`, `build_reranker()`
+Lines: 463. Public: `LLMReranker`, `LocalCrossEncoderReranker`, `BedrockReranker`, `HTTPReranker`, `TEIReranker`, `build_reranker()`
 
 ## `backend/routers/__init__.py`
 
@@ -604,7 +604,7 @@ Lines: 21. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 470. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
+Lines: 489. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -628,7 +628,7 @@ Lines: 81. Public: none
 
 Qdrant vector store.
 
-Lines: 534. Public: `QdrantVectorStore`
+Lines: 548. Public: `QdrantVectorStore`
 
 ## `backend/vectors/sparse_language.py`
 
