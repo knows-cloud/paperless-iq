@@ -86,8 +86,8 @@ async def test_similar_metadata_lists_first_top_n_documents_by_score() -> None:
         _hit(3, 0.6, correspondent="C3"),
     ])
     assert await store.query_similar_metadata("q", top_n=2, exclude_tag_id=9) == [
-        SimilarDocument("Doc 1", "C1", "", ["a"], {"Year": 2000}, "P1", "2000-01-01", 0.9),
-        SimilarDocument("Doc 2", "", "T2", [], {}, "", "", 0.7),
+        SimilarDocument("Doc 1", "C1", "", ["a"], {"Year": 2000}, "P1", "2000-01-01", 0.9, 1),
+        SimilarDocument("Doc 2", "", "T2", [], {}, "", "", 0.7, 2),
     ]
     assert store.calls == [("q", 6, 9, None)]
     assert store.excluded_doc_id is None

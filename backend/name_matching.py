@@ -83,16 +83,20 @@ def _is_short_form(a: str, b: str) -> bool:
     return len("".join(short)) >= _MIN_SHORT_FORM_CHARS and len(short) < len(full) and full[: len(short)] == short
 
 
+def same_ignoring_case(name: str, candidates: Sequence[str]) -> str | None:
+    """The first candidate that differs from ``name`` at most in case."""
+    folded = name.casefold()
+    return next((candidate for candidate in candidates if candidate.casefold() == folded), None)
+
+
 def resolve_to_existing(name: str, candidates: Sequence[str], *, short_forms: bool = False) -> str | None:
     """The candidate that ``name`` stands for, or None if there is none or more than one.
 
     Tried in this order: same name ignoring case, same normalised name or umlauts written out,
     near spelling and, with ``short_forms``, short versus full name ("Example" / "Example Ltd").
     """
-    folded = name.casefold()
-    for candidate in candidates:
-        if candidate.casefold() == folded:
-            return candidate
+    if (exact := same_ignoring_case(name, candidates)) is not None:
+        return exact
 
     wanted, spelled_out = normalise_name(name), _spell_out(name)
     rules: list[Callable[[str], bool]] = [

@@ -8,7 +8,7 @@ Paperless IQ analyses documents from your Paperless-NGX archive and produces str
 
 ```
 Document → Fetch OCR / render pages → Smart entity pre-selection
-         → Assemble prompt → LLM → Parse JSON
+         → Earlier corrections → Assemble prompt → LLM → Parse JSON
          → Apply creation policy → Queue suggestion
 ```
 
@@ -16,13 +16,15 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 2. **Smart entity pre-selection** — instead of sending your full list of tags, correspondents, and document types to the LLM (which can be hundreds of items), the vector store is queried for the most similar previously-indexed documents, using the first three chunks of the document's text (sender, subject) rather than the whole text. Those documents are listed in the prompt as ranked examples with their metadata and vote counts ("Correspondent Example Ltd: 7 of 10"), and their entities are offered, plus the most used ones as a fallback, keeping the LLM context tight and suggestions accurate. The document being analyzed is never one of them. Controlled by `similar_docs_count`, `similar_docs_min_score` and `frequency_fallback_count` in Settings. With [grooming](Grooming.md) enabled, offered entities carry their description and excluded ones are not offered.
 
-3. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
+3. **Earlier corrections** — up to five of your latest changes to suggestions are listed in the prompt as "suggested X, user set Y". They come from the similar documents above, and from documents whose correspondent or document type matches the most frequent one among those or the one already on this document. Values you set that name an entity deleted, merged or excluded since are not offered again. There is nothing to set up; the list fills as you correct suggestions in the queue. Rejected and auto-applied suggestions do not count.
 
-4. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field.
+4. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
 
-5. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
+5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field.
 
-6. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on, it is applied immediately to Paperless and no manual review is needed.
+6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
+
+7. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on, it is applied immediately to Paperless and no manual review is needed.
 
 ---
 
@@ -129,7 +131,7 @@ docker compose exec paperless-iq python -m backend.eval suggestions --n 50 --out
 In a source checkout with its own database and index: `uv run python -m backend.eval suggestions` (`PAPERLESS_URL` and `PAPERLESS_TOKEN` must be set; results go to `data/eval/results/`, which git ignores). `--n` defaults to 50.
 
 - **Documents:** those without the configured inbox tag. The same ones are picked on every run; new documents in the archive replace only a few of them. Set the inbox tag first, otherwise unsorted documents are scored too.
-- **Blind:** the analyzer gets the OCR text only, and the document is left out of the similar-documents search. Per-document-type prompt templates therefore do not apply.
+- **Blind:** the analyzer gets the OCR text only, and the document is left out of the similar-documents search. Per-document-type prompt templates therefore do not apply. Corrections recorded for the document itself are left out too.
 - **Descriptions:** to measure them, compare a run with `grooming_enabled` off and one with it on. Generated descriptions may have sampled a document under test, which flatters the result.
 - **Read-only:** nothing is written to Paperless and no suggestion is added to the approval queue.
 - **Cost:** one LLM call and up to three search query embeddings per document. It uses the normal OCR analysis, not Vision mode, and needs an embedding provider and a vector index, so run it while no indexing is running (local Chroma store).
@@ -142,6 +144,7 @@ The table on stdout shows document IDs, figures and the **names of your custom f
 | `tags_precision`, `tags_recall`, `tags_f1` | Over all tags of all documents; the inbox tag is not counted |
 | `field: <name>` | Share of matches among the documents with a value. Numbers are compared as numbers, without the currency; document links are not scored |
 | `similar search used` | Documents for which similar documents fed the prompt. 0 means smart entity selection is off, the index is empty or the store is Bedrock Knowledge Bases |
+| `earlier corrections used` | Documents whose prompt listed earlier corrections. 0 means the run says nothing about their effect |
 | `similar search failed`, `errors` | A failed analysis counts as a miss. Either of the two makes the exit code 1 |
 
 Check stderr for warnings: if Paperless does not return its entity lists or the LLM answer cannot be read, the scores are too low although `errors` is 0.

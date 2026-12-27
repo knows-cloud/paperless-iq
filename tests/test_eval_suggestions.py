@@ -9,10 +9,13 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import backend.eval.__main__ as cli
+from backend import past_corrections
 from backend.eval.suggestions import EvalPaperlessClient, _WithoutOwnDocument
 from backend.models import PaperlessIQConfig
+from backend.orm_models import SuggestionFeedbackORM
 from backend.vectors import ChromaVectorStore
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "eval" / "paperless.json").read_text(encoding="utf-8"))
@@ -135,6 +138,31 @@ async def test_analyzer_sees_neither_the_metadata_nor_the_own_index_entry(tmp_pa
         neighbours = prompt.split("Most similar curated documents")[1].split("\n\n")[0]
         assert case["current"]["correspondent"] not in neighbours
         assert "Correspondent: none" in prompt
+
+
+async def test_corrections_reach_the_prompt_but_never_those_of_the_document_under_test(
+    tmp_path, monkeypatch, db_engine, harness
+):
+    factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
+    monkeypatch.setattr(past_corrections, "AsyncSessionLocal", factory)
+    async with factory() as session:
+        session.add_all(
+            SuggestionFeedbackORM(
+                suggestion_id=str(number), document_id=number, field="title", outcome="approved",
+                suggested=f"wrong {number}", applied=f"right {number}", changed=True,
+            )
+            for number in (101, 102, 103)
+        )
+        await session.commit()
+
+    assert await cli.run_suggestions(50, tmp_path) == 0
+
+    report = _report(tmp_path)
+    assert all(case["corrections_used"] for case in report["cases"])
+    for case, prompt in zip(report["cases"], harness[1].prompts, strict=True):
+        assert f"right {case['document_id']}" not in prompt
+        block = prompt.split(past_corrections.HEADING)[1]
+        assert block.index("- title:") < block.index("Current metadata already on this document")
 
 
 async def test_failed_similarity_search_fails_the_run(tmp_path, monkeypatch, capsys, harness):

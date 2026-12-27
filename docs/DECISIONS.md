@@ -58,6 +58,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-48 | Grooming knowledge reaches the analysis prompt | Exclusions limit what is offered, never the current state or the policy check. |
 | D-49 | Suggested names are matched to existing ones before they are dropped | Compare entity names only through `name_matching.py`; never guess between two matches. |
 | D-50 | Corrections to suggestions are stored per field | Record only what a user decided; auto-apply and swaps say nothing. |
+| D-51 | Earlier corrections reach the analysis prompt | Never the analyzed document's own feedback; offer only values that still exist. |
 
 ---
 
@@ -612,3 +613,18 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Not recorded:** auto-apply (`change_source="automation"`), pending siblings superseded by an approval, Empty Queue, re-analyze swaps and grooming suggestions (D-23). Suggestions decided before this table existed are not backfilled. The rows are not purged and outlive their suggestion.
 
 **Rule:** A new approve or reject path must say whether a user judged the suggestion. Unattended and bulk-cleanup paths record nothing.
+
+---
+
+## D-51 · Earlier corrections reach the analysis prompt
+
+**Decision:** `past_corrections.py` adds up to five changed `suggestion_feedback` rows to the prompt, newest first and without repeated lines, after the similar documents and before the current metadata. A row is related if it belongs to a neighbour document, or to a suggestion whose suggested or applied correspondent or document type equals the top vote among the neighbours or the current value of the document. Rows of the analyzed document are never used.
+
+**Rationale:** The model tends to repeat a mistake on documents of the same kind. It has not suggested anything yet, so the neighbours' vote and the current value stand in for "same correspondent or type". The analyzed document's own feedback holds the values the suggestion eval expects (D-44). Ordering by row ID gives the same prompt for the same rows, which keeps it cacheable.
+
+**Limits:** Without smart entity selection there are no neighbours, so only the current correspondent or type relates a row. Titles and custom field values of other documents reach the prompt, as with the similar-document examples (D-47). Rejections are left out (D-50). The effect on suggestion quality is not measured.
+
+**Names:** Stored values keep what was typed in the queue. Before the exclusion check they are read as the Paperless name that differs at most in case (`name_matching.same_ignoring_case`), against the complete list, because approval files a typed name that way. Looser D-49 matches are not applied: a variant the user replaced is the correction. The database lookup for related rows ignores the case of ASCII letters only. A suggested or removed name that no longer exists is still shown.
+
+**Rule:** Never offer an entity from a correction (the value the user set) that is excluded or no longer exists in Paperless, or it comes back after a merge.
+

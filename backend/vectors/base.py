@@ -82,6 +82,7 @@ class SimilarDocument:
     storage_path: str
     created: str
     score: float
+    document_id: int
 
 
 def _build_embed_prefix(metadata: dict[str, Any]) -> str:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
@@ -240,6 +241,7 @@ def _similar_documents(candidates: list[Candidate], top_n: int) -> list[SimilarD
             storage_path=c.storage_path,
             created=c.created,
             score=c.score,
+            document_id=c.document_id,
         )
     return list(documents.values())
 

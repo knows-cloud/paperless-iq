@@ -51,7 +51,7 @@ def entity_shortlists(
     return tags, correspondents, document_types
 
 
-def _custom_values(fields: Mapping[str, Any], definitions: Mapping[str, Mapping[str, Any]]) -> list[str]:
+def custom_values(fields: Mapping[str, Any], definitions: Mapping[str, Mapping[str, Any]]) -> list[str]:
     parts: list[str] = []
     for name, stored in fields.items():
         value = stored
@@ -89,7 +89,7 @@ def similar_examples_block(
             ("date", doc.created),
         )
         parts = [f"{label}: {one_line(value)}" for label, value in labelled if value]
-        lines.append(f"{number}. " + " | ".join(parts + _custom_values(doc.custom_fields, definitions)))
+        lines.append(f"{number}. " + " | ".join(parts + custom_values(doc.custom_fields, definitions)))
     lines.append("Votes among these documents:")
     lines += [
         f"  {kind} {one_line(name)}: {count} of {len(documents)}"

@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 793. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 756. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -53,6 +53,12 @@ Lines: 271. Public: `create_session()`, `get_session_user()`, `revoke_session()`
 Start fire-and-forget coroutines without losing the task or its errors.
 
 Lines: 25. Public: `spawn()`
+
+## `backend/current_metadata.py`
+
+The "Current metadata already on this document" prompt section.
+
+Lines: 63. Public: `current_metadata_section()`
 
 ## `backend/database.py`
 
@@ -124,7 +130,7 @@ Lines: 211. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `ru
 
 Suggestion quality evaluation: analyze curated documents blind and compare with their metadata (D-44).
 
-Lines: 274. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
+Lines: 278. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
 
 ## `backend/firefly/__init__.py`
 
@@ -364,7 +370,7 @@ Lines: 464. Public: `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry
 
 The one way to compare entity names, for the creation policy and grooming (D-49).
 
-Lines: 109. Public: `normalise_name()`, `name_similarity()`, `resolve_to_existing()`
+Lines: 113. Public: `normalise_name()`, `name_similarity()`, `same_ignoring_case()`, `resolve_to_existing()`
 
 ## `backend/ollama_queue.py`
 
@@ -383,6 +389,12 @@ Lines: 434. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `Do
 The one client for the Paperless NGX REST API.
 
 Lines: 342. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `PaperlessNGXClient`
+
+## `backend/past_corrections.py`
+
+Earlier corrections of the user on related documents in the analysis prompt (D-51).
+
+Lines: 148. Public: `past_corrections_block()`
 
 ## `backend/payload_backfill.py`
 
@@ -532,7 +544,7 @@ Lines: 458. Public: `SettingsService`
 
 Similar documents as ranked examples and vote counts in the analysis prompt (D-47).
 
-Lines: 99. Public: `one_line()`, `entity_shortlists()`, `similar_examples_block()`
+Lines: 99. Public: `one_line()`, `entity_shortlists()`, `custom_values()`, `similar_examples_block()`
 
 ## `backend/suggestion_feedback.py`
 
@@ -568,7 +580,7 @@ Lines: 21. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 438. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`
+Lines: 440. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`
 
 ## `backend/vectors/bedrock_kb.py`
 
