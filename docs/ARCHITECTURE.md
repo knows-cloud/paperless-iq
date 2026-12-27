@@ -150,7 +150,7 @@ SQLAlchemy 2 ORM declarations. Core tables (the `firefly_*` tables are described
 
 | Table | Purpose |
 |-------|---------|
-| `suggestions` | Pending / approved / rejected metadata suggestions (incl. `evidence_json` for grooming scans) |
+| `suggestions` | Pending / approved / rejected metadata suggestions (incl. the document date `created`, and `evidence_json` for grooming scans) |
 | `suggestion_feedback` | One row per field of a suggestion a user approved or rejected: suggested, applied, changed (D-50) |
 | `audit_log` | Field-level change history |
 | `document_tracking` | Documents seen by the inbox monitor (first seen, last analyzed, `reembed_dirty_since` (pending deferred re-embed), `last_embedded_at` (vector last refreshed; drives content-drift reindex), `last_tag_ids_json` (tag IDs embedded last time; drives tag-drift reindex)) |

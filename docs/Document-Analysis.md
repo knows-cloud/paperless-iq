@@ -61,7 +61,8 @@ Vision mode requires a vision-capable model: multimodal Ollama models, Claude 3/
 The **Queue** page lists every pending suggestion. For each document you can:
 
 - **See the suggested values** side-by-side with the current values in Paperless
-- **Edit any field inline** before approving (title, tags, correspondent, document type, storage path, custom fields)
+- **Edit any field inline** before approving (title, tags, correspondent, document type, storage path, document date, custom fields)
+- **Check the document date** — the date the analysis read from the document. It replaces the date in Paperless on approval (also with auto-apply). Leave the field empty to keep the current date
 - **Keep existing tags** — merge the suggested tags with the document's current tags rather than replacing them
 - **Approve** — writes the suggestion back to Paperless NGX via its API and records an audit entry
 - **Reject** — dismisses the suggestion without touching Paperless

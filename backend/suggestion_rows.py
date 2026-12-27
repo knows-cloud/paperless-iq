@@ -21,6 +21,7 @@ def orm_to_pydantic(row: SuggestionORM) -> MetadataSuggestion:
         document_type=row.document_type,
         storage_path=row.storage_path,
         custom_fields=row.custom_fields or {},
+        created=row.created,
         llm_provider=row.llm_provider,
         llm_model=row.llm_model,
         analysis_mode=row.analysis_mode,  # type: ignore[arg-type]
@@ -45,6 +46,7 @@ def pydantic_to_orm(suggestion: MetadataSuggestion) -> SuggestionORM:
         document_type=suggestion.document_type,
         storage_path=suggestion.storage_path,
         custom_fields=suggestion.custom_fields,
+        created=suggestion.created,
         llm_provider=suggestion.llm_provider,
         llm_model=suggestion.llm_model,
         analysis_mode=suggestion.analysis_mode,

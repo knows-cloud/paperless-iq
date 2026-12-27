@@ -17,6 +17,7 @@ export default function ProcessingPage() {
     ["document_type", t("analysis.docType")],
     ["storage_path", t("analysis.storagePath_field")],
     ["custom_fields", t("analysis.customFields")],
+    ["created", t("analysis.documentDate")],
   ];
   const d = status.data;
   const proc = d?.processing as Record<string, unknown> | undefined;

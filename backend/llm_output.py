@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from backend.models import MetadataSuggestion
+from backend.models import MetadataSuggestion, iso_date
 
 # Fallback suffix used when native structured output is unavailable (e.g. old Ollama, custom models).
 # When output_schema is passed to the provider, this suffix is omitted.
@@ -18,6 +18,7 @@ Return ONLY a JSON object with these keys (omit keys you cannot determine):
   "correspondent": "<string or null>",
   "document_type": "<string or null>",
   "storage_path": "<string or null>",
+  "created": "<date of the document as YYYY-MM-DD, or null>",
   "custom_fields": {"<field_name>": "<value>", ...}
 }
 The "tags" list must be the COMPLETE desired set — include every tag you want on the document,
@@ -77,6 +78,10 @@ def build_output_schema(
         "correspondent": {"type": "string", "description": "Correspondent name, or omit if unknown"},
         "document_type": {"type": "string", "description": "Document type name, or omit if unknown"},
         "storage_path": {"type": "string", "description": "Storage path, or omit if unknown"},
+        "created": {
+            "type": "string",
+            "description": "Date the document was issued, as YYYY-MM-DD, or omit if unknown",
+        },
         "custom_fields": {
             "type": "object",
             "properties": cf_properties,
@@ -120,6 +125,7 @@ def build_suggestion(  # noqa: PLR0913, PLR0917 - one argument per provenance co
         document_type=parsed.get("document_type") or None,
         storage_path=parsed.get("storage_path") or None,
         custom_fields=parsed.get("custom_fields") or {},
+        created=iso_date(parsed.get("created")),
         llm_provider=llm_provider,
         llm_model=llm_model,
         analysis_mode=analysis_mode,  # type: ignore[arg-type]

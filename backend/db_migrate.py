@@ -40,6 +40,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.engine.reflection import Inspector
 
 from backend.database import DATABASE_URL
 
@@ -51,6 +52,13 @@ def _alembic_config() -> Config:
     cfg = Config(str(root / "alembic.ini"))
     cfg.set_main_option("script_location", str(root / "backend" / "alembic"))
     return cfg
+
+
+def _revision_from_009(inspector: Inspector, tables: set[str]) -> str:
+    """The revision of a database that has everything up to 009."""
+    if "suggestion_feedback" not in tables:
+        return "009"
+    return "011" if "created" in {c["name"] for c in inspector.get_columns("suggestions")} else "010"
 
 
 def _run_migrations_sync() -> None:
@@ -90,6 +98,7 @@ def _run_migrations_sync() -> None:
                 #   008 — firefly_counterparty_ignores
                 #   009 — firefly_automation_rules / firefly_automation_log
                 #   010 — suggestion_feedback
+                #   011 — suggestions.created column
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables
@@ -130,8 +139,8 @@ def _run_migrations_sync() -> None:
                     baseline = "002"
                 else:
                     baseline = "001"
-                if baseline == "009" and "suggestion_feedback" in tables:
-                    baseline = "010"
+                if baseline == "009":
+                    baseline = _revision_from_009(inspector, tables)
                 # purge=True drops the orphan alembic_version row before stamping,
                 # so an unknown current revision can't block it.
                 command.stamp(cfg, baseline, purge=True)

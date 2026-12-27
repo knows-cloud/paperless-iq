@@ -88,6 +88,19 @@ describe("QueuePage suggestion diff", () => {
   });
 });
 
+describe("QueuePage document date", () => {
+  it("shows the suggested date and approves the edited one", async () => {
+    await loadQueue(suggestion("s", 1, { created: "2030-01-31" }));
+    const field = panel().getByLabelText(i18n.t("analysis.documentDate"), { exact: false });
+    expect((field as HTMLInputElement).value).toBe("2030-01-31");
+    fireEvent.change(field, { target: { value: "2030-03-01" } });
+    await approve();
+
+    const [, body] = vi.mocked(api.approveItem).mock.calls[0];
+    expect((body as { edits: { created: string } }).edits.created).toBe("2030-03-01");
+  });
+});
+
 describe("QueuePage tag diff", () => {
   it("approves the suggested tags, so a current tag the model left out is removed", async () => {
     await loadQueue(suggestion("s", 1));

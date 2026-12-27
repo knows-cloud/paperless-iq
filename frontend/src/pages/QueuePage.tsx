@@ -14,7 +14,7 @@ import { EvidenceRow, isAddOnly, parseEvidence } from "../components/GroomingEvi
 import { useTranslation } from "react-i18next";
 
 // Fields compared to collapse identical suggestions and flag what differs.
-const COMPARE_FIELDS = ["title", "tags", "correspondent", "document_type", "storage_path", "custom_fields"] as const;
+const COMPARE_FIELDS = ["title", "tags", "correspondent", "document_type", "storage_path", "custom_fields", "created"] as const;
 
 interface QueueItem {
   id: string;
@@ -25,6 +25,7 @@ interface QueueItem {
   document_type: string | null;
   storage_path: string | null;
   custom_fields: Record<string, unknown>;
+  created: string | null;
 }
 
 export default function QueuePage() {
@@ -191,6 +192,7 @@ export default function QueuePage() {
           document_type: item.document_type,
           storage_path: item.storage_path,
           custom_fields: item.custom_fields,
+          created: item.created,
         },
         merge_tags: false, // we send the complete desired set
         // Default ON; backend only writes content when the suggestion actually has it.
@@ -236,6 +238,7 @@ export default function QueuePage() {
         document_type: s.document_type,
         storage_path: s.storage_path,
         custom_fields: s.custom_fields as Record<string, unknown>,
+        created: s.created,
       },
     }));
     // Refresh the queue so the new vision suggestion appears.
@@ -252,6 +255,7 @@ export default function QueuePage() {
       document_type: (raw.document_type as string) ?? null,
       storage_path: (raw.storage_path as string) ?? null,
       custom_fields: (raw.custom_fields as Record<string, unknown>) ?? {},
+      created: (raw.created as string) ?? null,
     };
   };
 
@@ -308,6 +312,7 @@ export default function QueuePage() {
           document_type: t("analysis.docType"),
           storage_path: t("analysis.storagePath_field"),
           custom_fields: t("analysis.customFields"),
+          created: t("analysis.documentDate"),
         };
         // Marker appended to a field's label when that field differs across the
         // document's distinct suggestions.
@@ -546,6 +551,15 @@ export default function QueuePage() {
                 <AutocompleteInput value={item.storage_path ?? ""} suggestions={(spQ.data ?? []).map((s: PaperlessEntity) => s.name)}
                   onChange={v => updateField(id, raw, "storage_path", v || null)} />
               </Box>
+
+              <TextInput
+                type="date"
+                label={<>{t("analysis.documentDate")} {varyMark("created")}</>}
+                description={t("queue.documentDateHint")}
+                size="xs"
+                value={item.created ?? ""}
+                onChange={e => updateField(id, raw, "created", e.target.value || null)}
+              />
 
               {cfEntries.length > 0 && (
                 <Box>

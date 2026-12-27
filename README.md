@@ -34,7 +34,7 @@ Paperless IQ goes deeper on every dimension — more providers, more control, st
 
 ### Full Document Analysis — understands what you have
 
-Every document is sent to the LLM with its OCR text. The LLM returns structured JSON: title, tags, correspondent, document type, storage path, and any custom fields. Suggestions land in an approval queue so nothing touches your archive without your sign-off.
+Every document is sent to the LLM with its OCR text. The LLM returns structured JSON: title, tags, correspondent, document type, storage path, document date, and any custom fields. Suggestions land in an approval queue so nothing touches your archive without your sign-off.
 
 **Smart entity selection** keeps prompts tight and accuracy high: instead of listing all 500 of your tags, ChromaDB or Qdrant finds the 10–20 documents most similar to the one being analysed, and those documents (as ranked examples with their metadata) and their entities go into the prompt, plus the most used entities. The LLM picks from a focused, relevant shortlist — not a phone book.
 
@@ -130,7 +130,7 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 ## Features
 
 ### AI Metadata Analysis
-- **Automatic metadata suggestions** — document OCR text or vision-transcribed content is sent to an LLM which returns structured metadata: title, tags, correspondent, document type, storage path, and custom fields
+- **Automatic metadata suggestions** — document OCR text or vision-transcribed content is sent to an LLM which returns structured metadata: title, tags, correspondent, document type, storage path, document date, and custom fields
 - **Smart entity selection** — vector similarity finds similar previously-processed documents, lists them in the prompt as examples (title, correspondent, type, tags, storage path, date, custom field values) and narrows the tag / correspondent / type lists to theirs plus the most used ones
 - **Per-field instructions** — tell the LLM exactly how to populate each metadata field
 - **Per-document-type prompt overrides** — different prompt templates for invoices vs. contracts vs. letters
@@ -147,7 +147,7 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 - **Approval queue** — every suggestion is staged for review before anything is written to Paperless-NGX
 - **Suggestion stacking** — multiple analysis runs on the same document are shown as tabs, ordered chronologically with the newest active; approving one supersedes its siblings
 - **Duplicate highlighting** — when a re-analysis produces a suggestion similar to an earlier one, changed fields are highlighted so you can see exactly what differs
-- **Editable suggestions** — edit title, tags, correspondent, document type, storage path, and custom fields inline before approving
+- **Editable suggestions** — edit title, tags, correspondent, document type, storage path, document date, and custom fields inline before approving
 - **Keep existing tags** — merge suggested tags with a document's current tags instead of replacing them
 - **Batch actions** — approve or reject multiple suggestions at once
 - **Auto-apply mode** — opt-in bypass of the approval queue for fully automated pipelines

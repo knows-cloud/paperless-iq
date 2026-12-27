@@ -23,7 +23,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models import MetadataSuggestion, PaperlessIQConfig
+from backend.models import MetadataSuggestion, PaperlessIQConfig, iso_date
 from backend.orm_models import AuditLogORM, SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
 from backend.suggestion_feedback import SUGGESTION_FIELDS, record_approval, record_rejection
@@ -212,6 +212,13 @@ class ApprovalQueueService:
             )
 
         doc_title = document_title or row.title
+
+        # An emptied date field means "leave the date alone"; anything else must be a date.
+        if edits and "created" in edits:
+            day = iso_date(edits["created"])
+            if day is None and edits["created"] not in (None, ""):
+                raise ValueError("The document date must have the form YYYY-MM-DD.")
+            edits = {**edits, "created": day}
 
         # Apply edits
         original: dict[str, Any] = {f: getattr(row, f) for f in SUGGESTION_FIELDS}
@@ -527,6 +534,9 @@ class ApprovalQueueService:
             )
             if sp_ids:
                 patch["storage_path"] = sp_ids[0]
+
+        if payload.get("created"):
+            patch["created"] = payload["created"]
 
         if payload.get("custom_fields"):
             cf_list = await self._resolve_custom_fields(
