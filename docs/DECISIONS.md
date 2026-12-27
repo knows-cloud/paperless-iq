@@ -64,6 +64,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-54 | Bulk approve in the queue | By default only what is rated `high` in every field and destroys nothing unrated. |
 | D-55 | The analysis prompt has a fixed order | Stable parts first, document text last; the format comes from the output schema. |
 | D-56 | Follow-up questions are always rewritten before retrieval | With history: one utility-model call, then search and memories use its query. Without: no call. |
+| D-57 | Self-query filters rank first and never empty the result | Filtered hits first, unfiltered fill-up; unresolved names are dropped. |
 
 ---
 
@@ -685,8 +686,18 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-56 · Follow-up questions are always rewritten before retrieval
 
-**Decision:** When a Discovery question has history (stored session or inline `history`), `rewrite_question` turns it into a standalone search query with one call; memory retrieval and vector search use that query, the answer call keeps the question as typed. Without history there is no call. The call goes to the utility role (`ProviderRegistry.for_utility()`): `utility_model` on the LLM provider's endpoint and credentials, or the LLM model when empty (D-27). The reply is structured (`{"search_query": ...}`); on any failure the question is searched as typed.
+**Decision:** When a Discovery question has history (stored session or inline `history`), `rewrite_question` turns it into a standalone search query with one call; memory retrieval and vector search use that query, the answer call keeps the question as typed. Without history there is no call. The call goes to the utility role (`ProviderRegistry.for_utility()`): `utility_model` on the LLM provider's endpoint and credentials, or the LLM model when empty (D-27). The reply is structured (`search_query` plus the filters of D-57); on any failure the question is searched as typed.
 
 **Rationale:** The rewrite used to run only when the search found nothing, which almost never happens: unrelated text scores about 0.5 in dense mode and the best hybrid hit is always 1.0. So "when does it expire?" was searched as is. The effect on retrieval quality is not measured.
 
 **Rule:** Don't make the rewrite depend on search scores. Other short helper calls use `for_utility()`, not a second model setting.
+
+---
+
+## D-57 · Self-query filters rank first and never empty the result
+
+**Decision:** The rewrite call of D-56 also returns `keywords`, `correspondent`, `document_type`, `tags`, `date_from` and `date_to`. Names are mapped to existing entities with `resolve_to_existing` (D-49); unresolved names and invalid or reversed dates are dropped. The result is the `entity_filter` of `query_chunks`: matching chunks first, then unfiltered ones until the requested number is reached; a filtered search that fails counts as no hit. `search_min_score` is applied by the store only; a fused (hybrid, not reranked) score is relative to one result set and does not remove a filter match. Several tags mean any of them. Qdrant applies all filters, Chroma only `correspondent` and `document_type`. All reply fields are required strings or lists (`""`/`[]` = not set), which strict structured output of every provider accepts. Nothing reads `keywords` yet.
+
+**Rationale:** The filters are a model's guess. A hard filter would turn one wrong guess into "no documents found", and a document whose metadata is missing or stale would be unreachable. The effect on retrieval quality is not measured.
+
+**Rule:** Self-query filters only reorder what is found; don't make them exclusive. Don't apply a score threshold again in a caller of `query_chunks`. A new filter key is ignored by stores that cannot apply it.

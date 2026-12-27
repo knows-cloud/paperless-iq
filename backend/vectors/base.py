@@ -254,7 +254,8 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     ``_llm``, ``_embed_concurrency``, ``_embed_batch_size``, ``_embed_sem``,
     ``_reranker``, ``_rerank_top_k``, ``_min_score``,
     ``_overfetch_multiplier``, ``_chunk_size``, ``_chunk_overlap`` and
-    ``_chunk_strategy`` in their constructor. Reranking, the score threshold,
+    ``_chunk_strategy`` in their constructor (``_relative_scores`` if text
+    search scores are not absolute). Reranking, the score threshold,
     grouping and the similar-document list live here only.
     """
 
@@ -269,6 +270,8 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     _chunk_size: int
     _chunk_overlap: int
     _chunk_strategy: str
+    # True if a text search's scores only rank within one result set (hybrid fusion).
+    _relative_scores: bool = False
 
     async def _search(
         self,
@@ -303,13 +306,36 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         )
         return _assemble_doc_results(candidates, rerank_scores, self._min_score, top_n)
 
-    async def query_chunks(self, text: str, top_n_chunks: int) -> list[Candidate]:
-        """The most relevant chunks, not grouped: several may share a document."""
-        candidates = await self._search(text, top_n_chunks)
+    async def query_chunks(
+        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+    ) -> list[Candidate]:
+        """The most relevant chunks, not grouped: several may share a document.
+
+        With ``entity_filter`` the matching chunks come first; if there are fewer
+        than ``top_n_chunks``, unfiltered ones fill up the rest (D-57).
+        """
+        hits: list[Candidate] = []
+        if entity_filter:
+            try:
+                hits = await self._ranked_chunks(text, top_n_chunks, entity_filter)
+            except Exception:
+                logger.warning("Filtered search failed; searching without filters", exc_info=True)
+            if len(hits) >= top_n_chunks:
+                return hits
+        seen = {(c.document_id, c.chunk_index) for c in hits}
+        rest = await self._ranked_chunks(text, top_n_chunks)
+        return (hits + [c for c in rest if (c.document_id, c.chunk_index) not in seen])[:top_n_chunks]
+
+    async def _ranked_chunks(
+        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+    ) -> list[Candidate]:
+        candidates = await self._search(text, top_n_chunks, entity_filter=entity_filter)
         rerank_scores = await _maybe_rerank(
             self._reranker, text, [c.passage for c in candidates]
         )
-        return _assemble_chunk_results(candidates, rerank_scores, self._min_score)
+        # A relative score says nothing about a filter match, so it must not remove one (D-57).
+        relative = bool(entity_filter) and rerank_scores is None and self._relative_scores
+        return _assemble_chunk_results(candidates, rerank_scores, 0.0 if relative else self._min_score)
 
     async def query_chunks_by_vector(
         self,

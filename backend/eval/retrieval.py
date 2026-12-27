@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
 
 from backend.app_state import get_app_state
 from backend.discovery.router import make_router
+from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import LLMProvider, VectorStore
 from backend.provider_registry import ProviderRegistry
 
@@ -109,8 +110,14 @@ class _Roles:
         return self._utility
 
 
-async def run_cases(
-    cases: Sequence[EvalCase], vector_store: VectorStore, provider: LLMProvider, utility: LLMProvider, top_n: int
+async def run_cases(  # noqa: PLR0913 - the parts of the app under test, injected one by one
+    cases: Sequence[EvalCase],
+    vector_store: VectorStore,
+    provider: LLMProvider,
+    utility: LLMProvider,
+    top_n: int,
+    *,
+    paperless: PaperlessNGXClient | None = None,
 ) -> list[CaseResult]:
     """Run the cases one after another. Long-term memory is off so that runs are comparable."""
     recorder = _RecordingProvider(provider)
@@ -120,6 +127,7 @@ async def run_cases(
     state.vector_store = vector_store
     state.providers = cast("ProviderRegistry", _Roles(recorder, utility))
     state.memory_store = None
+    state.paperless_client = paperless
 
     transport = httpx.ASGITransport(app=app)
     # In-process calls to our own route, not to Paperless.

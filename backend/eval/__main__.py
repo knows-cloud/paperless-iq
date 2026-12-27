@@ -91,7 +91,16 @@ async def run_retrieval(cases_path: Path, out_dir: Path, top_n: int) -> int:
     """Print the table, write the JSON result. Returns 1 if any case failed."""
     cases = load_cases(cases_path)
     vector_store, provider, utility = await build_stack()
-    results = await run_cases(cases, vector_store, provider, utility, top_n)
+    try:
+        client = paperless_client()  # names the entity filters of follow-up cases
+    except ValueError as exc:
+        print(f"warning: {exc} Discovery runs without entity filters.", file=sys.stderr)
+        client = None
+    try:
+        results = await run_cases(cases, vector_store, provider, utility, top_n, paperless=client)
+    finally:
+        if client:
+            await client.aclose()
 
     now = datetime.now(UTC)
     report = {

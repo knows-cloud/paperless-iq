@@ -23,11 +23,25 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 3. **Memory retrieval** — facts from past conversations that match the (rewritten) question are fetched from the memory store and injected into the system prompt. Only facts above a relevance threshold are included.
 
-4. **Vector search** — the (rewritten) question is embedded and used to find the most relevant document chunks from your archive. The number of results, minimum score, and whether to use hybrid search are all configurable.
+4. **Vector search** — the (rewritten) question is embedded and used to find the most relevant document chunks from your archive; if the question asked for [search filters](#search-filters), matching documents come first. The number of results, minimum score, and whether to use hybrid search are all configurable.
 
 5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. It generates an answer with inline source citations.
 
 6. **Source citations** — every answer links to the documents it drew from. Citations appear inline in the answer and as a collapsible list below. Deep-links take you directly to the document in Paperless NGX.
+
+---
+
+## Search filters
+
+The query rewrite also reads filters from a follow-up question: correspondent, document type, tags and a range of document dates ("and the invoices from that company in 2025?").
+
+- Names must stand for an existing Paperless entity; small spelling differences are tolerated, and a correspondent may be given by its short name. A name that matches nothing, or more than one entity, is ignored. The model does not get the list of your entities, so a word that differs from your name for it (another language, a synonym) does not match.
+- Matching documents come first. If they do not fill the result list, other documents follow, so a wrong filter cannot empty the answer — but it does decide what the answer sees first.
+- With hybrid search and no reranker, [Min Score](#understanding-min-score) does not drop documents that match the filters.
+- The first question of a conversation has no filters, because it is not rewritten.
+- ChromaDB applies only correspondent and document type, see [[Vector-Stores#search-filters-in-discovery]].
+
+There is no setting for this. The server log names the filters applied (not their values).
 
 ---
 
@@ -99,6 +113,7 @@ All search tuning settings are applied **live** — no re-index required:
 
 **Practical advice:**
 - In hybrid mode, raising `min_score` trims lower-ranked candidates *relative to the query* — it doesn't demand more "absolutely" relevant matches. The top result is always ~1.0 even when nothing in the archive is relevant.
+- In hybrid mode without a reranker, it does not apply to documents matching a [search filter](#search-filters), so a follow-up does not lose them.
 - For genuine relevance gating, enable a reranker rather than chasing a higher `min_score`.
 - In dense-only mode, a threshold of `0.45` is already quite permissive (unrelated docs naturally score ~0.5).
 
@@ -151,6 +166,7 @@ docker compose exec paperless-iq python -m backend.eval retrieval \
 In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (defaults: `data/eval/discovery_cases.jsonl` and `data/eval/results/`). `--top-n` defaults to 5, the value the web page sends.
 
 - Each case costs at least one LLM call (two with `history`, for the query rewrite), plus embeddings and possibly reranking.
+- Correspondent, type and tag [filters](#search-filters) of follow-up cases need the entity names from Paperless, read with `PAPERLESS_URL` and `PAPERLESS_TOKEN` (set in the container). Without them the run warns and uses date filters only.
 - Long-term memory is off during a run, and the sessions the run creates are deleted. If a delete fails, the run goes on and logs a warning with the session ID; like any other session, that one can later be turned into long-term memories.
 - With the local Chroma store, run it while no indexing is running.
 

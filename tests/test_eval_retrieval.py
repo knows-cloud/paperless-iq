@@ -118,7 +118,7 @@ async def test_failed_session_delete_keeps_the_results(tmp_path, monkeypatch, ca
 
 async def test_failed_search_is_reported_per_case(tmp_path, monkeypatch, capsys, session_factory):
     class _BrokenStore:
-        async def query_chunks(self, text: str, top_n_chunks: int):
+        async def query_chunks(self, text: str, top_n_chunks: int, entity_filter: dict | None = None):
             raise RuntimeError("index unavailable")
 
     _use_stack(monkeypatch, _BrokenStore(), _FakeProvider())
