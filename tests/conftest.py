@@ -18,6 +18,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from hypothesis import HealthCheck, settings
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 # ---------------------------------------------------------------------------
 # Hypothesis settings profile
@@ -65,6 +66,20 @@ def _isolate_process_state():
     approval_queue._entity_cache.clear()
     approval_queue._entity_cache.update(entity_cache)
     keystore._CACHE = machine_key
+
+
+@pytest.fixture(autouse=True)
+def _no_real_database():
+    """Keep ``AsyncSessionLocal`` away from ./data/paperless_iq.db.
+
+    Every text analysis reads it. Each session gets an empty database without tables, as on
+    a fresh checkout; tests that need rows patch in their own factory.
+    """
+    from backend.database import AsyncSessionLocal, engine
+
+    AsyncSessionLocal.configure(bind=create_async_engine("sqlite+aiosqlite://", poolclass=NullPool))
+    yield
+    AsyncSessionLocal.configure(bind=engine)
 
 
 # ---------------------------------------------------------------------------

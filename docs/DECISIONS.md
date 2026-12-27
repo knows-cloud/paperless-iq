@@ -624,5 +624,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Limits:** Without smart entity selection there are no neighbours, so only the current correspondent or type relates a row. Titles and custom field values of other documents reach the prompt, as with the similar-document examples (D-47). Rejections are left out (D-50). The effect on suggestion quality is not measured.
 
-**Rule:** Never offer an entity from a correction that is excluded or no longer exists in Paperless, or it comes back after a merge.
+**Names:** Stored values keep what was typed in the queue. Before the exclusion check they are read as the Paperless name that differs at most in case (`name_matching.same_ignoring_case`), against the complete list, because approval files a typed name that way. Looser D-49 matches are not applied: a variant the user replaced is the correction. The database lookup for related rows ignores the case of ASCII letters only. A suggested or removed name that no longer exists is still shown.
+
+**Rule:** Never offer an entity from a correction (the value the user set) that is excluded or no longer exists in Paperless, or it comes back after a merge.
 

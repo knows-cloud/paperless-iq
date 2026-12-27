@@ -137,9 +137,44 @@ async def test_custom_fields_show_only_what_changed_with_option_labels(factory) 
 
 async def test_a_malformed_stored_value_does_not_break_the_analysis(factory) -> None:
     # Edits are not validated; an object cannot be looked up in the set of excluded names.
-    await _store(factory, _row(5, "tags", [{"a": 1}], []))
+    await _store(factory, _row(5, "title", "a", "b"), _row(5, "tags", [{"a": 1}], [], "bad"))
 
-    assert await _block([_neighbour(5)]) == []
+    assert await _block([_neighbour(5)]) == ['- title: suggested "a", user set "b"']
+
+
+async def test_entity_names_are_never_cut_but_titles_are(factory, monkeypatch: pytest.MonkeyPatch) -> None:
+    name, title = "n" * 130, "t" * 130
+    monkeypatch.setitem(_ID_MAPS, "correspondent", {1: name})
+    await _store(factory, _row(5, "correspondent", None, name), _row(5, "title", title, "x"))
+
+    assert await _block([_neighbour(5)]) == [
+        f'- title: suggested "{"t" * 120}", user set "x"',
+        f'- correspondent: suggested none, user set "{name}"',
+    ]
+
+
+async def test_typed_names_are_read_as_paperless_spells_them(factory) -> None:
+    await _store(
+        factory,
+        _row(5, "correspondent", None, "example ltd"),
+        _row(5, "tags", ["Alpha"], ["alpha"], "a"),  # only the case differs: no correction
+        _row(5, "tags", ["Hidden", "Beta"], [], "b"),
+        _row(5, "document_type", "letter", "Letter", "c"),
+    )
+    hints = {"tag": EntityHints(frozenset({"hidden"}))}
+
+    assert await _block([_neighbour(5)], hints=hints) == [
+        '- tags: user removed "beta"',
+        '- correspondent: suggested none, user set "Example Ltd"',
+    ]
+
+
+async def test_a_suggestion_stored_in_other_case_is_related(factory) -> None:
+    await _store(factory, _row(20, "correspondent", "example ltd", "Other Ltd"))
+
+    assert await _block([_neighbour(1, "Example Ltd")]) == [
+        '- correspondent: suggested "Example Ltd", user set "Other Ltd"'
+    ]
 
 
 async def test_unreadable_feedback_leaves_the_block_out(monkeypatch: pytest.MonkeyPatch) -> None:

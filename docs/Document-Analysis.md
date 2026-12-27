@@ -8,7 +8,7 @@ Paperless IQ analyses documents from your Paperless-NGX archive and produces str
 
 ```
 Document → Fetch OCR / render pages → Smart entity pre-selection
-         → Assemble prompt → LLM → Parse JSON
+         → Earlier corrections → Assemble prompt → LLM → Parse JSON
          → Apply creation policy → Queue suggestion
 ```
 
@@ -16,7 +16,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 2. **Smart entity pre-selection** — instead of sending your full list of tags, correspondents, and document types to the LLM (which can be hundreds of items), the vector store is queried for the most similar previously-indexed documents, using the first three chunks of the document's text (sender, subject) rather than the whole text. Those documents are listed in the prompt as ranked examples with their metadata and vote counts ("Correspondent Example Ltd: 7 of 10"), and their entities are offered, plus the most used ones as a fallback, keeping the LLM context tight and suggestions accurate. The document being analyzed is never one of them. Controlled by `similar_docs_count`, `similar_docs_min_score` and `frequency_fallback_count` in Settings. With [grooming](Grooming.md) enabled, offered entities carry their description and excluded ones are not offered.
 
-3. **Earlier corrections** — up to five of your latest changes to suggestions are listed in the prompt as "suggested X, user set Y". They come from the similar documents above, and from documents whose correspondent or document type matches the most frequent one among those or the one already on this document. Entities that were deleted, merged or excluded since are not offered again. There is nothing to set up; the list fills as you correct suggestions in the queue. Rejected and auto-applied suggestions do not count.
+3. **Earlier corrections** — up to five of your latest changes to suggestions are listed in the prompt as "suggested X, user set Y". They come from the similar documents above, and from documents whose correspondent or document type matches the most frequent one among those or the one already on this document. Values you set that name an entity deleted, merged or excluded since are not offered again. There is nothing to set up; the list fills as you correct suggestions in the queue. Rejected and auto-applied suggestions do not count.
 
 4. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
 

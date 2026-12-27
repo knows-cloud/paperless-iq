@@ -370,7 +370,7 @@ Lines: 464. Public: `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry
 
 The one way to compare entity names, for the creation policy and grooming (D-49).
 
-Lines: 109. Public: `normalise_name()`, `name_similarity()`, `resolve_to_existing()`
+Lines: 113. Public: `normalise_name()`, `name_similarity()`, `same_ignoring_case()`, `resolve_to_existing()`
 
 ## `backend/ollama_queue.py`
 
@@ -394,7 +394,7 @@ Lines: 342. Public: `next_page_url()`, `request_token()`, `find_users_as()`, `Pa
 
 Earlier corrections of the user on related documents in the analysis prompt (D-51).
 
-Lines: 120. Public: `past_corrections_block()`
+Lines: 148. Public: `past_corrections_block()`
 
 ## `backend/payload_backfill.py`
 
