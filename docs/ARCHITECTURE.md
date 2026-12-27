@@ -208,6 +208,7 @@ frontend/src/
 │       ├── constants.ts      # METADATA_FIELDS · LLM_MODEL_DEFAULTS · EMBED_MODEL_DEFAULTS
 │       ├── ConnectionTab.tsx
 │       ├── AIProviderTab.tsx
+│       ├── SearchQueryFields.tsx  # Overfetch, min score, Discovery top N (part of AIProviderTab)
 │       ├── PromptsFieldsTab.tsx
 │       ├── MetadataRulesTab.tsx
 │       ├── AutomationTab.tsx
