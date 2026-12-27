@@ -10,24 +10,6 @@ from uuid import uuid4
 
 from backend.models import MetadataSuggestion, iso_date
 
-# Fallback suffix used when native structured output is unavailable (e.g. old Ollama, custom models).
-# When output_schema is passed to the provider, this suffix is omitted.
-SYSTEM_SUFFIX = """
-Return ONLY a JSON object with these keys (omit keys you cannot determine):
-{
-  "title": "<string>",
-  "tags": ["<string>", ...],
-  "correspondent": "<string or null>",
-  "document_type": "<string or null>",
-  "storage_path": "<string or null>",
-  "created": "<date of the document as YYYY-MM-DD, or null>",
-  "custom_fields": {"<field_name>": "<value>", ...}
-}
-The "tags" list must be the COMPLETE desired set — include every tag you want on the document,
-both existing ones to keep and new ones to add. Current tags you omit will be removed.
-Do not include any explanation or markdown — only the raw JSON object.
-"""
-
 # Appended to every analysis prompt: Ollama does not show the schema to the model.
 NOTES_INSTRUCTION = """
 Also return "field_notes": one entry for every field you filled, as

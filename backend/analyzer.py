@@ -7,9 +7,10 @@ import logging
 import re
 from typing import Any
 
+from backend.analysis_prompt import build_analysis_prompt
 from backend.current_metadata import current_metadata_section
 from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
-from backend.llm_output import NOTES_INSTRUCTION, SYSTEM_SUFFIX, add_field_notes, build_output_schema, build_suggestion
+from backend.llm_output import add_field_notes, build_output_schema, build_suggestion
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
@@ -424,48 +425,6 @@ class DocumentAnalyzer:
 
         return "\n".join(lines)
 
-    def _build_prompt(
-        self,
-        template: str,
-        content: str,
-        entity_context: str,
-        field_instructions: str,
-        lang: str | None,
-        use_structured_output: bool,
-    ) -> str:
-        """Assemble the final prompt string from components.
-
-        When ``use_structured_output`` is True, the SYSTEM_SUFFIX (which
-        describes the expected JSON format) is omitted — the schema carries
-        that information instead.
-        """
-        context_parts = [p for p in (entity_context, field_instructions) if p]
-        context_block = "\n\n".join(context_parts)
-
-        lang_instruction = ""
-        if lang:
-            lang_instruction = (
-                f"\nIMPORTANT: All output values (title, tags, correspondent, document_type, "
-                f"storage_path, custom field values) MUST be in {lang}. "
-                f"Use {lang} language for all metadata values. "
-                f"Do NOT use English unless the original value is a proper noun or brand name.\n"
-            )
-
-        suffix = NOTES_INSTRUCTION if use_structured_output else SYSTEM_SUFFIX + NOTES_INSTRUCTION
-
-        if "{content}" in template:
-            combined_content = (context_block + "\n\n" + content) if context_block else content
-            return template.format(content=combined_content) + lang_instruction + suffix
-        else:
-            context_section = f"\n\n{context_block}" if context_block else ""
-            return (
-                template
-                + context_section
-                + f"\n\nDocument content:\n{content}\n"
-                + lang_instruction
-                + suffix
-            )
-
     async def analyze(self, document_id: int) -> MetadataSuggestion:
         """Run a full analysis for the given document ID.
 
@@ -506,13 +465,12 @@ class DocumentAnalyzer:
             include_content=False,
             custom_field_defs=self._custom_field_defs or None,
         )
-        prompt = self._build_prompt(
+        prompt = build_analysis_prompt(
             template=template,
             content=content,
             entity_context=entity_context,
             field_instructions=field_instructions,
             lang=self._config.target_language,
-            use_structured_output=True,
         )
 
         logger.info(

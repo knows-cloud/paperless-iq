@@ -18,11 +18,17 @@ Alembic environment configuration for async SQLAlchemy migrations.
 
 Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migrations_online()`
 
+## `backend/analysis_prompt.py`
+
+Assembly of the analysis prompt.
+
+Lines: 39. Public: `build_analysis_prompt()`
+
 ## `backend/analyzer.py`
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 635. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 593. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -346,7 +352,7 @@ Lines: 91. Public: `get_machine_key()`
 
 The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
 
-Lines: 210. Public: `build_output_schema()`, `build_suggestion()`, `add_field_notes()`
+Lines: 192. Public: `build_output_schema()`, `build_suggestion()`, `add_field_notes()`
 
 ## `backend/main.py`
 
