@@ -36,10 +36,10 @@ async def rewrite_question(
     Best effort: if the call or its reply is unusable, the question itself is returned.
     """
     lines = [f"[Earlier context]: {summary}"] if summary else []
-    lines.extend(f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:400]}" for h in history[-6:])
+    lines.extend(f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:400]}" for h in history)
     prompt = _REWRITE_PROMPT.format(conversation="\n".join(lines), question=question)
     try:
-        raw = await asyncio.wait_for(provider.complete(prompt, 200, output_schema=_REWRITE_SCHEMA), timeout=timeout)
+        raw = await asyncio.wait_for(provider.complete(prompt, 1000, output_schema=_REWRITE_SCHEMA), timeout=timeout)
         reply = _parse_llm_response(raw)
         # Valid JSON need not be an object, whatever the annotation says.
         query = reply.get("search_query") if isinstance(reply, dict) else None  # pyright: ignore[reportUnnecessaryIsInstance]

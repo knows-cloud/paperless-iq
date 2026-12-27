@@ -95,6 +95,19 @@ async def test_follow_up_is_rewritten_although_the_raw_question_would_find_hits(
     assert provider.messages[-1]["content"].endswith("Question: And the notice period?")
 
 
+async def test_rewrite_sees_the_oldest_exchange_of_a_full_window(session_factory):
+    turns = [
+        {"role": role, "content": f"{role} turn {exchange}"}
+        for exchange in range(1, 5)
+        for role in ("user", "assistant")
+    ]
+    provider = _Provider(f'{{"search_query": "{_REWRITTEN}"}}')
+
+    await _ask(provider, history=turns)
+
+    assert "user turn 1" in provider.completions[0][0]
+
+
 async def test_stored_session_counts_as_history(session_factory):
     async with session_factory() as db:
         db.add(ConversationSessionORM(id="s1", turns=_HISTORY, summary="Talked about insurance."))

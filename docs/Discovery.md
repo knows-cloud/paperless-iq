@@ -19,7 +19,7 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 1. **Session** — each conversation is a server-side session. Open a new session to start fresh; resume an existing one to continue where you left off.
 
-2. **Query rewrite** — every follow-up question (the conversation already has earlier turns) is first turned into a standalone search query with one LLM call, so "when does that expire?" searches for the contract you were talking about. The call uses the last 6 turns and the summary of older ones; it uses the **Utility model** ([[Settings#llm]]) if one is set. The first question of a conversation is searched as typed, without this call. If the call fails or its reply is unusable, the question is searched as typed. The answer is always generated for your own wording.
+2. **Query rewrite** — every follow-up question (the conversation already has earlier turns) is first turned into a standalone search query with one LLM call, so "when does that expire?" searches for the contract you were talking about. The call sees the same recent turns and summary of older ones as the answer; it uses the **Utility model** ([[Settings#llm]]) if one is set. The first question of a conversation is searched as typed, without this call. If the call fails or its reply is unusable, the question is searched as typed. The answer is always generated for your own wording.
 
 3. **Memory retrieval** — facts from past conversations that match the (rewritten) question are fetched from the memory store and injected into the system prompt. Only facts above a relevance threshold are included.
 
