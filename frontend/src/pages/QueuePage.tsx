@@ -409,7 +409,8 @@ export default function QueuePage() {
                 };
                 return (
                   <Tabs.Panel key={id} value={id}>
-                    {/* Per-suggestion actions */}
+                    {/* Locked during a bulk run, which sends the values it started with. Tag badges are no form controls: see onChange. */}
+                    <Box component="fieldset" disabled={bulk.isPending} m={0} p={0} miw={0} style={{ border: "none" }}>
                     <Group gap="xs" mb="sm" wrap="wrap">
                       <Text size="xs" c="dimmed">
                         {evidence
@@ -467,7 +468,7 @@ export default function QueuePage() {
                 addOnly={groomingAddOnly}
                 allTags={(tagsQ.data ?? []).map((t: PaperlessEntity) => t.name)}
                 mark={mark("tags")}
-                onChange={next => setTagOverrides(prev => ({ ...prev, [id]: next }))}
+                onChange={next => { if (!bulk.isPending) setTagOverrides(prev => ({ ...prev, [id]: next })); }}
               />
 
               <Box>
@@ -522,13 +523,11 @@ export default function QueuePage() {
                 />
               )}
               <Group gap="xs">
-                <Button size="sm" disabled={bulk.isPending}
-                  onClick={() => approve.mutate({ id, item, docId: item.document_id, includeCurrentByDefault: groomingAddOnly })}
-                  loading={approve.isPending && approve.variables?.id === id}>
+                <Button size="sm" loading={approve.isPending && approve.variables?.id === id}
+                  onClick={() => approve.mutate({ id, item, docId: item.document_id, includeCurrentByDefault: groomingAddOnly })}>
                   {t("common.approve")}
                 </Button>
-                <Button size="sm" variant="default" disabled={bulk.isPending}
-                  onClick={() => reject.mutate(id)}
+                <Button size="sm" variant="default" onClick={() => reject.mutate(id)}
                   loading={reject.isPending && reject.variables === id}>
                   {t("common.reject")}
                 </Button>
@@ -539,6 +538,7 @@ export default function QueuePage() {
                 </Text>
               )}
             </Box>
+                    </Box>
                   </Tabs.Panel>
                 );
               })}

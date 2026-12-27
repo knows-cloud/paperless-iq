@@ -46,7 +46,7 @@
   "queue.bulkConfirm": "Aprobar {count}",
   "queue.bulkDetail": "Sugerencias valoradas como seguras en todos los campos: {count}. Solo se aprueban los documentos mostrados en esta página, cada uno con la pestaña abierta. Se escribe en Paperless-NGX.",
   "queue.bulkFailed": "Aprobaciones fallidas: {count}.",
-  "queue.bulkIncludeRest": "Aprobar también las demás: {count} (dudosas, editadas, que cambian el texto del documento o quitan todas las etiquetas)",
+  "queue.bulkIncludeRest": "Aprobar también las demás: {count} (inciertas, editadas, que cambian el texto del documento, que quitan todas las etiquetas o con campos personalizados, en cuyo caso aprobar puede eliminar otros campos personalizados)",
   "queue.confidenceLow": "Poco seguro",
   "queue.confidenceMedium": "Seguridad media",
   "queue.confidenceNone": "Sin valorar",

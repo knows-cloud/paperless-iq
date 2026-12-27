@@ -99,7 +99,7 @@ export function useBulkApprove(send: (target: ApproveArgs) => Promise<unknown>) 
         try {
           await send(target);
         } catch (err: unknown) {
-          errors.push((err as Error).message);
+          errors.push(`#${target.docId}: ${(err as Error).message}`);
         }
       }
       return errors;

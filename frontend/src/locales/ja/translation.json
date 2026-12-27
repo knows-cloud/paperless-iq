@@ -46,7 +46,7 @@
   "queue.bulkConfirm": "{count} 件を承認",
   "queue.bulkDetail": "すべての項目の確信度が高い提案：{count}。このページに表示されている文書のみが、開いているタブの内容で承認されます。Paperless-NGX に書き込まれます。",
   "queue.bulkFailed": "失敗した承認：{count} 件。",
-  "queue.bulkIncludeRest": "その他も承認する：{count}（不確か、編集済み、文書テキストを変更する、またはすべてのタグを削除する提案）",
+  "queue.bulkIncludeRest": "その他も承認する：{count}（不確か、編集済み、文書テキストを変更する、すべてのタグを削除する、またはカスタムフィールドを含む提案。承認すると他のカスタムフィールドが削除される場合があります）",
   "queue.confidenceLow": "確信度：低",
   "queue.confidenceMedium": "確信度：中",
   "queue.confidenceNone": "未評価",

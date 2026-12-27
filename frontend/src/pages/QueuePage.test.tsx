@@ -194,6 +194,37 @@ describe("QueuePage bulk approve", () => {
     expect(approvedIds()).toEqual(["sure", "unsure", "unrated", "content", "wipes", "old"]);
   });
 
+  // Paperless drops the custom fields a PATCH leaves out, and an empty one is cleared.
+  it("leaves every suggestion with custom fields to the opt-in", async () => {
+    await loadQueue(
+      rated("sure", 1),
+      rated("filled", 2, { "cf:Reference": "high" }, { custom_fields: { Reference: "A1" } }),
+      rated("empty", 3, {}, { custom_fields: { Reference: null } }),
+    );
+    await bulkApprove(1);
+
+    expect(approvedIds()).toEqual(["sure"]);
+  });
+
+  it("locks the cards while a run is going, so no edit is lost", async () => {
+    let finish = () => {};
+    vi.mocked(api.approveItem).mockReturnValueOnce(
+      new Promise(resolve => { finish = () => resolve({} as Awaited<ReturnType<typeof api.approveItem>>); }),
+    );
+    await loadQueue(rated("a", 1), rated("b", 2));
+    const title = screen.getByDisplayValue("Sample b");
+    click(i18n.t("queue.bulkApprove"));
+    click(i18n.t("queue.bulkConfirm", { count: "2" }));
+
+    await waitFor(() => expect(title.matches(":disabled")).toBe(true));
+    const second = within(screen.getAllByRole("tabpanel")[1]);
+    fireEvent.click(second.getByText("added"));
+    expect(second.queryByText("added")).not.toBeNull();
+
+    finish();
+    await waitFor(() => expect(title.matches(":disabled")).toBe(false));
+  });
+
   it("leaves a card the user edited to the opt-in", async () => {
     await loadQueue(rated("sure", 1), rated("edited", 2));
     fireEvent.change(screen.getByDisplayValue("Sample edited"), { target: { value: "Changed" } });

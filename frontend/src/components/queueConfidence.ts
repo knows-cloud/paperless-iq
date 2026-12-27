@@ -68,5 +68,7 @@ export interface BulkState {
 export function isSafeForBulk(raw: Raw, { edited, writesContent, currentTags }: BulkState): boolean {
   // An empty tag list removes all tags, and there is no rating for it.
   const wipesTags = isEmpty(raw.tags) && currentTags?.length !== 0;
-  return !edited && !writesContent && !wipesTags && isAllHigh(raw);
+  // Paperless deletes the custom fields an approval leaves out and clears the empty ones.
+  const touchesCustomFields = Object.keys((raw.custom_fields as Raw | null | undefined) ?? {}).length > 0;
+  return !edited && !writesContent && !wipesTags && !touchesCustomFields && isAllHigh(raw);
 }

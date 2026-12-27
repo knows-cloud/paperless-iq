@@ -66,11 +66,13 @@ The **Queue** page lists every pending suggestion. For each document you can:
 - **Approve** — writes the suggestion back to Paperless NGX via its API and records an audit entry
 - **Reject** — dismisses the suggestion without touching Paperless
 
+**Custom fields:** if a suggestion has custom fields, approving it (also in bulk or with auto-apply) removes the document's custom fields that the suggestion does not name, and clears those with an empty value. Check the card against the document before you approve.
+
 **Confidence:** a field rated `medium` or `low` is marked, as is a value the model did not rate. Where the model quoted the document, hover, focus or tap the mark to read the quote (for `high` fields the mark is called *Source*). The mark disappears once you change the value. A suggestion without any rating (grooming, or analysed before ratings existed) says so once. **Only uncertain** hides the documents whose suggestions are rated `high` in every field.
 
 **Suggestion stacking:** if the same document is analysed more than once, all suggestions are shown as tabs ordered chronologically (newest first and active). Changed fields are highlighted so you can see exactly what differs between runs. Approving one tab supersedes the others.
 
-**Bulk approve:** approves the documents shown on the page, each with its open tab, after a confirmation. By default it takes only suggestions rated `high` in every field. The others need the switch in the confirmation, which is off each time: uncertain or unrated ones, cards you changed (fields, tags or a vision run), suggestions that would overwrite the document text, and suggestions that would remove all tags. The queue shows 20 suggestions at a time; the next ones appear after approval.
+**Bulk approve:** approves the documents shown on the page, each with its open tab, after a confirmation. By default it takes only suggestions rated `high` in every field. The others need the switch in the confirmation, which is off each time: uncertain or unrated ones, cards you changed (fields, tags or a vision run), suggestions that would overwrite the document text, suggestions that would remove all tags, and suggestions with custom fields. A grooming suggestion that only adds tags is left out altogether while the document's current tags are not loaded. The cards are locked while the approvals run. The queue shows 20 suggestions at a time; the next ones appear after approval.
 
 **Accepted unchanged:** the Processing page shows, per field, the share of approved suggestions you kept as they were (all custom fields count as one field). Rejected suggestions, auto-apply and grooming suggestions are not counted. Counting starts with the first approval after the upgrade. The suggested and applied values stay in Paperless IQ's database and are not removed by the audit-log retention.
 
