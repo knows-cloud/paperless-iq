@@ -4,13 +4,13 @@ import {
   Title, Paper, Text, Group, Stack, Badge, Button, TextInput,
   Box, Alert, Anchor, Loader, Switch, Tabs,
 } from "@mantine/core";
-import { api, type PaperlessEntity, type PaperlessCustomField, type VisionAnalysisResult } from "../api";
+import { api, type PaperlessEntity, type VisionAnalysisResult } from "../api";
 import TagInput from "../TagInput";
 import AutocompleteInput from "../AutocompleteInput";
-import CfNameEditor from "../CfNameEditor";
 import VisionAnalysisFlow from "../VisionAnalysisFlow";
 import { ContentDiffModal } from "../components/ContentDiffModal";
 import { EvidenceRow, isAddOnly, parseEvidence } from "../components/GroomingEvidence";
+import { QueueCustomFields } from "../components/QueueCustomFields";
 import { useTranslation } from "react-i18next";
 
 // Fields compared to collapse identical suggestions and flag what differs.
@@ -48,7 +48,6 @@ export default function QueuePage() {
 
   const corrNames = useMemo(() => new Set((corrsQ.data ?? []).map((c: PaperlessEntity) => c.name.toLowerCase())), [corrsQ.data]);
   const dtNames = useMemo(() => new Set((dtQ.data ?? []).map((d: PaperlessEntity) => d.name.toLowerCase())), [dtQ.data]);
-  const cfNames = useMemo(() => new Set((cfQ.data ?? []).map((c: PaperlessCustomField) => c.name.toLowerCase())), [cfQ.data]);
 
   const [edits, setEdits] = useState<Record<string, QueueItem>>({});
   // tagOverrides[suggestionId][tagName] = true (force keep/add) | false (force remove)
@@ -396,8 +395,6 @@ export default function QueuePage() {
                 const id = item.id;
                 const isNewCorr = item.correspondent ? !corrNames.has(item.correspondent.toLowerCase()) : false;
                 const isNewDt = item.document_type ? !dtNames.has(item.document_type.toLowerCase()) : false;
-                const cfEntries = Object.entries(item.custom_fields ?? {});
-                const isNewCf = (name: string) => !cfNames.has(name.toLowerCase());
                 const currentTags = existingTagsMap[item.document_id] ?? [];
                 const suggestedTags = item.tags;
                 const overrides = tagOverrides[id] ?? {};
@@ -561,64 +558,12 @@ export default function QueuePage() {
                 onChange={e => updateField(id, raw, "created", e.target.value || null)}
               />
 
-              {cfEntries.length > 0 && (
-                <Box>
-                  <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.customFields")} {varyMark("custom_fields")}</Text>
-                  {cfEntries.map(([key, val]) => {
-                    const cf = (cfQ.data ?? []).find(
-                      (c: PaperlessCustomField) => c.name === key
-                    );
-                    const displayValue =
-                      cf?.data_type === "select"
-                        ? cf.extra_data?.select_options?.find(
-                            (option: { id?: string; label?: string }) =>
-                              String(option.id) === String(val)
-                          )?.label ?? val
-                        : val;
-
-                    return (
-                    <CfNameEditor
-                      key={key}
-                      name={key}
-                      value={displayValue}
-                      isNew={isNewCf(key)}
-                      suggestions={(cfQ.data ?? []).map((c: PaperlessCustomField) => c.name)}
-                      dataType={cf?.data_type}
-                      options={cf?.extra_data?.select_options}
-                      onRename={newName => {
-                        if (!newName || newName === key) return;
-
-                        const cf = { ...item.custom_fields };
-                        const v = cf[key];
-                        delete cf[key];
-                        cf[newName] = v;
-                        updateField(id, raw, "custom_fields", cf);
-                      }}
-                      onChangeValue={v => {
-                        const cf = { ...item.custom_fields };
-
-                        const field = cfQ.data?.find(
-                          (c: PaperlessCustomField) => c.name === key
-                        );
-
-                        if (field?.data_type === "select") {
-                          cf[key] = v;
-                        } else {
-                          cf[key] = v || null;
-                        }
-
-                        updateField(id, raw, "custom_fields", cf);
-                      }}
-                      onRemove={() => {
-                        const cf = { ...item.custom_fields };
-                        delete cf[key];
-                        updateField(id, raw, "custom_fields", cf);
-                      }}
-                    />
-                  );
-                })}
-                </Box>
-              )}
+              <QueueCustomFields
+                values={item.custom_fields}
+                definitions={cfQ.data ?? []}
+                mark={varyMark("custom_fields")}
+                onChange={next => updateField(id, raw, "custom_fields", next)}
+              />
             </Stack>
 
             {/* Approve / Reject */}

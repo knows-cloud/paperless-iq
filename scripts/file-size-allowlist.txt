@@ -8,7 +8,7 @@
 606 backend/routers/system.py
 461 frontend/src/pages/DiscoveryPage.tsx
 735 frontend/src/pages/LibraryPage.tsx
-674 frontend/src/pages/QueuePage.tsx
+619 frontend/src/pages/QueuePage.tsx
 773 frontend/src/pages/SettingsPage.tsx
 412 frontend/src/pages/firefly/AutomationTab.tsx
 597 frontend/src/pages/firefly/PlanningTab.tsx
