@@ -29,6 +29,7 @@ from backend.vector_factory import make_vector_store
 _RECORDED_SETTINGS = {
     "llm_provider",
     "llm_model",
+    "utility_model",
     "embed_provider",
     "embedding_model",
     "vector_store_backend",
@@ -72,8 +73,8 @@ _SUGGESTION_SETTINGS = {
 }
 
 
-async def build_stack() -> tuple[VectorStore, LLMProvider]:
-    """Vector store and chat provider as configured in the settings database."""
+async def build_stack() -> tuple[VectorStore, LLMProvider, LLMProvider]:
+    """Vector store, chat and utility provider as configured in the settings database."""
     await _settings_svc.load_from_db()
     config = _settings_svc.config
     providers = build_providers(config, get_machine_key())
@@ -83,14 +84,14 @@ async def build_stack() -> tuple[VectorStore, LLMProvider]:
     vector_store = make_vector_store(config, embed_provider, config.embed_concurrency, providers)
     if vector_store is None:
         raise ValueError("No vector store is configured.")
-    return vector_store, providers.for_llm()
+    return vector_store, providers.for_llm(), providers.for_utility()
 
 
 async def run_retrieval(cases_path: Path, out_dir: Path, top_n: int) -> int:
     """Print the table, write the JSON result. Returns 1 if any case failed."""
     cases = load_cases(cases_path)
-    vector_store, provider = await build_stack()
-    results = await run_cases(cases, vector_store, provider, top_n)
+    vector_store, provider, utility = await build_stack()
+    results = await run_cases(cases, vector_store, provider, utility, top_n)
 
     now = datetime.now(UTC)
     report = {
@@ -123,7 +124,7 @@ async def run_suggestions(count: int, out_dir: Path) -> int:
     """Print the table, write the JSON result. Returns 1 if an analysis or a similarity search failed."""
     client = paperless_client()
     try:
-        vector_store, provider = await build_stack()
+        vector_store, provider, _ = await build_stack()
         config = _settings_svc.config
         if config.inbox_tag_id is None:
             print("warning: no inbox tag is configured, so every document counts as curated", file=sys.stderr)

@@ -280,10 +280,11 @@ flowchart TD
 flowchart TD
     Ask["POST /api/discover\n{question, session_id?}"] --> Session["get_or_create ConversationSession"]
     Session --> History{"Has prior\nhistory?"}
-    History -->|Yes| Reform["LLM reformulates question\n→ standalone search query"]
-    History -->|No| Search
-    Reform --> Search["VectorStore.query()\n→ source chunks"]
-    Session --> Memories["MemoryStore.find_relevant()\n→ inject into system prompt"]
+    History -->|Yes| Reform["Utility model rewrites question\n→ standalone search query"]
+    History -->|No| Query["search query"]
+    Reform --> Query
+    Query --> Search["VectorStore.query_chunks()\n→ source chunks"]
+    Query --> Memories["MemoryStore.query()\n→ inject into system prompt"]
     Memories & Search --> Chat["LLMProvider.chat()\nsystem prompt + history turns + fresh context"]
     Chat --> Return["Return {answer, sources[]}"]
     Return --> Append["Append turn to session.turns"]

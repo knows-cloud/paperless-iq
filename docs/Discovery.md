@@ -9,8 +9,8 @@ Discovery lets you ask natural-language questions about your document archive an
 ### Per-question flow
 
 ```
-Question → (Reformulate if follow-up) → Vector search
-         → Retrieve relevant memories
+Question → (Rewrite if follow-up) → Retrieve relevant memories
+         → Vector search
          → LLM call with context + history
          → Answer + source citations
          → Append turn to session
@@ -19,11 +19,11 @@ Question → (Reformulate if follow-up) → Vector search
 
 1. **Session** — each conversation is a server-side session. Open a new session to start fresh; resume an existing one to continue where you left off.
 
-2. **Query reformulation** — follow-up questions like "when does that expire?" are rewritten into standalone search queries before hitting the vector store, so retrieval stays accurate even deep in a conversation. Only triggered when there is prior conversation history.
+2. **Query rewrite** — every follow-up question (the conversation already has earlier turns) is first turned into a standalone search query with one LLM call, so "when does that expire?" searches for the contract you were talking about. The call sees the same recent turns and summary of older ones as the answer; it uses the **Utility model** ([[Settings#llm]]) if one is set. The first question of a conversation is searched as typed, without this call. If the call fails or its reply is unusable, the question is searched as typed. The answer is always generated for your own wording.
 
-3. **Vector search** — the (possibly reformulated) query is embedded and used to find the most relevant document chunks from your archive. The number of results, minimum score, and whether to use hybrid search are all configurable.
+3. **Memory retrieval** — facts from past conversations that match the (rewritten) question are fetched from the memory store and injected into the system prompt. Only facts above a relevance threshold are included.
 
-4. **Memory retrieval** — relevant facts from past conversations are fetched from the memory store and injected into the system prompt. Only facts above a relevance threshold are included.
+4. **Vector search** — the (rewritten) question is embedded and used to find the most relevant document chunks from your archive. The number of results, minimum score, and whether to use hybrid search are all configurable.
 
 5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. It generates an answer with inline source citations.
 
@@ -53,7 +53,7 @@ When you close a session, Paperless IQ extracts memorable facts from the full co
 
 **Deduplication:** each new fact is compared against existing memories by cosine similarity. If a near-duplicate already exists (distance ≤ 0.08), it updates the existing memory rather than adding a copy.
 
-**Injection:** at the start of every new session, memories relevant to the current query are semantically retrieved and injected into the system prompt. The model starts each conversation with prior context from day one.
+**Injection:** with every question, memories relevant to it (for a follow-up: to the rewritten question) are semantically retrieved and injected into the system prompt. The model starts each conversation with prior context from day one.
 
 **Management:** go to **Settings → Memories** to see every stored fact. You can edit, delete, or clear all memories. A global toggle (`memory_enabled`) enables or disables the entire feature.
 
@@ -150,7 +150,7 @@ docker compose exec paperless-iq python -m backend.eval retrieval \
 
 In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (defaults: `data/eval/discovery_cases.jsonl` and `data/eval/results/`). `--top-n` defaults to 5, the value the web page sends.
 
-- Each case costs at least one LLM call, plus embeddings and possibly reranking.
+- Each case costs at least one LLM call (two with `history`, for the query rewrite), plus embeddings and possibly reranking.
 - Long-term memory is off during a run, and the sessions the run creates are deleted. If a delete fails, the run goes on and logs a warning with the session ID; like any other session, that one can later be turned into long-term memories.
 - With the local Chroma store, run it while no indexing is running.
 
@@ -166,7 +166,7 @@ A table on stdout (case numbers and figures only, no questions or titles) and a 
 | `correct_citation` | Share of cases where the answer cites at least one expected document |
 | `errors` | Cases whose request failed; they count as misses, and the exit code is 1 |
 
-Retrieval figures repeat on an unchanged index unless an LLM is involved in retrieval (LLM reranking, query reformulation). Answers, and with them `correct_citation`, vary between runs.
+Retrieval figures repeat on an unchanged index unless an LLM is involved in retrieval (LLM reranking, the query rewrite of cases with `history`). Answers, and with them `correct_citation`, vary between runs.
 
 ---
 

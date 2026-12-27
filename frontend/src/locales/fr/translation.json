@@ -277,6 +277,8 @@
   "aiProvider.context.divider": "Contexte",
   "aiProvider.contextWindow.label": "Fenêtre de contexte (caractères)",
   "aiProvider.contextWindow.description": "Nombre maximal de caractères envoyés au LLM. Par défaut : 128 000.",
+  "aiProvider.utilityModel.description": "Modèle facultatif, généralement plus petit, du même fournisseur pour de courts appels auxiliaires, comme la reformulation des questions de suivi dans Discovery. Vide : le modèle ci-dessus.",
+  "aiProvider.utilityModel.label": "Modèle utilitaire",
   "aiProvider.visionThreshold.label": "Seuil d’avertissement de pages vision",
   "aiProvider.visionDpi.tip": "Résolution de rendu des pages du document en images avant l'analyse du document complet. Plus élevé = texte plus net (meilleure transcription) mais images plus grandes et plus de tokens. 150 est un bon compromis ; montez à ~200 pour un texte dense/petit.",
   "aiProvider.visionDpi.label": "DPI de rendu (vision)",

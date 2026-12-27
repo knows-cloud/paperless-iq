@@ -358,6 +358,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 |----------|---------|---------|
 | `PIQ_LLM_PROVIDER` | `ollama` | `ollama` · `anthropic` · `openai` · `bedrock` |
 | `PIQ_LLM_MODEL` | `llama3` | Model name (provider-specific) |
+| `PIQ_UTILITY_MODEL` | — | Model for short helper calls (currently the Discovery query rewrite). Empty uses `PIQ_LLM_MODEL`. Same endpoint and credentials as the LLM provider. |
 | `PIQ_LLM_CREDENTIALS` | — | API key (Anthropic/OpenAI) or JSON credentials (Bedrock) |
 | `PIQ_OPENAI_BASE_URL` | — | Custom base URL for OpenAI-compatible APIs (e.g. LM Studio, Open WebUI). Overrides the default OpenAI endpoint. |
 | `PIQ_OLLAMA_URL` | `http://localhost:11434` | Ollama server URL |

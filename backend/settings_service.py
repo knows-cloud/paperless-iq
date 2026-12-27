@@ -111,6 +111,7 @@ _ENV_MAP: dict[str, tuple[str, type]] = {
     "ollama_url":                   ("PIQ_OLLAMA_URL", str),
     "openai_base_url":              ("PIQ_OPENAI_BASE_URL", str),
     "llm_timeout_seconds":          ("PIQ_LLM_TIMEOUT_SECONDS", int),
+    "utility_model":                ("PIQ_UTILITY_MODEL", str),
     "vector_store_backend":        ("PIQ_VECTOR_STORE_BACKEND", str),
     "bedrock_kb_id":               ("PIQ_BEDROCK_KB_ID", str),
     "context_window_chars":        ("PIQ_CONTEXT_WINDOW_CHARS", int),

@@ -277,6 +277,8 @@
   "aiProvider.context.divider": "Kontext",
   "aiProvider.contextWindow.label": "Kontextfenster (Zeichen)",
   "aiProvider.contextWindow.description": "Maximale Zeichen die an das LLM gesendet werden. Standard: 128.000.",
+  "aiProvider.utilityModel.description": "Optionales, meist kleineres Modell desselben Anbieters für kurze Hilfsaufrufe, etwa das Umschreiben von Folgefragen in Discovery. Leer: das Modell oben.",
+  "aiProvider.utilityModel.label": "Hilfsmodell",
   "aiProvider.visionThreshold.label": "Vision Seiten-Warnschwellenwert",
   "aiProvider.visionDpi.tip": "Auflösung für das Rendern der Dokumentseiten als Bilder vor der Vollständige-Dokument-Analyse. Höher = schärferer Text (bessere Transkription), aber größere Bilder und mehr Tokens. 150 ist ein guter Mittelwert; für dichten/kleinen Text auf ~200 erhöhen.",
   "aiProvider.visionDpi.label": "Vision-Render-DPI",

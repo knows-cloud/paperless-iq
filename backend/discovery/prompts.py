@@ -1,5 +1,22 @@
 """Prompts of Discovery."""
 
+# The reply format is spelled out too: not every model is shown the schema (D-55).
+_REWRITE_PROMPT = (
+    "Rewrite the latest user question as a self-contained search query for a document archive. "
+    "Resolve references such as \"it\" or \"that contract\" from the conversation and keep the "
+    "language of the question. If the question already stands on its own, keep it as it is.\n"
+    'Reply with one JSON object: {{"search_query": "..."}}\n\n'
+    "Conversation:\n{conversation}\n\n"
+    "Latest question: {question}"
+)
+
+_REWRITE_SCHEMA = {
+    "type": "object",
+    "properties": {"search_query": {"type": "string"}},
+    "required": ["search_query"],
+    "additionalProperties": False,
+}
+
 _DISCOVERY_DEFAULT_SYSTEM_PROMPT = (
     "You are an expert document analyst helping a user research their personal document archive. "
     "Answer questions using ONLY the provided document excerpts — do not use outside knowledge.\n\n"

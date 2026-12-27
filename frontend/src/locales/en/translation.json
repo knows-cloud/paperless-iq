@@ -277,6 +277,8 @@
   "aiProvider.context.divider": "Context",
   "aiProvider.contextWindow.label": "Context Window (characters)",
   "aiProvider.contextWindow.description": "Maximum characters sent to the LLM. Default: 128,000.",
+  "aiProvider.utilityModel.description": "Optional, usually smaller model of the same provider for short helper calls, such as rewriting follow-up questions in Discovery. Empty: the model above.",
+  "aiProvider.utilityModel.label": "Utility model",
   "aiProvider.visionThreshold.label": "Vision Page Warning Threshold",
   "aiProvider.visionDpi.tip": "Resolution for rendering document pages to images before full-document analysis. Higher = sharper text (better transcription) but larger images and more tokens. 150 is a good balance; raise to ~200 for dense/small text.",
   "aiProvider.visionDpi.label": "Vision Render DPI",

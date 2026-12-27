@@ -1,0 +1,157 @@
+"""Discovery: a follow-up question is rewritten before memory retrieval and search (D-56)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from backend.app_state import get_app_state
+from backend.discovery.router import make_router
+from backend.models import PaperlessIQConfig
+from backend.orm_models import ConversationSessionORM
+from backend.provider_registry import ProviderRegistry
+from backend.settings_service import _settings_svc
+from backend.vectors import Candidate
+
+_HISTORY = [
+    {"role": "user", "content": "Show me the household insurance."},
+    {"role": "assistant", "content": "It is a contract with Example Insurance [1]."},
+]
+_REWRITTEN = "household insurance notice period"
+
+
+class _Store:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def query_chunks(self, text: str, top_n_chunks: int) -> list[Candidate]:
+        self.queries.append(text)
+        return [Candidate(document_id=1, chunk_index=0, title="Doc", passage="p", score=0.9)]
+
+
+class _Memory:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def query(self, text: str, top_n: int = 5) -> list[tuple[str, float]]:
+        self.queries.append(text)
+        return []
+
+
+class _Provider:
+    def __init__(self, reply: str | Exception) -> None:
+        self.reply = reply
+        self.completions: list[tuple[str, dict[str, Any] | None]] = []
+        self.messages: list[dict[str, str]] = []
+
+    async def complete(self, prompt: str, max_tokens: int, output_schema: dict[str, Any] | None = None) -> str:
+        self.completions.append((prompt, output_schema))
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+    async def chat(self, messages: list[dict[str, str]], max_tokens: int) -> str:
+        self.messages = messages
+        return "See [1]."
+
+
+@pytest.fixture
+def session_factory(db_engine, monkeypatch):
+    factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
+    monkeypatch.setattr("backend.discovery.router.AsyncSessionLocal", factory)
+    monkeypatch.setattr(_settings_svc.config, "memory_enabled", True)
+    return factory
+
+
+async def _ask(provider: _Provider, **body: Any) -> tuple[_Store, _Memory]:
+    app = FastAPI()
+    app.include_router(make_router(lambda _permission: lambda: None))
+    state = get_app_state(app)
+    store, memory = _Store(), _Memory()
+    state.vector_store = store
+    state.memory_store = memory
+    state.providers = {_settings_svc.config.llm_provider: provider}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/discover", json={"question": "And the notice period?", **body})
+    assert response.status_code == 200, response.text
+    return store, memory
+
+
+async def test_follow_up_is_rewritten_although_the_raw_question_would_find_hits(session_factory):
+    provider = _Provider(f'```json\n{{"search_query": "{_REWRITTEN}"}}\n```')
+
+    store, memory = await _ask(provider, history=_HISTORY)
+
+    assert store.queries == [_REWRITTEN]
+    assert memory.queries == [_REWRITTEN]
+    [(prompt, schema)] = provider.completions
+    assert "Example Insurance" in prompt and "And the notice period?" in prompt
+    assert schema is not None and schema["required"] == ["search_query"]
+    # The answer still gets the question as typed.
+    assert provider.messages[-1]["content"].endswith("Question: And the notice period?")
+
+
+async def test_rewrite_sees_the_oldest_exchange_of_a_full_window(session_factory):
+    turns = [
+        {"role": role, "content": f"{role} turn {exchange}"}
+        for exchange in range(1, 5)
+        for role in ("user", "assistant")
+    ]
+    provider = _Provider(f'{{"search_query": "{_REWRITTEN}"}}')
+
+    await _ask(provider, history=turns)
+
+    assert "user turn 1" in provider.completions[0][0]
+
+
+async def test_stored_session_counts_as_history(session_factory):
+    async with session_factory() as db:
+        db.add(ConversationSessionORM(id="s1", turns=_HISTORY, summary="Talked about insurance."))
+        await db.commit()
+    provider = _Provider(f'{{"search_query": "{_REWRITTEN}"}}')
+
+    store, _ = await _ask(provider, session_id="s1")
+
+    assert store.queries == [_REWRITTEN]
+    assert "Talked about insurance." in provider.completions[0][0]
+
+
+@pytest.mark.parametrize("body", [{}, {"session_id": "unknown"}])
+async def test_first_question_costs_no_rewrite_call(session_factory, body):
+    provider = _Provider(f'{{"search_query": "{_REWRITTEN}"}}')
+
+    store, memory = await _ask(provider, **body)
+
+    assert provider.completions == []
+    assert store.queries == memory.queries == ["And the notice period?"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "no JSON here",
+        '["a list"]',
+        '{"search_query": "  "}',
+        '{"search_query": 5}',
+        f'{{"search_query": "{"x" * 301}"}}',
+        RuntimeError("model unavailable"),
+    ],
+)
+async def test_unusable_rewrite_falls_back_to_the_question(session_factory, reply):
+    store, memory = await _ask(_Provider(reply), history=_HISTORY)
+
+    assert store.queries == memory.queries == ["And the notice period?"]
+
+
+@pytest.mark.parametrize(("utility_model", "expected"), [("", "big"), ("  ", "big"), ("small", "small")])
+def test_utility_role_uses_its_model_and_inherits_when_empty(utility_model, expected):
+    config = PaperlessIQConfig(llm_provider="ollama", llm_model="big", utility_model=utility_model)
+    registry = ProviderRegistry(config, "unused")
+
+    assert registry.for_utility()._model == expected
+    assert registry.for_utility() is registry.for_utility()
+    assert registry.for_llm()._model == "big"

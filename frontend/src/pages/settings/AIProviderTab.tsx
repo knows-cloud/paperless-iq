@@ -1,6 +1,7 @@
 import { Select, TextInput, PasswordInput, NumberInput, Paper, Text, Divider, Stack, Badge, Switch, Checkbox } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { InfoLabel } from "../../components/InfoLabel";
+import LlmModelFields from "./LlmModelFields";
 import {
   LLM_MODEL_DEFAULTS,
   EMBED_MODEL_DEFAULTS,
@@ -103,19 +104,11 @@ export function AIProviderTab({
               { value: "openai", label: "OpenAI" },
             ]}
           />
-          <TextInput
-            label={t("aiProvider.model.label")}
-            name="llm_model"
-            value={llmModel}
-            onChange={e => {
-              setLlmModel(e.target.value);
-              localStorage.setItem(`piq_llm_model_${selectedProvider}`, e.target.value);
-            }}
-            placeholder={
-              selectedProvider === "ollama"  ? t("aiProvider.model.placeholderOllama") :
-              selectedProvider === "bedrock" ? t("aiProvider.model.placeholderBedrock") :
-                                               t("aiProvider.model.placeholderOther")
-            }
+          <LlmModelFields
+            provider={selectedProvider}
+            llmModel={llmModel}
+            setLlmModel={setLlmModel}
+            utilityModel={String(s.utility_model ?? "")}
           />
 
           {selectedProvider === "ollama" && (
