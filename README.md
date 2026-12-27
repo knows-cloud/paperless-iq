@@ -401,6 +401,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 |----------|---------|---------|
 | `PIQ_SEARCH_OVERFETCH_MULTIPLIER` | `3` | Retrieve N× more candidates before filtering |
 | `PIQ_SEARCH_MIN_SCORE` | `0.0` | Minimum similarity score threshold |
+| `PIQ_DISCOVERY_TOP_N` | `8` | `1`–`50`. Discovery sends the model up to 2 × this many passages |
 | `PIQ_CHUNK_SIZE` | `1000` | Text chunk size for indexing |
 | `PIQ_CHUNK_OVERLAP` | `200` | Overlap between consecutive chunks |
 | `PIQ_CHUNK_STRATEGY` | `fixed` | Chunking strategy |
