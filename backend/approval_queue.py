@@ -27,6 +27,7 @@ from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import AuditLogORM, SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
 from backend.suggestion_feedback import SUGGESTION_FIELDS, record_approval, record_rejection
+from backend.suggestion_rows import orm_to_pydantic, pydantic_to_orm
 
 logger = logging.getLogger(__name__)
 
@@ -112,54 +113,6 @@ def _format_custom_field_value(value: Any, data_type: str) -> Any:
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _orm_to_pydantic(row: SuggestionORM) -> MetadataSuggestion:
-    """Convert a SuggestionORM row to a MetadataSuggestion Pydantic model."""
-    return MetadataSuggestion(
-        id=UUID(row.id),
-        document_id=row.document_id,
-        status=row.status,  # type: ignore[arg-type]
-        created_at=row.created_at,
-        title=row.title,
-        tags=row.tags or [],
-        correspondent=row.correspondent,
-        document_type=row.document_type,
-        storage_path=row.storage_path,
-        custom_fields=row.custom_fields or {},
-        llm_provider=row.llm_provider,
-        llm_model=row.llm_model,
-        analysis_mode=row.analysis_mode,  # type: ignore[arg-type]
-        prompt_used=row.prompt_used,
-        raw_llm_response=row.raw_llm_response,
-        extracted_content=row.extracted_content,
-        original_ocr_content=row.original_ocr_content,
-        evidence_json=row.evidence_json,
-    )
-
-
-def _pydantic_to_orm(suggestion: MetadataSuggestion) -> SuggestionORM:
-    """Convert a MetadataSuggestion Pydantic model to a SuggestionORM row."""
-    return SuggestionORM(
-        id=str(suggestion.id),
-        document_id=suggestion.document_id,
-        status=suggestion.status,
-        created_at=suggestion.created_at,
-        title=suggestion.title,
-        tags=suggestion.tags,
-        correspondent=suggestion.correspondent,
-        document_type=suggestion.document_type,
-        storage_path=suggestion.storage_path,
-        custom_fields=suggestion.custom_fields,
-        llm_provider=suggestion.llm_provider,
-        llm_model=suggestion.llm_model,
-        analysis_mode=suggestion.analysis_mode,
-        prompt_used=suggestion.prompt_used,
-        raw_llm_response=suggestion.raw_llm_response,
-        extracted_content=suggestion.extracted_content,
-        original_ocr_content=suggestion.original_ocr_content,
-        evidence_json=suggestion.evidence_json,
-    )
-
-
 def _value_to_str(value: Any) -> str | None:
     """Serialize a field value to a string for audit log storage."""
     if value is None:
@@ -212,15 +165,15 @@ class ApprovalQueueService:
                 "Suggestion %s already exists (status=%s); skipping duplicate enqueue.",
                 existing.id, existing.status,
             )
-            return _orm_to_pydantic(existing)
+            return orm_to_pydantic(existing)
 
         pending = suggestion.model_copy(update={"status": "pending"})
-        row = _pydantic_to_orm(pending)
+        row = pydantic_to_orm(pending)
         self._session.add(row)
         await self._session.commit()
         await self._session.refresh(row)
         logger.info("Enqueued suggestion %s for document %d.", row.id, row.document_id)
-        return _orm_to_pydantic(row)
+        return orm_to_pydantic(row)
 
     # ------------------------------------------------------------------
     # approve
@@ -371,7 +324,7 @@ class ApprovalQueueService:
         await self._session.commit()
         await self._session.refresh(row)
         logger.info("Approved suggestion %s for document %d.", row.id, row.document_id)
-        return _orm_to_pydantic(row)
+        return orm_to_pydantic(row)
 
     # ------------------------------------------------------------------
     # reject
@@ -402,7 +355,7 @@ class ApprovalQueueService:
             raise ValueError(f"Suggestion {suggestion_id} not found.")
         if row.status == "rejected":
             # Already rejected — no-op
-            return _orm_to_pydantic(row)
+            return orm_to_pydantic(row)
         if row.status == "approved":
             raise ValueError(
                 f"Suggestion {suggestion_id} is already 'approved'; cannot reject."
@@ -430,7 +383,7 @@ class ApprovalQueueService:
         await self._session.commit()
         await self._session.refresh(row)
         logger.info("Rejected suggestion %s for document %d.", row.id, row.document_id)
-        return _orm_to_pydantic(row)
+        return orm_to_pydantic(row)
 
     # ------------------------------------------------------------------
     # bulk operations
@@ -499,7 +452,7 @@ class ApprovalQueueService:
         count_result = await self._session.execute(count_query)
         total = count_result.scalar_one()
 
-        return [_orm_to_pydantic(r) for r in rows], total
+        return [orm_to_pydantic(r) for r in rows], total
 
     # ------------------------------------------------------------------
     # Internal: Paperless NGX write

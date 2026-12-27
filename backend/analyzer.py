@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
 
 from backend.current_metadata import current_metadata_section
 from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
+from backend.llm_output import SYSTEM_SUFFIX, build_output_schema, build_suggestion
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
@@ -25,23 +24,6 @@ logger = logging.getLogger(__name__)
 # Default context window (tokens ≈ chars/4); providers may override via config
 DEFAULT_CONTEXT_WINDOW_CHARS = 32_000
 
-# Fallback suffix used when native structured output is unavailable (e.g. old Ollama, custom models).
-# When output_schema is passed to the provider, this suffix is omitted.
-_SYSTEM_SUFFIX = """
-Return ONLY a JSON object with these keys (omit keys you cannot determine):
-{
-  "title": "<string>",
-  "tags": ["<string>", ...],
-  "correspondent": "<string or null>",
-  "document_type": "<string or null>",
-  "storage_path": "<string or null>",
-  "custom_fields": {"<field_name>": "<value>", ...}
-}
-The "tags" list must be the COMPLETE desired set — include every tag you want on the document,
-both existing ones to keep and new ones to add. Current tags you omit will be removed.
-Do not include any explanation or markdown — only the raw JSON object.
-"""
-
 # Phase-1 vision prompt: transcribe page images to text. Metadata is NOT requested
 # here — the assembled transcript is fed into the standard text analysis afterwards,
 # so vision and OCR analysis share one prompt and one entity-selection path.
@@ -51,80 +33,6 @@ _TRANSCRIBE_PROMPT = (
     "text), and numbers. Do not summarise, translate, or add commentary — output only "
     "the transcribed text."
 )
-
-
-def _build_output_schema(
-    include_content: bool = False,
-    custom_field_defs: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """Build a JSON Schema for the LLM output, used with native structured output APIs.
-
-    Nullable string fields use anyOf so providers that support it (Anthropic, OpenAI,
-    Ollama) return proper null values.  Custom fields are enumerated from
-    ``custom_field_defs`` so the schema stays Bedrock-compatible
-    (``additionalProperties: false`` required on all objects).
-    """
-    cf_properties: dict[str, Any] = {}
-    if custom_field_defs:
-        for cf in custom_field_defs:
-            field_name = cf["name"]
-            data_type = cf.get("data_type", "")
-
-            if data_type == "select":
-                options = (cf.get("extra_data") or {}).get("select_options", [])
-
-                option_labels = [
-                    option["label"]
-                    for option in options
-                    if option.get("label")
-                ]
-
-                cf_properties[field_name] = {
-                    "type": ["string", "null"],
-                    "description": (
-                        "Select field. The value MUST be one of the registered "
-                        "option labels, or null when no value is selected."
-                    ),
-                }
-
-                if option_labels:
-                    cf_properties[field_name]["enum"] = option_labels + [None]
-            else:
-                cf_properties[field_name] = {
-                    "type": ["string", "null"],
-                    "description": data_type,
-                }
-
-    properties: dict[str, Any] = {
-        "title": {"type": "string", "description": "Descriptive document title"},
-        "tags": {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": "Complete desired tag set — include every tag to keep plus new ones",
-        },
-        "correspondent": {"type": "string", "description": "Correspondent name, or omit if unknown"},
-        "document_type": {"type": "string", "description": "Document type name, or omit if unknown"},
-        "storage_path": {"type": "string", "description": "Storage path, or omit if unknown"},
-        "custom_fields": {
-            "type": "object",
-            "properties": cf_properties,
-            "additionalProperties": False,
-            "description": "Custom field values keyed by field name",
-        },
-    }
-
-    if include_content:
-        properties["content"] = {
-            "type": "string",
-            "description": "Full text extracted from the document images",
-        }
-
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": ["title", "tags"],
-        "additionalProperties": False,
-    }
 
 
 def resolve_prompt_template(
@@ -335,35 +243,6 @@ async def _apply_creation_policy(
     return suggestion
 
 
-def _build_suggestion(
-    document_id: int,
-    parsed: dict[str, Any],
-    llm_provider: str,
-    llm_model: str,
-    analysis_mode: str,
-    prompt_used: str,
-    raw_llm_response: str,
-) -> MetadataSuggestion:
-    """Construct a MetadataSuggestion from parsed LLM output."""
-    return MetadataSuggestion(
-        id=uuid4(),
-        document_id=document_id,
-        status="pending",
-        created_at=datetime.now(UTC),
-        title=parsed.get("title") or None,
-        tags=parsed.get("tags") or [],
-        correspondent=parsed.get("correspondent") or None,
-        document_type=parsed.get("document_type") or None,
-        storage_path=parsed.get("storage_path") or None,
-        custom_fields=parsed.get("custom_fields") or {},
-        llm_provider=llm_provider,
-        llm_model=llm_model,
-        analysis_mode=analysis_mode,  # type: ignore[arg-type]
-        prompt_used=prompt_used,
-        raw_llm_response=raw_llm_response,
-    )
-
-
 class DocumentAnalyzer:
     """
     Orchestrates a single document analysis run.
@@ -556,7 +435,7 @@ class DocumentAnalyzer:
     ) -> str:
         """Assemble the final prompt string from components.
 
-        When ``use_structured_output`` is True, the _SYSTEM_SUFFIX (which
+        When ``use_structured_output`` is True, the SYSTEM_SUFFIX (which
         describes the expected JSON format) is omitted — the schema carries
         that information instead.
         """
@@ -572,7 +451,7 @@ class DocumentAnalyzer:
                 f"Do NOT use English unless the original value is a proper noun or brand name.\n"
             )
 
-        suffix = "" if use_structured_output else _SYSTEM_SUFFIX
+        suffix = "" if use_structured_output else SYSTEM_SUFFIX
 
         if "{content}" in template:
             combined_content = (context_block + "\n\n" + content) if context_block else content
@@ -623,7 +502,7 @@ class DocumentAnalyzer:
         template = resolve_prompt_template(self._config, document_type_id)
         content = truncate_to_context_window(content, self._context_window_chars, document_id)
 
-        output_schema = _build_output_schema(
+        output_schema = build_output_schema(
             include_content=False,
             custom_field_defs=self._custom_field_defs or None,
         )
@@ -650,7 +529,7 @@ class DocumentAnalyzer:
 
         parsed = _parse_llm_response(raw_response, structured_output_attempted=True)
 
-        suggestion = _build_suggestion(
+        suggestion = build_suggestion(
             document_id=document_id,
             parsed=parsed,
             llm_provider=self._provider_name,
