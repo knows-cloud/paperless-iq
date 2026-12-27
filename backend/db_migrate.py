@@ -89,6 +89,7 @@ def _run_migrations_sync() -> None:
                 #   007 — firefly_proposals / firefly_category_rules
                 #   008 — firefly_counterparty_ignores
                 #   009 — firefly_automation_rules / firefly_automation_log
+                #   010 — suggestion_feedback
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables
@@ -129,6 +130,8 @@ def _run_migrations_sync() -> None:
                     baseline = "002"
                 else:
                     baseline = "001"
+                if baseline == "009" and "suggestion_feedback" in tables:
+                    baseline = "010"
                 # purge=True drops the orphan alembic_version row before stamping,
                 # so an unknown current revision can't block it.
                 command.stamp(cfg, baseline, purge=True)

@@ -2,7 +2,7 @@
 # Format: <lines> <path>. Lower a number when the file shrinks, drop the line once it
 # is within the limit. Never raise a number or add a file (D-40).
 793 backend/analyzer.py
-811 backend/approval_queue.py
+793 backend/approval_queue.py
 651 backend/firefly/planning.py
 1314 backend/grooming.py
 606 backend/routers/system.py

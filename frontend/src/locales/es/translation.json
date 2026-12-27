@@ -78,6 +78,8 @@
   "discovery.searching": "Buscando documentos y generando respuesta…",
   "discovery.sources": "Fuentes:",
   "discovery.ask": "Preguntar",
+  "processing.acceptedUnchanged": "Aceptado sin cambios",
+  "processing.acceptedUnchangedHint": "Por campo, la proporción de sugerencias aprobadas que dejaste tal cual. No se cuentan las sugerencias rechazadas, la aplicación automática ni el grooming.",
   "processing.title": "Canal de procesamiento",
   "processing.systemStatus": "Estado del sistema",
   "processing.llm": "LLM",

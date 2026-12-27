@@ -677,7 +677,7 @@ export const api = {
     body: JSON.stringify({ modified_after: date }),
   }),
   registerWebhook: () => request<{ detail: string; callback_url: string }>("/webhook/register", { method: "POST" }),
-  getTrackingStats: () => request<{ tracked_documents: number; suggestions_pending: number; suggestions_approved: number; suggestions_rejected: number }>("/tracking/stats"),
+  getTrackingStats: () => request<{ tracked_documents: number; suggestions_pending: number; suggestions_approved: number; suggestions_rejected: number; field_acceptance: Record<string, { reviewed: number; unchanged: number; rate: number }> }>("/tracking/stats"),
   resetTracking: () => request<{ cleared: number }>("/tracking/reset", { method: "POST" }),
   resetRejected: () => request<{ deleted_suggestions: number; cleared_tracking: number }>("/tracking/reset-rejected", { method: "POST" }),
   // Long-term memories

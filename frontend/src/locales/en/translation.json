@@ -78,6 +78,8 @@
   "discovery.searching": "Searching documents and generating answer…",
   "discovery.sources": "Sources:",
   "discovery.ask": "Ask",
+  "processing.acceptedUnchanged": "Accepted unchanged",
+  "processing.acceptedUnchangedHint": "Per field, the share of approved suggestions you kept as they were. Rejected suggestions, auto-apply and grooming are not counted.",
   "processing.title": "Processing Pipeline",
   "processing.systemStatus": "System Status",
   "processing.llm": "LLM",

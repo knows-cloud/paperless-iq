@@ -1,0 +1,108 @@
+"""What a user's approve or reject teaches: per-field feedback (D-50) and
+grooming dismissals (D-23)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.orm_models import GroomingDismissalORM, SuggestionFeedbackORM, SuggestionORM
+
+SUGGESTION_FIELDS = (
+    "title", "tags", "correspondent", "document_type", "storage_path", "custom_fields",
+)
+
+
+def _canonical(value: Any) -> Any:
+    """Comparable form of a field value: order-free, every kind of "empty" is None."""
+    if isinstance(value, dict):
+        value = {k: v for k, v in value.items() if v not in (None, "")}
+    elif isinstance(value, list):
+        value = sorted(value, key=str)
+    return None if value in ("", [], {}) else value
+
+
+def record_approval(
+    session: AsyncSession, row: SuggestionORM, suggested: dict[str, Any], change_source: str
+) -> None:
+    """Store suggested vs. applied values; ``row`` already carries the applied ones (no commit).
+
+    Auto-apply has no user behind it, so it says nothing about suggestion quality.
+    """
+    if change_source != "automation":
+        _record_fields(session, row, suggested, {f: getattr(row, f) for f in SUGGESTION_FIELDS})
+
+
+def record_rejection(session: AsyncSession, row: SuggestionORM) -> None:
+    """Store a deliberate rejection (no commit).
+
+    A rejected grooming suggestion is instead a permanent answer for the scan.
+    """
+    if row.analysis_mode == "grooming":
+        _record_grooming_dismissals(session, row)
+    else:
+        _record_fields(session, row, {f: getattr(row, f) for f in SUGGESTION_FIELDS}, None)
+
+
+def _record_fields(
+    session: AsyncSession,
+    row: SuggestionORM,
+    suggested: dict[str, Any],
+    applied: dict[str, Any] | None,
+) -> None:
+    """One row per field with a suggested or applied value; ``applied=None``: rejected.
+
+    Grooming suggestions are not analysis output, so they are left out.
+    """
+    if row.analysis_mode == "grooming":
+        return
+    for field in SUGGESTION_FIELDS:
+        before = suggested[field]
+        after = None if applied is None else applied[field]
+        if _canonical(before) is None and _canonical(after) is None:
+            continue
+        session.add(SuggestionFeedbackORM(
+            suggestion_id=row.id,
+            document_id=row.document_id,
+            field=field,
+            outcome="rejected" if applied is None else "approved",
+            suggested=before,
+            applied=after,
+            changed=None if applied is None else _canonical(before) != _canonical(after),
+        ))
+
+
+def _record_grooming_dismissals(session: AsyncSession, row: SuggestionORM) -> None:
+    """Add one GroomingDismissalORM per evidence action."""
+    try:
+        evidence = json.loads(row.evidence_json or "{}")
+    except (json.JSONDecodeError, TypeError):
+        return
+    for action in evidence.get("actions", []):
+        entity_id = action.get("entity_id")
+        if entity_id is None:
+            continue
+        session.add(GroomingDismissalORM(
+            entity_type=action.get("entity_type", ""),
+            entity_id=int(entity_id),
+            document_id=row.document_id,
+            action=action.get("action", ""),
+            other_entity_id=action.get("replacement_entity_id"),
+        ))
+
+
+async def field_acceptance(session: AsyncSession) -> dict[str, dict[str, float]]:
+    """Per field: how many approved values were reviewed and how many kept as suggested."""
+    fb = SuggestionFeedbackORM
+    result = await session.execute(
+        select(fb.field, func.count(), func.count().filter(fb.changed.is_(False)))
+        .where(fb.outcome == "approved")
+        .group_by(fb.field)
+    )
+    return {
+        field: {"reviewed": reviewed, "unchanged": unchanged, "rate": unchanged / reviewed}
+        for field, reviewed, unchanged in result
+    }

@@ -78,6 +78,8 @@
   "discovery.searching": "文書を検索し、回答を生成中…",
   "discovery.sources": "ソース：",
   "discovery.ask": "質問する",
+  "processing.acceptedUnchanged": "変更なしで承認",
+  "processing.acceptedUnchangedHint": "フィールドごとに、承認した提案のうち変更せずに採用した割合です。却下した提案、自動適用、グルーミングは含まれません。",
   "processing.title": "処理パイプライン",
   "processing.systemStatus": "システムステータス",
   "processing.llm": "LLM",

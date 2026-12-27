@@ -78,6 +78,8 @@
   "discovery.searching": "Recherche et génération de la réponse…",
   "discovery.sources": "Sources :",
   "discovery.ask": "Demander",
+  "processing.acceptedUnchanged": "Accepté sans modification",
+  "processing.acceptedUnchangedHint": "Par champ, la part des suggestions approuvées que vous avez conservées telles quelles. Les suggestions rejetées, l'application automatique et le grooming ne sont pas comptés.",
   "processing.title": "Pipeline de traitement",
   "processing.systemStatus": "État du système",
   "processing.llm": "LLM",
