@@ -61,7 +61,7 @@ def _line(
     return f"{field.replace('_', ' ')}: {_change(_quoted(before), _quoted(after))}"
 
 
-async def past_corrections_block(
+async def past_corrections_block(  # noqa: PLR0913, PLR0917 - data the analyzer has already loaded
     doc_meta: Mapping[str, Any],
     similar: Sequence[SimilarDocument],
     id_maps: Mapping[str, Mapping[int, str]],

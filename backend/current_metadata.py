@@ -11,12 +11,11 @@ from backend.models import PaperlessIQConfig
 def current_metadata_section(
     doc_meta: Mapping[str, Any],
     config: PaperlessIQConfig,
-    tags_id_map: Mapping[int, str],
-    corrs_id_map: Mapping[int, str],
-    doctypes_id_map: Mapping[int, str],
+    id_maps: Mapping[str, Mapping[int, str]],
     custom_field_defs: Sequence[Mapping[str, Any]],
 ) -> str:
     """What is assigned already, so the model can output the complete desired tag set."""
+    tags_id_map, corrs_id_map, doctypes_id_map = (id_maps[k] for k in ("tag", "correspondent", "document_type"))
     current_tag_ids: list[int] = doc_meta.get("tags") or []
     inbox_tag_id = config.inbox_tag_id
     current_tag_names = [

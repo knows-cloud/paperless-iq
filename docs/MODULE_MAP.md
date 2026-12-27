@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 758. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 756. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -58,7 +58,7 @@ Lines: 25. Public: `spawn()`
 
 The "Current metadata already on this document" prompt section.
 
-Lines: 64. Public: `current_metadata_section()`
+Lines: 63. Public: `current_metadata_section()`
 
 ## `backend/database.py`
 

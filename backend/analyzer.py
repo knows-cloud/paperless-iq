@@ -503,9 +503,7 @@ class DocumentAnalyzer:
 
         # Inject current document state so the LLM outputs the full desired set
         if doc_meta:
-            sections.append(current_metadata_section(
-                doc_meta, self._config, tags_id_map, corrs_id_map, doctypes_id_map, custom_field_defs
-            ))
+            sections.append(current_metadata_section(doc_meta, self._config, id_maps, custom_field_defs))
 
         return "\n\n".join(sections), all_tags, all_correspondents, all_document_types
 
