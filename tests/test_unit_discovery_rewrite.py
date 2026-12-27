@@ -27,9 +27,13 @@ _REWRITTEN = "household insurance notice period"
 class _Store:
     def __init__(self) -> None:
         self.queries: list[str] = []
+        self.filters: list[dict[str, Any] | None] = []
 
-    async def query_chunks(self, text: str, top_n_chunks: int) -> list[Candidate]:
+    async def query_chunks(
+        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+    ) -> list[Candidate]:
         self.queries.append(text)
+        self.filters.append(entity_filter)
         return [Candidate(document_id=1, chunk_index=0, title="Doc", passage="p", score=0.9)]
 
 
@@ -67,6 +71,11 @@ def session_factory(db_engine, monkeypatch):
     return factory
 
 
+class _Paperless:
+    async def entity_maps(self) -> dict[str, dict[int, str]]:
+        return {"correspondents": {1: "Example Insurance"}, "document_types": {}, "tags": {}}
+
+
 async def _ask(provider: _Provider, **body: Any) -> tuple[_Store, _Memory]:
     app = FastAPI()
     app.include_router(make_router(lambda _permission: lambda: None))
@@ -74,6 +83,7 @@ async def _ask(provider: _Provider, **body: Any) -> tuple[_Store, _Memory]:
     store, memory = _Store(), _Memory()
     state.vector_store = store
     state.memory_store = memory
+    state.paperless_client = _Paperless()
     state.providers = {_settings_svc.config.llm_provider: provider}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post("/api/discover", json={"question": "And the notice period?", **body})
@@ -90,9 +100,18 @@ async def test_follow_up_is_rewritten_although_the_raw_question_would_find_hits(
     assert memory.queries == [_REWRITTEN]
     [(prompt, schema)] = provider.completions
     assert "Example Insurance" in prompt and "And the notice period?" in prompt
-    assert schema is not None and schema["required"] == ["search_query"]
+    assert schema is not None and set(schema["required"]) == set(schema["properties"])
+    assert store.filters == [None]
     # The answer still gets the question as typed.
     assert provider.messages[-1]["content"].endswith("Question: And the notice period?")
+
+
+async def test_filters_of_the_rewrite_reach_the_search(session_factory):
+    reply = f'{{"search_query": "{_REWRITTEN}", "correspondent": "example insurance", "tags": ["unknown"]}}'
+
+    store, _ = await _ask(_Provider(reply), history=_HISTORY)
+
+    assert store.filters == [{"correspondent": "Example Insurance"}]
 
 
 async def test_rewrite_sees_the_oldest_exchange_of_a_full_window(session_factory):

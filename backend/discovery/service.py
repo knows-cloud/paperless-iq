@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import UTC, datetime
+from typing import Any, cast
 
+from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import update as sa_update
 
 from backend.analyzer import _parse_llm_response  # pyright: ignore[reportPrivateUsage]  # the one JSON reply parser
@@ -16,12 +18,43 @@ from backend.discovery.prompts import (
 )
 from backend.memory_store import MemoryStore
 from backend.models import PaperlessIQConfig
+from backend.name_matching import resolve_to_existing
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
+from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import LLMProvider
+from backend.vectors.base import location_date_meta
 
 logger = logging.getLogger(__name__)
 
 _MAX_QUERY_CHARS = 300
+
+
+class SelfQuery(BaseModel):
+    """Reply of the rewrite call: the search query and the filters it asks for (D-57).
+
+    A filter field of the wrong type counts as not set; it must not cost the query.
+    """
+
+    model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
+
+    search_query: str
+    correspondent: str = ""
+    document_type: str = ""
+    tags: list[str] = []
+    date_from: str = ""
+    date_to: str = ""
+
+    @field_validator("correspondent", "document_type", "date_from", "date_to", mode="before")
+    @classmethod
+    def _text_or_unset(cls, value: object) -> str:
+        return value if isinstance(value, str) else ""
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _texts_only(cls, value: object) -> list[str]:
+        if not isinstance(value, list):
+            return []
+        return [item for item in cast("list[object]", value) if isinstance(item, str)]
 
 
 async def rewrite_question(
@@ -30,25 +63,65 @@ async def rewrite_question(
     history: list[dict[str, str]],
     summary: str | None,
     timeout: float | None,
-) -> str:
-    """The follow-up ``question`` as a standalone search query (D-56).
+) -> SelfQuery:
+    """The follow-up ``question`` as a standalone search query with filters (D-56, D-57).
 
-    Best effort: if the call or its reply is unusable, the question itself is returned.
+    Best effort: if the call or its reply is unusable, the question itself is
+    returned, without filters.
     """
     lines = [f"[Earlier context]: {summary}"] if summary else []
     lines.extend(f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:400]}" for h in history)
-    prompt = _REWRITE_PROMPT.format(conversation="\n".join(lines), question=question)
+    prompt = _REWRITE_PROMPT.format(
+        conversation="\n".join(lines), question=question, today=datetime.now(UTC).date().isoformat()
+    )
     try:
         raw = await asyncio.wait_for(provider.complete(prompt, 1000, output_schema=_REWRITE_SCHEMA), timeout=timeout)
-        reply = _parse_llm_response(raw)
-        # Valid JSON need not be an object, whatever the annotation says.
-        query = reply.get("search_query") if isinstance(reply, dict) else None  # pyright: ignore[reportUnnecessaryIsInstance]
-        if isinstance(query, str) and 0 < len(query := query.strip()) <= _MAX_QUERY_CHARS:
-            return query
+        reply = SelfQuery.model_validate(_parse_llm_response(raw))
+        if 0 < len(reply.search_query) <= _MAX_QUERY_CHARS:
+            return reply
         logger.warning("Discovery: the rewrite reply holds no usable search query")
     except Exception:
         logger.warning("Discovery: query rewrite failed", exc_info=True)
-    return question
+    return SelfQuery(search_query=question)
+
+
+async def search_filter(query: SelfQuery, paperless: PaperlessNGXClient | None) -> dict[str, Any]:
+    """``query``'s filters as a vector store ``entity_filter`` (D-57).
+
+    Names are mapped to existing Paperless entities; what cannot be resolved,
+    and dates that are no dates, are dropped.
+    """
+    result: dict[str, Any] = {}
+    # Same conversion as the stored ``created_ts``.
+    start = location_date_meta({"created": query.date_from}).get("created_ts")
+    end = location_date_meta({"created": query.date_to}).get("created_ts")
+    if start is None or end is None or start <= end:
+        if start is not None:
+            result["created_ts_gte"] = start
+        if end is not None:
+            result["created_ts_lte"] = end
+
+    if paperless is None or not (query.correspondent or query.document_type or query.tags):
+        return result
+    try:
+        maps = await paperless.entity_maps()
+    except Exception:
+        logger.warning("Discovery: entity lists unavailable, searching without entity filters", exc_info=True)
+        return result
+
+    if query.correspondent and (
+        match := resolve_to_existing(query.correspondent, list(maps["correspondents"].values()), short_forms=True)
+    ):
+        result["correspondent"] = match
+    if query.document_type and (
+        match := resolve_to_existing(query.document_type, list(maps["document_types"].values()))
+    ):
+        result["document_type"] = match
+    tags = maps["tags"]
+    wanted = {resolve_to_existing(tag, list(tags.values())) for tag in query.tags}
+    if tag_ids := [tag_id for tag_id, name in tags.items() if name in wanted]:
+        result["tag_ids"] = tag_ids
+    return result
 
 
 async def _extract_memories_from_session(  # pyright: ignore[reportUnusedFunction]  # used by sibling modules

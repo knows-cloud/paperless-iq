@@ -27,6 +27,7 @@ from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT  # pyrigh
 from backend.discovery.service import (
     _extract_memories_from_session,  # pyright: ignore[reportPrivateUsage]  # package-internal
     rewrite_question,
+    search_filter,
 )
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
 from backend.provider_registry import (
@@ -258,11 +259,16 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         # Not only when the search finds nothing: with dense or hybrid scores it
         # almost always finds something, also for "when does it expire?".
         search_question = body.question
+        filters: dict[str, Any] = {}
         utility = _utility_provider(providers, config)
         if utility and (history or stored_summary):
-            search_question = await rewrite_question(
+            rewrite = await rewrite_question(
                 utility, body.question, history, stored_summary, config.llm_timeout_seconds or None
             )
+            search_question = rewrite.search_query
+            filters = await search_filter(rewrite, get_app_state(request.app).paperless_client)
+            if filters:  # the values are the user's data
+                logger.info("Discovery: filtering by %s", ", ".join(filters))
 
         # ── Retrieve relevant long-term memories ────────────────────────────────
         memory_store = get_app_state(request.app).memory_store
@@ -285,7 +291,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         async def _search(q: str) -> list[Candidate]:
             try:
-                raw = await vs.query_chunks(q, body.top_n * 4)
+                raw = await vs.query_chunks(q, body.top_n * 4, filters or None)
             except Exception as exc:
                 exc_str = str(exc)
                 if "dimension" in exc_str.lower() and (

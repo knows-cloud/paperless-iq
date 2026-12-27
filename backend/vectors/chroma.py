@@ -174,7 +174,8 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         fields but not on tag ids (they live in ``tag_ids_json``, a JSON
         string) — a ``tag_id`` filter raises NotImplementedError so the caller
         falls back to absolute-threshold rules. ``exclude_tag_id`` is applied
-        after the search for the same reason.
+        after the search for the same reason. The other filter keys (``tag_ids``,
+        ``created_ts_gte`` / ``created_ts_lte``) are ignored.
         """
         clauses: list[dict[str, Any]] = []
         if entity_filter:

@@ -64,7 +64,7 @@ Ask questions about your document archive in natural language and get answers gr
 
 Discovery is more than a search box:
 
-- **Multi-turn conversations** with query reformulation — follow-ups like "when does that one expire?" are rewritten into standalone search queries before hitting the vector store
+- **Multi-turn conversations** with query reformulation — follow-ups like "when does that one expire?" are rewritten into standalone search queries before hitting the vector store, and a correspondent, document type, tag or date range named in them ranks matching documents first
 - **Automatic conversation compression** — sessions are unlimited; older turns are summarised into a rolling prose summary so the context window stays bounded
 - **Long-term memory** — when you close a session, the LLM extracts memorable facts ("Telekom contract ends 2025-08, €30/month") and stores them. Duplicate facts are deduplicated by cosine similarity, not accumulated. The next session starts with those facts already in context.
 - **Memory management** — Settings → Memories lists every stored fact with inline edit and delete

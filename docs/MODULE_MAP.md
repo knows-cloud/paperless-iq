@@ -94,19 +94,19 @@ Lines: 1. Public: none
 
 Prompts of Discovery.
 
-Lines: 31. Public: none
+Lines: 50. Public: none
 
 ## `backend/discovery/router.py`
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 485. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 491. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 
 Discovery business logic, independent of the HTTP routes.
 
-Lines: 154. Public: `rewrite_question()`
+Lines: 227. Public: `SelfQuery`, `rewrite_question()`, `search_filter()`
 
 ## `backend/document_meta.py`
 
@@ -130,13 +130,13 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 181. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+Lines: 190. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
 
 ## `backend/eval/retrieval.py`
 
 Discovery retrieval evaluation: send cases through ``POST /api/discover`` and score them (D-43).
 
-Lines: 222. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
+Lines: 230. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
 
 ## `backend/eval/suggestions.py`
 
@@ -436,7 +436,7 @@ Lines: 91. Public: `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 159. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 163. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -604,7 +604,7 @@ Lines: 21. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 440. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`
+Lines: 461. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -616,7 +616,7 @@ Lines: 75. Public: `BedrockKnowledgeBaseStore`
 
 Local ChromaDB vector store.
 
-Lines: 336. Public: `ChromaVectorStore`
+Lines: 337. Public: `ChromaVectorStore`
 
 ## `backend/vectors/chunking.py`
 
@@ -628,7 +628,7 @@ Lines: 81. Public: none
 
 Qdrant vector store.
 
-Lines: 520. Public: `QdrantVectorStore`
+Lines: 528. Public: `QdrantVectorStore`
 
 ## `backend/version.py`
 

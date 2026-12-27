@@ -303,9 +303,30 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         )
         return _assemble_doc_results(candidates, rerank_scores, self._min_score, top_n)
 
-    async def query_chunks(self, text: str, top_n_chunks: int) -> list[Candidate]:
-        """The most relevant chunks, not grouped: several may share a document."""
-        candidates = await self._search(text, top_n_chunks)
+    async def query_chunks(
+        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+    ) -> list[Candidate]:
+        """The most relevant chunks, not grouped: several may share a document.
+
+        With ``entity_filter`` the matching chunks come first; if there are fewer
+        than ``top_n_chunks``, unfiltered ones fill up the rest (D-57).
+        """
+        hits: list[Candidate] = []
+        if entity_filter:
+            try:
+                hits = await self._ranked_chunks(text, top_n_chunks, entity_filter)
+            except Exception:
+                logger.warning("Filtered search failed; searching without filters", exc_info=True)
+            if len(hits) >= top_n_chunks:
+                return hits
+        seen = {(c.document_id, c.chunk_index) for c in hits}
+        rest = await self._ranked_chunks(text, top_n_chunks)
+        return (hits + [c for c in rest if (c.document_id, c.chunk_index) not in seen])[:top_n_chunks]
+
+    async def _ranked_chunks(
+        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+    ) -> list[Candidate]:
+        candidates = await self._search(text, top_n_chunks, entity_filter=entity_filter)
         rerank_scores = await _maybe_rerank(
             self._reranker, text, [c.passage for c in candidates]
         )

@@ -182,6 +182,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                     ("document_type", models.PayloadSchemaType.KEYWORD),
                     ("correspondent", models.PayloadSchemaType.KEYWORD),
                     ("tag_ids", models.PayloadSchemaType.INTEGER),
+                    ("created_ts", models.PayloadSchemaType.INTEGER),
                 ):
                     try:
                         await self._client.create_payload_index(
@@ -312,6 +313,13 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 for key in ("correspondent", "document_type")
                 if key in entity_filter
             )
+            if "tag_ids" in entity_filter:  # any of them
+                must.append(models.FieldCondition(
+                    key="tag_ids", match=models.MatchAny(any=entity_filter["tag_ids"])
+                ))
+            gte, lte = entity_filter.get("created_ts_gte"), entity_filter.get("created_ts_lte")
+            if gte is not None or lte is not None:
+                must.append(models.FieldCondition(key="created_ts", range=models.Range(gte=gte, lte=lte)))
         excluded = [] if exclude_tag_id is None else [exclude_tag_id]
         must_not: list[models.Condition] = [match("tag_ids", t) for t in excluded]
         if exclude_doc_id is not None:
