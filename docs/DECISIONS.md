@@ -61,6 +61,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-51 | Earlier corrections reach the analysis prompt | Never the analyzed document's own feedback; offer only values that still exist. |
 | D-52 | The analysis suggests the document date | Accept only `YYYY-MM-DD`; no date means Paperless keeps its own. |
 | D-53 | Confidence and evidence per suggested field | Store a quote only if it is in the document text; a missing confidence is not `high`. |
+| D-54 | Bulk approve in the queue | By default only what is rated `high` in every field and destroys nothing unrated. |
 
 ---
 
@@ -653,3 +654,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Not done:** Confidence is the model's own judgement and is not verified; a dropped quote does not lower it. A quote that occurs in the document need not support the value.
 
 **Rule:** Never store a quote that is not in the document text. Treat a field without a confidence as not assessed, never as `high`.
+
+---
+
+## D-54 · Bulk approve in the queue
+
+**Decision:** The Queue page approves in bulk by calling the single-approve route once per document, with the same request as the card's Approve button (`components/queueApproval.ts`). Per document it takes the open tab. By default it includes a suggestion only if every field with a value is rated `high`, the card is unchanged, no document text would be written, the tags would not all be removed and it has no custom fields. Everything else needs an opt-in that starts off each time.
+
+**Rationale:** The single route applies the user's edits and tag choices, re-indexes the document and supersedes the other suggestions; `POST /api/queue/bulk-approve` does none of the three. Ratings describe the suggested values only, not changed ones, the transcribed text or an empty tag list. Custom fields are excluded even when rated `high`: an approval sends only the fields the suggestion names, Paperless-NGX deletes the document's other custom fields, and an empty value clears the field.
+
+**Not done:** Keeping the other custom fields is a backend change (`approval_queue._patch_paperless`); single approve and auto-apply have the same loss. New entities are created on approval as with a single approve, also in the default selection. Only the loaded page (20 suggestions) is covered, by the filter too. The rating is the model's own estimate.
+
+**Rule:** Anything an approval writes or removes that has no `high` rating stays out of the default selection.

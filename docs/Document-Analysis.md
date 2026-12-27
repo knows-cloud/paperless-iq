@@ -20,7 +20,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 4. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
 
-5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field, and for each field how sure it is (`high`, `medium`, `low`) and a short quote from the document. A quote that is not in the document text is discarded. The confidence is the model's own estimate, not a checked one. Both are stored with the suggestion and returned by the queue API (`confidence_json`, `evidence_json`); the Queue page does not show them yet.
+5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field, and for each field how sure it is (`high`, `medium`, `low`) and a short quote from the document. A quote that is not in the document text is discarded. The confidence is the model's own estimate, not a checked one. Both are stored with the suggestion and returned by the queue API (`confidence_json`, `evidence_json`), and the Queue page shows them.
 
 6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 
@@ -60,16 +60,19 @@ Vision mode requires a vision-capable model: multimodal Ollama models, Claude 3/
 
 The **Queue** page lists every pending suggestion. For each document you can:
 
-- **See the suggested values** side-by-side with the current values in Paperless
+- **See the suggested values**; for tags, which ones are added, kept or removed compared with the document
 - **Edit any field inline** before approving (title, tags, correspondent, document type, storage path, document date, custom fields)
 - **Check the document date** — the date the analysis read from the document. It replaces the date in Paperless on approval (also with auto-apply). Leave the field empty to keep the current date
-- **Keep existing tags** — merge the suggested tags with the document's current tags rather than replacing them
 - **Approve** — writes the suggestion back to Paperless NGX via its API and records an audit entry
 - **Reject** — dismisses the suggestion without touching Paperless
 
+**Custom fields:** if a suggestion has custom fields, approving it (also in bulk or with auto-apply) removes the document's custom fields that the suggestion does not name, and clears those with an empty value. Check the card against the document before you approve.
+
+**Confidence:** a field rated `medium` or `low` is marked, as is a value the model did not rate. Where the model quoted the document, hover, focus or tap the mark to read the quote (for `high` fields the mark is called *Source*). The mark disappears once you change the value. A suggestion without any rating (grooming, or analysed before ratings existed) says so once. **Only uncertain** hides the documents whose suggestions are rated `high` in every field.
+
 **Suggestion stacking:** if the same document is analysed more than once, all suggestions are shown as tabs ordered chronologically (newest first and active). Changed fields are highlighted so you can see exactly what differs between runs. Approving one tab supersedes the others.
 
-**Batch actions:** select multiple suggestions and approve or reject them in one click.
+**Bulk approve:** approves the documents shown on the page, each with its open tab, after a confirmation. By default it takes only suggestions rated `high` in every field. The others need the switch in the confirmation, which is off each time: uncertain or unrated ones, cards you changed (fields, tags or a vision run), suggestions that would overwrite the document text, suggestions that would remove all tags, and suggestions with custom fields. A grooming suggestion that only adds tags is left out altogether while the document's current tags are not loaded. The cards are locked while the approvals run. The queue shows 20 suggestions at a time; the next ones appear after approval.
 
 **Accepted unchanged:** the Processing page shows, per field, the share of approved suggestions you kept as they were (all custom fields count as one field). Rejected suggestions, auto-apply and grooming suggestions are not counted. Counting starts with the first approval after the upgrade. The suggested and applied values stay in Paperless IQ's database and are not removed by the audit-log retention.
 

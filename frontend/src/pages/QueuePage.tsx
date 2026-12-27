@@ -1,32 +1,24 @@
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Title, Paper, Text, Group, Stack, Badge, Button, TextInput,
   Box, Alert, Anchor, Loader, Switch, Tabs,
 } from "@mantine/core";
-import { api, type PaperlessEntity, type PaperlessCustomField, type VisionAnalysisResult } from "../api";
-import TagInput from "../TagInput";
+import { api, type PaperlessEntity, type VisionAnalysisResult } from "../api";
 import AutocompleteInput from "../AutocompleteInput";
-import CfNameEditor from "../CfNameEditor";
 import VisionAnalysisFlow from "../VisionAnalysisFlow";
 import { ContentDiffModal } from "../components/ContentDiffModal";
 import { EvidenceRow, isAddOnly, parseEvidence } from "../components/GroomingEvidence";
+import { QueueCustomFields } from "../components/QueueCustomFields";
+import { ConfidenceMark } from "../components/ConfidenceMark";
+import { QueueBulkApprove } from "../components/QueueBulkApprove";
+import { fieldNotes, isAllHigh } from "../components/queueConfidence";
+import { sendApproval, splitForBulk, useBulkApprove, type ApproveArgs, type QueueItem } from "../components/queueApproval";
+import { QueueTagDiff } from "../components/QueueTagDiff";
 import { useTranslation } from "react-i18next";
 
 // Fields compared to collapse identical suggestions and flag what differs.
 const COMPARE_FIELDS = ["title", "tags", "correspondent", "document_type", "storage_path", "custom_fields", "created"] as const;
-
-interface QueueItem {
-  id: string;
-  document_id: number;
-  title: string | null;
-  tags: string[];
-  correspondent: string | null;
-  document_type: string | null;
-  storage_path: string | null;
-  custom_fields: Record<string, unknown>;
-  created: string | null;
-}
 
 export default function QueuePage() {
   const { t } = useTranslation();
@@ -48,7 +40,6 @@ export default function QueuePage() {
 
   const corrNames = useMemo(() => new Set((corrsQ.data ?? []).map((c: PaperlessEntity) => c.name.toLowerCase())), [corrsQ.data]);
   const dtNames = useMemo(() => new Set((dtQ.data ?? []).map((d: PaperlessEntity) => d.name.toLowerCase())), [dtQ.data]);
-  const cfNames = useMemo(() => new Set((cfQ.data ?? []).map((c: PaperlessCustomField) => c.name.toLowerCase())), [cfQ.data]);
 
   const [edits, setEdits] = useState<Record<string, QueueItem>>({});
   // tagOverrides[suggestionId][tagName] = true (force keep/add) | false (force remove)
@@ -62,6 +53,8 @@ export default function QueuePage() {
   const [previewUrls, setPreviewUrls] = useState<Record<number, string>>({});
   const [previewErrors, setPreviewErrors] = useState<Record<number, string>>({});
   const [previewLoading, setPreviewLoading] = useState<Set<number>>(new Set());
+  const [uncertainOnly, setUncertainOnly] = useState(false);
+  const [activeTabs, setActiveTabs] = useState<Record<number, string>>({});
 
   useEffect(() => {
     const urls = previewUrls;
@@ -137,7 +130,7 @@ export default function QueuePage() {
         }).catch(() => {});
       }
     }
-  }, [items.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const togglePreview = useCallback(async (docId: number) => {
     if (openPreviews.has(docId)) {
@@ -157,50 +150,13 @@ export default function QueuePage() {
     }
   }, [openPreviews, previewUrls, previewLoading]);
 
+  const choices = { edits, tagOverrides, contentApply, currentTags: existingTagsMap };
+  const send = (target: ApproveArgs) => sendApproval(target, choices);
   const approve = useMutation({
-    mutationFn: ({ id, item, docId, includeCurrentByDefault }: { id: string; item: QueueItem; docId: number; includeCurrentByDefault?: boolean }) => {
-      const currentTags = existingTagsMap[docId] ?? [];
-      const suggestedTags = item.tags; // LLM output
-      const overrides = tagOverrides[id] ?? {};
-
-      // Build the complete final tag set:
-      // - Start from union of current + suggested + user-added (override=true not in either)
-      const allTagNames = new Set([...currentTags, ...suggestedTags]);
-      for (const [tag, include] of Object.entries(overrides)) {
-        if (include) allTagNames.add(tag);
-      }
-
-      const finalTags: string[] = [];
-      for (const tag of allTagNames) {
-        const inSuggested = suggestedTags.includes(tag);
-        const inCurrent = currentTags.includes(tag);
-        const override = overrides[tag];
-        // Default: keep if LLM included it; override takes precedence.
-        // Add-only grooming suggestions also keep current tags by default —
-        // the scan only adds, so nothing the user applied meanwhile is dropped.
-        const shouldInclude = override !== undefined
-          ? override
-          : inSuggested || (Boolean(includeCurrentByDefault) && inCurrent);
-        if (shouldInclude) finalTags.push(tag);
-      }
-
-      return api.approveItem(id, {
-        edits: {
-          title: item.title,
-          tags: finalTags,
-          correspondent: item.correspondent,
-          document_type: item.document_type,
-          storage_path: item.storage_path,
-          custom_fields: item.custom_fields,
-          created: item.created,
-        },
-        merge_tags: false, // we send the complete desired set
-        // Default ON; backend only writes content when the suggestion actually has it.
-        apply_content: contentApply[id] ?? true,
-      });
-    },
+    mutationFn: send,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["queue"] }),
   });
+  const bulk = useBulkApprove(send);
 
   const reject = useMutation({
     mutationFn: (id: string) => api.rejectItem(id),
@@ -245,9 +201,10 @@ export default function QueuePage() {
     qc.invalidateQueries({ queryKey: ["queue"] });
   }, [qc]);
 
-  const getItem = (raw: Record<string, unknown>): QueueItem => {
+  const getItem = (raw: Record<string, unknown>): QueueItem => edits[String(raw.id)] ?? getSuggested(raw);
+
+  const getSuggested = (raw: Record<string, unknown>): QueueItem => {
     const id = String(raw.id);
-    if (edits[id]) return edits[id];
     return {
       id, document_id: Number(raw.document_id),
       title: (raw.title as string) ?? null, tags: (raw.tags as string[]) ?? [],
@@ -263,6 +220,25 @@ export default function QueuePage() {
     const current = edits[id] ?? getItem(raw);
     setEdits(prev => ({ ...prev, [id]: { ...current, [field]: value } }));
   };
+
+  const visibleGroups = uncertainOnly ? groups.filter(g => g.suggestions.some(raw => !isAllHigh(raw))) : groups;
+
+  // The tab the user picked, else the one they changed, else the newest.
+  const openId = ({ documentId, suggestions }: (typeof groups)[number]): string => {
+    const ids = suggestions.map(raw => String(raw.id));
+    const picked = activeTabs[documentId];
+    if (picked && ids.includes(picked)) return picked;
+    return [...ids].reverse().find(id => edits[id] || tagOverrides[id]) ?? ids[ids.length - 1];
+  };
+
+  const { safe: bulkSafe, rest: bulkRest } = splitForBulk(
+    visibleGroups.map(group => {
+      const id = openId(group);
+      const raw = group.suggestions.find(s => String(s.id) === id)!;
+      return { docId: group.documentId, raw, item: getItem(raw) };
+    }),
+    choices,
+  );
 
   if (isLoading) return <Loader size="sm" mt="xl" />;
 
@@ -299,7 +275,25 @@ export default function QueuePage() {
         <Text c="dimmed">{t("queue.empty")}</Text>
       )}
 
-      {groups.map((group) => {
+      {items.length > 0 && (
+        <Group justify="space-between" align="flex-start">
+          <Switch
+            size="sm"
+            checked={uncertainOnly}
+            onChange={e => setUncertainOnly(e.currentTarget.checked)}
+            label={t("queue.uncertainOnly")}
+          />
+          <QueueBulkApprove safe={bulkSafe} rest={bulkRest} running={bulk.isPending} onApprove={bulk.mutate} />
+        </Group>
+      )}
+      {bulk.data && bulk.data.length > 0 && (
+        <Alert color="red" variant="light">
+          {t("queue.bulkFailed", { count: String(bulk.data.length) })} {bulk.data[0]}
+        </Alert>
+      )}
+      {items.length > 0 && visibleGroups.length === 0 && <Text c="dimmed">{t("queue.noUncertain")}</Text>}
+
+      {visibleGroups.map((group) => {
         const documentId = group.documentId;
         const suggestions = group.suggestions;
         const dupCounts = group.dupCounts;
@@ -371,7 +365,7 @@ export default function QueuePage() {
               </Box>
             )}
 
-            <Tabs defaultValue={String(suggestions[suggestions.length - 1].id)}>
+            <Tabs value={openId(group)} onChange={v => v && setActiveTabs(prev => ({ ...prev, [documentId]: v }))}>
               {suggestions.length > 1 && (
                 <Tabs.List mb="sm">
                   {suggestions.map((raw, i) => {
@@ -396,23 +390,34 @@ export default function QueuePage() {
                 const id = item.id;
                 const isNewCorr = item.correspondent ? !corrNames.has(item.correspondent.toLowerCase()) : false;
                 const isNewDt = item.document_type ? !dtNames.has(item.document_type.toLowerCase()) : false;
-                const cfEntries = Object.entries(item.custom_fields ?? {});
-                const isNewCf = (name: string) => !cfNames.has(name.toLowerCase());
                 const currentTags = existingTagsMap[item.document_id] ?? [];
                 const suggestedTags = item.tags;
                 const overrides = tagOverrides[id] ?? {};
                 const isReanalyzing = reanalyzingIds.has(id);
                 const evidence = parseEvidence(raw);
                 const groomingAddOnly = isAddOnly(evidence);
+                const notes = fieldNotes(raw);
+                const rated = Object.values(notes).some(n => n.level !== null);
+                // Field labels carry the "differs" mark and the confidence of the suggested
+                // value; a changed value has no rating, so its mark goes away.
+                const mark = (f: string) => {
+                  const name = f.startsWith("cf:") ? f.slice(3) : null;
+                  const unchanged = name === null
+                    ? !(f === "tags" && Object.keys(overrides).length) && JSON.stringify(item[f as keyof QueueItem]) === JSON.stringify(getSuggested(raw)[f as keyof QueueItem])
+                    : item.custom_fields[name] === getSuggested(raw).custom_fields[name];
+                  return <>{varyMark(f)}{unchanged && <ConfidenceMark note={notes[f]} rated={rated} />}</>;
+                };
                 return (
                   <Tabs.Panel key={id} value={id}>
-                    {/* Per-suggestion actions */}
+                    {/* Locked during a bulk run, which sends the values it started with. Tag badges are no form controls: see onChange. */}
+                    <Box component="fieldset" disabled={bulk.isPending} m={0} p={0} miw={0} style={{ border: "none" }}>
                     <Group gap="xs" mb="sm" wrap="wrap">
                       <Text size="xs" c="dimmed">
                         {evidence
                           ? `${t("queue.groomingProvenance")} · ${fmtDateTime(evidence.scanned_at)}`
                           : `${String(raw.llm_provider ?? "")} · ${String(raw.llm_model ?? "")} · ${fmtDateTime(raw.created_at)}`}
                       </Text>
+                      {!rated && !evidence && <Badge size="xs" variant="light" color="gray">{t("queue.notAssessed")}</Badge>}
                       <Box style={{ flex: 1 }} />
                       <Button size="xs" variant="default" onClick={() => handleReanalyze(id)} loading={isReanalyzing}>
                         {t("queue.reanalyze")}
@@ -450,88 +455,24 @@ export default function QueuePage() {
             {/* Edit form */}
             <Stack gap="xs">
               <TextInput
-                label={<>Title {varyMark("title")}</>}
+                label={<>Title {mark("title")}</>}
                 size="xs"
                 value={item.title ?? ""}
                 onChange={e => updateField(id, raw, "title", e.target.value || null)}
               />
 
-              <Box>
-                <Text size="xs" fw={600} c="dimmed" mb={4}>Tags {varyMark("tags")}</Text>
-                <Group gap={4} mb={4}>
-                  {(() => {
-                    // Build unified set: current ∪ suggested ∪ user-added (override=true)
-                    const allTagNames = new Set([...currentTags, ...suggestedTags]);
-                    for (const [tag, include] of Object.entries(overrides)) {
-                      if (include) allTagNames.add(tag);
-                    }
-                    return [...allTagNames].flatMap(tag => {
-                      const inCurrent = currentTags.includes(tag);
-                      const inSuggested = suggestedTags.includes(tag);
-                      const override = overrides[tag];
-                      // Default: keep tag if LLM included it in suggested set.
-                      // Add-only grooming suggestions also keep current tags.
-                      const effectiveInclude = override !== undefined
-                        ? override
-                        : inSuggested || (groomingAddOnly && inCurrent);
-
-                      // Green suggestion the user removed → hide entirely
-                      if (!effectiveInclude && !inCurrent) return [];
-
-                      // Color and style based on final state
-                      let color: string;
-                      let extraStyle: React.CSSProperties = {};
-                      if (effectiveInclude && inCurrent) {
-                        color = "gray";  // unchanged — currently there, LLM keeps it
-                      } else if (effectiveInclude) {
-                        color = "teal";  // to be added — not currently there
-                      } else {
-                        color = "gray";  // to be removed — currently there, LLM drops it
-                        extraStyle = { textDecoration: "line-through", opacity: 0.55 };
-                      }
-
-                      return [(
-                        <Badge
-                          key={tag}
-                          color={color}
-                          variant="light"
-                          size="sm"
-                          style={{ cursor: "pointer", ...extraStyle }}
-                          onClick={() => {
-                            const newInclude = !effectiveInclude;
-                            const naturalDefault = inSuggested || (groomingAddOnly && inCurrent);
-                            setTagOverrides(prev => {
-                              const prevItem = { ...(prev[id] ?? {}) };
-                              // If toggling back to the natural default, remove the override
-                              if (newInclude === naturalDefault) {
-                                delete prevItem[tag];
-                              } else {
-                                prevItem[tag] = newInclude;
-                              }
-                              return { ...prev, [id]: prevItem };
-                            });
-                          }}
-                        >
-                          {tag}
-                        </Badge>
-                      )];
-                    });
-                  })()}
-                </Group>
-                <TagInput
-                  allTags={(tagsQ.data ?? []).map((t: PaperlessEntity) => t.name)}
-                  placeholder={t("analysis.addTag")}
-                  onAdd={tag => {
-                    setTagOverrides(prev => ({
-                      ...prev,
-                      [id]: { ...(prev[id] ?? {}), [tag]: true },
-                    }));
-                  }}
-                />
-              </Box>
+              <QueueTagDiff
+                currentTags={currentTags}
+                suggestedTags={suggestedTags}
+                overrides={overrides}
+                addOnly={groomingAddOnly}
+                allTags={(tagsQ.data ?? []).map((t: PaperlessEntity) => t.name)}
+                mark={mark("tags")}
+                onChange={next => { if (!bulk.isPending) setTagOverrides(prev => ({ ...prev, [id]: next })); }}
+              />
 
               <Box>
-                <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.correspondent")} {varyMark("correspondent")}</Text>
+                <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.correspondent")} {mark("correspondent")}</Text>
                 <AutocompleteInput value={item.correspondent ?? ""} suggestions={(corrsQ.data ?? []).map((c: PaperlessEntity) => c.name)}
                   onChange={v => updateField(id, raw, "correspondent", v || null)}
                   style={isNewCorr ? { color: "var(--mantine-color-red-6)", fontWeight: 700 } : undefined} />
@@ -539,7 +480,7 @@ export default function QueuePage() {
               </Box>
 
               <Box>
-                <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.docType")} {varyMark("document_type")}</Text>
+                <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.docType")} {mark("document_type")}</Text>
                 <AutocompleteInput value={item.document_type ?? ""} suggestions={(dtQ.data ?? []).map((d: PaperlessEntity) => d.name)}
                   onChange={v => updateField(id, raw, "document_type", v || null)}
                   style={isNewDt ? { color: "var(--mantine-color-red-6)", fontWeight: 700 } : undefined} />
@@ -547,78 +488,27 @@ export default function QueuePage() {
               </Box>
 
               <Box>
-                <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.storagePath_field")} {varyMark("storage_path")}</Text>
+                <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.storagePath_field")} {mark("storage_path")}</Text>
                 <AutocompleteInput value={item.storage_path ?? ""} suggestions={(spQ.data ?? []).map((s: PaperlessEntity) => s.name)}
                   onChange={v => updateField(id, raw, "storage_path", v || null)} />
               </Box>
 
               <TextInput
                 type="date"
-                label={<>{t("analysis.documentDate")} {varyMark("created")}</>}
+                label={<>{t("analysis.documentDate")} {mark("created")}</>}
                 description={t("queue.documentDateHint")}
                 size="xs"
                 value={item.created ?? ""}
                 onChange={e => updateField(id, raw, "created", e.target.value || null)}
               />
 
-              {cfEntries.length > 0 && (
-                <Box>
-                  <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.customFields")} {varyMark("custom_fields")}</Text>
-                  {cfEntries.map(([key, val]) => {
-                    const cf = (cfQ.data ?? []).find(
-                      (c: PaperlessCustomField) => c.name === key
-                    );
-                    const displayValue =
-                      cf?.data_type === "select"
-                        ? cf.extra_data?.select_options?.find(
-                            (option: { id?: string; label?: string }) =>
-                              String(option.id) === String(val)
-                          )?.label ?? val
-                        : val;
-
-                    return (
-                    <CfNameEditor
-                      key={key}
-                      name={key}
-                      value={displayValue}
-                      isNew={isNewCf(key)}
-                      suggestions={(cfQ.data ?? []).map((c: PaperlessCustomField) => c.name)}
-                      dataType={cf?.data_type}
-                      options={cf?.extra_data?.select_options}
-                      onRename={newName => {
-                        if (!newName || newName === key) return;
-
-                        const cf = { ...item.custom_fields };
-                        const v = cf[key];
-                        delete cf[key];
-                        cf[newName] = v;
-                        updateField(id, raw, "custom_fields", cf);
-                      }}
-                      onChangeValue={v => {
-                        const cf = { ...item.custom_fields };
-
-                        const field = cfQ.data?.find(
-                          (c: PaperlessCustomField) => c.name === key
-                        );
-
-                        if (field?.data_type === "select") {
-                          cf[key] = v;
-                        } else {
-                          cf[key] = v || null;
-                        }
-
-                        updateField(id, raw, "custom_fields", cf);
-                      }}
-                      onRemove={() => {
-                        const cf = { ...item.custom_fields };
-                        delete cf[key];
-                        updateField(id, raw, "custom_fields", cf);
-                      }}
-                    />
-                  );
-                })}
-                </Box>
-              )}
+              <QueueCustomFields
+                values={item.custom_fields}
+                definitions={cfQ.data ?? []}
+                mark={varyMark("custom_fields")}
+                fieldMark={name => mark(`cf:${name}`)}
+                onChange={next => updateField(id, raw, "custom_fields", next)}
+              />
             </Stack>
 
             {/* Approve / Reject */}
@@ -633,13 +523,11 @@ export default function QueuePage() {
                 />
               )}
               <Group gap="xs">
-                <Button size="sm"
-                  onClick={() => approve.mutate({ id, item, docId: item.document_id, includeCurrentByDefault: groomingAddOnly })}
-                  loading={approve.isPending && approve.variables?.id === id}>
+                <Button size="sm" loading={approve.isPending && approve.variables?.id === id}
+                  onClick={() => approve.mutate({ id, item, docId: item.document_id, includeCurrentByDefault: groomingAddOnly })}>
                   {t("common.approve")}
                 </Button>
-                <Button size="sm" variant="default"
-                  onClick={() => reject.mutate(id)}
+                <Button size="sm" variant="default" onClick={() => reject.mutate(id)}
                   loading={reject.isPending && reject.variables === id}>
                   {t("common.reject")}
                 </Button>
@@ -650,6 +538,7 @@ export default function QueuePage() {
                 </Text>
               )}
             </Box>
+                    </Box>
                   </Tabs.Panel>
                 );
               })}

@@ -188,6 +188,9 @@ frontend/src/
 │
 ├── components/
 │   ├── GroomingEvidence.tsx  # Scan evidence on a queue card
+│   ├── Queue*.tsx, ConfidenceMark.tsx  # Parts of a queue card, bulk approve
+│   ├── queueApproval.ts      # What an approval sends; bulk selection (D-54)
+│   ├── queueConfidence.ts    # Reads confidence and evidence (D-53)
 │   ├── MarkdownText.tsx      # renderInline + MarkdownText component + Source type
 │   │                         # Used by DiscoveryPage for LLM answer rendering
 │   └── SourceCard.tsx        # One cited document in the Discovery sources panel
