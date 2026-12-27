@@ -165,6 +165,7 @@ _ENV_MAP: dict[str, tuple[str, type]] = {
     "qdrant_hnsw_m":               ("PIQ_QDRANT_HNSW_M", int),
     "qdrant_quantization":         ("PIQ_QDRANT_QUANTIZATION", str),
     "qdrant_hybrid_search":        ("PIQ_QDRANT_HYBRID_SEARCH", bool),
+    "qdrant_sparse_language":      ("PIQ_QDRANT_SPARSE_LANGUAGE", str),
     # Firefly III module (token is a credential — encoded to bytes below)
     "firefly_enabled":             ("PIQ_FIREFLY_ENABLED", bool),
     "firefly_url":                 ("PIQ_FIREFLY_URL", str),

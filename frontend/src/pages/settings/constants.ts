@@ -47,6 +47,16 @@ export const QDRANT_QUANTIZATIONS = [
   { value: "binary", labelKey: "aiProvider.search.qdrantQuantization.binary" },
 ] as const;
 
+// Snowball languages of the BM25 encoder; `code` only localizes the label
+export const SPARSE_LANGUAGES = [
+  { value: "arabic", code: "ar" }, { value: "danish", code: "da" }, { value: "dutch", code: "nl" },
+  { value: "english", code: "en" }, { value: "finnish", code: "fi" }, { value: "french", code: "fr" },
+  { value: "german", code: "de" }, { value: "greek", code: "el" }, { value: "hungarian", code: "hu" },
+  { value: "italian", code: "it" }, { value: "norwegian", code: "no" }, { value: "portuguese", code: "pt" },
+  { value: "romanian", code: "ro" }, { value: "russian", code: "ru" }, { value: "spanish", code: "es" },
+  { value: "swedish", code: "sv" }, { value: "tamil", code: "ta" }, { value: "turkish", code: "tr" },
+] as const;
+
 export const GROOMING_ENTITY_TYPES = [
   { value: "tag",           labelKey: "grooming.entityType.tag" },
   { value: "correspondent", labelKey: "grooming.entityType.correspondent" },

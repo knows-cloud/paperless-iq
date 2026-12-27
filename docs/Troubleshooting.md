@@ -76,6 +76,7 @@ These settings change how documents are **built and stored in the index**. Exist
 - `chunk_size`, `chunk_overlap`, `chunk_strategy`
 - Embedding model or provider
 - `qdrant_hybrid_search` (first enable)
+- `qdrant_sparse_language`, or `target_language` while that is `auto` (hybrid search on)
 - `qdrant_quantization`
 - HNSW build parameters (`*_hnsw_m`, `*_construction_ef`)
 

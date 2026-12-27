@@ -54,6 +54,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         quantization: str = "none",
         hybrid_search: bool = False,
         sparse_model: str = "Qdrant/bm25",
+        sparse_language: str = "english",
     ) -> None:
         from qdrant_client import AsyncQdrantClient
 
@@ -74,6 +75,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         self._hybrid_search = hybrid_search
         self._relative_scores = hybrid_search
         self._sparse_model = sparse_model
+        self._sparse_language = sparse_language
         self._sparse_encoder: Any = None
         self._embed_sem = asyncio.Semaphore(embed_concurrency)
         self._embed_concurrency = embed_concurrency
@@ -101,8 +103,11 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                     "`pip install 'paperless-iq[qdrant-hybrid]'` (adds fastembed), "
                     "or disable qdrant_hybrid_search."
                 ) from exc
-            logger.info("Loading sparse encoder '%s' (first run downloads the model).", self._sparse_model)
-            self._sparse_encoder = SparseTextEmbedding(self._sparse_model)
+            logger.info(
+                "Loading sparse encoder '%s' for %s (first run downloads the model).",
+                self._sparse_model, self._sparse_language,
+            )
+            self._sparse_encoder = SparseTextEmbedding(self._sparse_model, language=self._sparse_language)
         return self._sparse_encoder  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]  # optional extra
 
     async def _sparse_vectors(self, texts: list[str]) -> list[Any]:

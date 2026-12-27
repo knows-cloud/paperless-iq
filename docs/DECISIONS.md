@@ -65,6 +65,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-55 | The analysis prompt has a fixed order | Stable parts first, document text last; the format comes from the output schema. |
 | D-56 | Follow-up questions are always rewritten before retrieval | With history: one utility-model call, then search and memories use its query. Without: no call. |
 | D-57 | Self-query filters rank first and never empty the result | Filtered hits first, unfiltered fill-up; unresolved names are dropped. |
+| D-58 | The BM25 language follows the documents | Get it from `sparse_language(config)`; a change of the effective value asks for a re-index. |
 
 ---
 
@@ -701,3 +702,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The filters are a model's guess. A hard filter would turn one wrong guess into "no documents found", and a document whose metadata is missing or stale would be unreachable. The effect on retrieval quality is not measured.
 
 **Rule:** Self-query filters only reorder what is found; don't make them exclusive. Don't apply a score threshold again in a caller of `query_chunks`. A new filter key is ignored by stores that cannot apply it.
+
+---
+
+## D-58 · The BM25 language follows the documents
+
+**Decision:** The sparse encoder of Qdrant hybrid search gets a Snowball language. `qdrant_sparse_language` sets it; `auto` (default) derives it from the free-text `target_language` and falls back to English. The index does not record its language: saving settings asks for a re-index when the effective value changes, and an upgrade does not.
+
+**Rationale:** fastembed defaults to English stop words and stemming, which is wrong for other documents. `target_language` is the only language the installation already knows, although it describes the output, so it can be overridden. The effect on retrieval quality is not measured.
+
+**Rule:** Get the language from `vectors/sparse_language.sparse_language(config)`, never from the two settings directly.

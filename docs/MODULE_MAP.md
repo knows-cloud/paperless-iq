@@ -130,7 +130,7 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 193. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+Lines: 195. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
 
 ## `backend/eval/retrieval.py`
 
@@ -382,7 +382,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 483. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 490. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/name_matching.py`
 
@@ -532,7 +532,7 @@ Lines: 359. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `make_router(
 
 HTTP routes for settings: read/update, config export/import, prompt translation, theme.
 
-Lines: 331. Public: `TranslatePromptBody`, `make_router()`
+Lines: 342. Public: `TranslatePromptBody`, `make_router()`
 
 ## `backend/routers/system.py`
 
@@ -556,7 +556,7 @@ Lines: 397. Public: none
 
 Settings service for Paperless IQ.
 
-Lines: 460. Public: `SettingsService`
+Lines: 461. Public: `SettingsService`
 
 ## `backend/similar_examples.py`
 
@@ -586,7 +586,7 @@ Lines: 159. Public: `TranslationService`
 
 Factory selecting the vector store backend from configuration.
 
-Lines: 88. Public: `make_vector_store()`
+Lines: 90. Public: `make_vector_store()`
 
 ## `backend/vector_migrate.py`
 
@@ -628,7 +628,13 @@ Lines: 81. Public: none
 
 Qdrant vector store.
 
-Lines: 529. Public: `QdrantVectorStore`
+Lines: 534. Public: `QdrantVectorStore`
+
+## `backend/vectors/sparse_language.py`
+
+Language of the BM25 sparse encoder (stop words and stemming) for Qdrant hybrid search.
+
+Lines: 33. Public: `sparse_language()`
 
 ## `backend/version.py`
 

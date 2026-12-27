@@ -114,6 +114,8 @@ Three `VectorStore` implementations, one module each; the package exports the cl
 
 The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=, exclude_doc_id=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document). `query_similar_metadata` searches only the head chunks of the text, one by one, ranks each document by its best hit (D-45) and returns one `SimilarDocument` per neighbour; `similar_examples.py` turns that list into the prompt's examples, votes and entity shortlists (D-47). `Candidate` is one chunk hit with a score in [0,1]; `query_chunks` and `query_chunks_by_vector` return it. `base.py` also holds the shared write helpers `_build_embed_prefix`, `_build_base_meta` and `location_date_meta`; `set_document_payload()` (Chroma, Qdrant) overwrites stored fields without re-embedding (D-46).
 
+`sparse_language.sparse_language(config)` picks the Snowball language of the BM25 encoder for Qdrant hybrid search (D-58).
+
 The `upsert()` metadata of a Paperless document comes from `document_meta.document_meta()`. `payload_backfill.backfill_payload()` writes `storage_path` / `created` into an existing index; `routers/maintenance.py` starts it (`POST /api/vector/backfill-payload`).
 
 Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_chunk_text_sentences` (sentence-aware packing).

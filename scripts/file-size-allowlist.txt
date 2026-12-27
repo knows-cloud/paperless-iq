@@ -12,7 +12,7 @@
 412 frontend/src/pages/firefly/AutomationTab.tsx
 597 frontend/src/pages/firefly/PlanningTab.tsx
 525 frontend/src/pages/firefly/ProposalsTab.tsx
-658 frontend/src/pages/settings/AIProviderTab.tsx
+655 frontend/src/pages/settings/AIProviderTab.tsx
 864 tests/test_grooming.py
 842 tests/test_property_document_analyzer.py
 649 tests/test_unit_provider_adapters.py

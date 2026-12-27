@@ -28,7 +28,8 @@ After changing any setting marked 🔁 **Requires re-index**, go to
 **Processing → Re-index Vector Store**.
 
 Settings that require a re-index: `chunk_size`, `chunk_overlap`, `chunk_strategy`,
-the **embedding model/provider**, `qdrant_hybrid_search`, `qdrant_quantization`,
+the **embedding model/provider**, `qdrant_hybrid_search`, `qdrant_sparse_language`
+(with hybrid search on), `qdrant_quantization`,
 HNSW build params (`*_hnsw_m`, `*_construction_ef`). Query-time params
 (`*_hnsw_ef` / `*_search_ef`, `search_min_score`, `search_overfetch_multiplier`,
 rerank settings) apply **live**.
@@ -236,6 +237,7 @@ Query-time relevance knobs — all applied **live** (no re-index). Index-build s
 | Min Score | `search_min_score` | `0.0` (off) | Drop results below this `[0,1]` score. **⚠️ Meaning is mode-dependent — see [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes).** `0` disables the filter. |
 | Discovery top N | `discovery_top_n` | `8` | `1`–`50`. Discovery sends the model up to `2 × this` of the best matching passages (chunks); the sources list their documents. Higher covers more, but answers are slower and cost more. The default is about 16 × `chunk_size` characters of context plus the conversation: with a local model check that its context window is large enough (Ollama: `OLLAMA_CONTEXT_LENGTH` on the Ollama server), or part of the prompt is cut off without an error. With [re-ranking](#re-ranking) on, `4 × this` passages go to the reranker in one request, and a reranker that cannot take that many stops scoring without a visible error (every passage gets `0.5`, only a warning in the log; with Min Score above `0.5` Discovery then finds nothing). TEI: start the server with `--max-client-batch-size` of at least `4 × this` (its default of 32 is enough for `8`). `llm`: the reply is limited in length and may be cut off above roughly `30`. Env: `PIQ_DISCOVERY_TOP_N`. |
 | Hybrid search | `qdrant_hybrid_search` | `false` | *(Qdrant only.)* Combines dense (semantic) + sparse (BM25 keyword) vectors via **RRF fusion** — improves recall for precise/rare-term queries (names, IDs, exact phrases). It's a query strategy, so it lives here rather than with the index settings. **Caveats:** ① needs the `fastembed` sparse encoder (`paperless-iq[qdrant-hybrid]` extra). ② 🔁 **Requires re-index** to build the sparse vectors. ③ **changes the meaning of the score** to relative min-max — see [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes). |
+| Keyword search language | `qdrant_sparse_language` | `auto` | *(Qdrant hybrid search only.)* Stop words and word stemming of the BM25 half. `auto` derives it from [`target_language`](#language) (English or native name, or ISO 639-1 code, e.g. `German`, `Deutsch`, `de`); if that is empty or has no stemmer (e.g. Japanese), **English** is used. Choose the language of your **documents**: set it explicitly if it differs from the output language. One language for the whole index. Values: `auto`, `arabic`, `danish`, `dutch`, `english`, `finnish`, `french`, `german`, `greek`, `hungarian`, `italian`, `norwegian`, `portuguese`, `romanian`, `russian`, `spanish`, `swedish`, `tamil` (no stop words), `turkish`. 🔁 **Requires re-index** when the effective language changes, also through `target_language`; saving in the web UI then asks for it. **Upgrading:** earlier versions always used English. If your effective language is not English, re-index once after the update. Env: `PIQ_QDRANT_SPARSE_LANGUAGE`. |
 
 ### Re-ranking
 
@@ -401,7 +403,7 @@ description generation. See **D-42/D-22/D-23** for the design decisions.
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| Target language | `target_language` | `null` | Forces the language of LLM-generated output (titles, Discovery answers). Empty = match the user's input language. |
+| Target language | `target_language` | `null` | Forces the language of LLM-generated output (titles, Discovery answers). Empty = match the user's input language. Also the default [keyword search language](#similarity-search-tuning) of Qdrant hybrid search. |
 
 ---
 
