@@ -135,8 +135,11 @@ async def test_hybrid_min_score_is_an_absolute_bound_on_the_dense_score() -> Non
     store._sparse_encoder = _FakeSparseEncoder()
     await store.upsert(1, "invoice near", {})
     await store.upsert(2, "close", {})  # weakest fused score, but close to the query
-    await store.upsert(3, "invoice keyword", {})  # keyword match, far from the query
+    await store.upsert(3, "invoice keyword", {"correspondent": "Example Club"})  # keyword match, far
 
+    # Matching a search filter does not exempt document 3.
+    filtered = await store.query_chunks("invoice", 3, entity_filter={"correspondent": "Example Club"})
+    assert sorted(c.document_id for c in filtered) == [1, 2]
     chunks = await store.query_chunks("invoice", top_n_chunks=3)
     assert sorted(c.document_id for c in chunks) == [1, 2]
     assert {c.document_id: round(c.dense_score or 0.0, 2) for c in chunks} == {1: 1.0, 2: 0.9}

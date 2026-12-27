@@ -208,6 +208,9 @@ async def test_rerank_pool_is_sized_from_top_n_and_cut_to_the_requested_chunks()
     await store.query_chunks("q", top_n_chunks=20, top_n_documents=2)  # never fewer than asked for
     await store.query("q", top_n=5)
     assert [call[1] for call in store.calls] == [15, 7, 20, 15]
+    # A filled filtered search returns early, so it has to cut the pool itself.
+    filtered = await store.query_chunks("q", top_n_chunks=4, entity_filter={"correspondent": "x"})
+    assert [c.document_id for c in filtered] == [6, 5, 4, 3]
 
 
 @pytest.mark.asyncio

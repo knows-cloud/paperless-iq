@@ -148,7 +148,7 @@ class PaperlessIQConfig(BaseModel):
     # "cohere_api" covers Cohere, Jina, vLLM and Infinity (one wire format);
     # "tei" is Hugging Face Text Embeddings Inference, which differs.
     rerank_method: Literal["llm", "local", "api", "cohere_api", "tei"] = "llm"
-    rerank_top_k: int = 20  # how many candidates to rerank
+    rerank_top_k: int = 20  # minimum number of candidates to rerank
     rerank_model: str = "BAAI/bge-reranker-v2-m3"  # default local cross-encoder (multilingual)
     # Per-role endpoint/credential for HTTP reranking. Empty = inherit from the
     # LLM section (D-27). rerank_api_key is Fernet-encrypted; never returned to UI.

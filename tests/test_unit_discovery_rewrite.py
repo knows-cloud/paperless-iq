@@ -165,8 +165,8 @@ async def test_filters_of_the_rewrite_reach_the_search(session_factory):
     assert store.filters == [{"correspondent": "Example Insurance"}]
 
 
-async def test_min_score_keeps_filter_matches_with_hybrid_search(session_factory, monkeypatch):
-    # Hybrid scores are relative to one result set: the weakest match of a filtered search is 0.0.
+async def test_min_score_ignores_the_fused_score_of_filter_matches(session_factory, monkeypatch):
+    # The weakest match of a filtered search has a fused score of 0.0; its dense score passes.
     monkeypatch.setattr(_settings_svc.config, "search_min_score", 0.3)
     store = QdrantVectorStore(_MockLLMProvider(), url=":memory:", hybrid_search=True, min_score=0.3)
     store._sparse_encoder = _FakeSparseEncoder()

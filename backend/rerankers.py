@@ -350,7 +350,6 @@ class TEIReranker(_BaseHTTPReranker):
 
     _BATCH_SIZE = 32  # TEI's default ``--max-client-batch-size``; more is rejected
 
-
     def _endpoint(self) -> str:
         return "/rerank"
 
