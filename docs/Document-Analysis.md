@@ -30,7 +30,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 ## Prompt templates
 
-The template (global, or per document type) is only the instruction. Paperless IQ adds everything else after it, and the answer format is enforced by the provider's structured output, so a template needs no JSON description.
+The template (global, or per document type) is only the instruction. Paperless IQ adds everything else after it. Your own template should still name the fields and ask for one JSON object, as the built-in one does: not every model or compatible server applies the provider's structured output, and an answer in prose then gives an empty suggestion.
 
 - **`{content}`:** a template with this placeholder gets all added parts, in the order above, at that place. In such a template every other brace must be doubled (`{{`, `}}`).
 - **Long documents:** if the text exceeds `context_window_chars`, the first 70 % and the last 30 % of that budget are kept, with a marker in between.
@@ -39,7 +39,7 @@ The template (global, or per document type) is only the instruction. Paperless I
 
 - An untouched built-in template that was saved with your settings is replaced automatically.
 - Templates you wrote or changed (including a translated one) stay as they are and keep working. Their text is now followed by the rules and context, with the document last. To get the new built-in text, empty the global template field and save.
-- A JSON example left in your own template is harmless, but it may contradict the enforced format (for example `"storage_path": "... or null"`), so consider removing it.
+- A JSON example left in your own template may contradict the enforced format (for example `"storage_path": "... or null"`). Correct that part, or replace the example with a prose list of the fields; keep the request for one JSON object.
 
 ---
 
