@@ -126,6 +126,26 @@ async def test_search_size_follows_the_setting_unless_the_request_names_one(
     assert store.sizes == [chunks]
 
 
+class _FullStore(_Store):
+    """Returns as many chunks as asked for, each from its own document."""
+
+    async def query_chunks(
+        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+    ) -> list[Candidate]:
+        return [
+            Candidate(document_id=i, chunk_index=0, title="Doc", passage="p", score=0.9)
+            for i in range(top_n_chunks)
+        ]
+
+
+async def test_model_gets_twice_the_setting_in_passages(session_factory, monkeypatch):
+    monkeypatch.setattr(_settings_svc.config, "discovery_top_n", 3)
+
+    answer, _ = await _post(_Provider("unused"), _FullStore())
+
+    assert len(answer["sources"]) == 6
+
+
 async def test_filters_of_the_rewrite_reach_the_search(session_factory):
     reply = f'{{"search_query": "{_REWRITTEN}", "correspondent": "example insurance", "tags": ["unknown"]}}'
 
