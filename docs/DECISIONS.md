@@ -60,6 +60,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-50 | Corrections to suggestions are stored per field | Record only what a user decided; auto-apply and swaps say nothing. |
 | D-51 | Earlier corrections reach the analysis prompt | Never the analyzed document's own feedback; offer only values that still exist. |
 | D-52 | The analysis suggests the document date | Accept only `YYYY-MM-DD`; no date means Paperless keeps its own. |
+| D-53 | Confidence and evidence per suggested field | Store a quote only if it is in the document text; a missing confidence is not `high`. |
 
 ---
 
@@ -640,3 +641,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Not done:** The model does not see the date Paperless has, so it reads it from the text instead of repeating it. Date corrections are recorded (D-50) but not listed in the prompt (D-51): a date belongs to one document. The suggestion eval does not score dates.
 
 **Rule:** Accept only `YYYY-MM-DD`; no date means Paperless keeps its own.
+
+---
+
+## D-53 · Confidence and evidence per suggested field
+
+**Decision:** The output schema ends with an optional `field_notes` list: field (`title`, `tags`, `correspondent`, `document_type`, `storage_path`, `created` or `cf:<name>`), `confidence` (`high|medium|low`) and `evidence` (a short quote). `llm_output.add_field_notes` turns it into `suggestions.confidence_json` and `evidence_json`, both `{field: value}` as JSON strings, returned by the queue API. Only fields that still have a value after the creation policy get an entry. A quote is stored only if it occurs in the document text the model was given (whitespace and case ignored), cut to 200 characters. `evidence_json` is shared with grooming, which stores another shape; `analysis_mode` tells them apart.
+
+**Rationale:** One list instead of an object per field keeps the schema within Anthropic's limits on optional parameters and union types. Listed last, the notes are written after the values they judge. The instruction is also in the prompt text because Ollama does not show the schema to the model. The analysis gets a larger output budget: a reply cut off inside the notes would lose the whole suggestion.
+
+**Not done:** Confidence is the model's own judgement and is not verified; a dropped quote does not lower it. A quote that occurs in the document need not support the value.
+
+**Rule:** Never store a quote that is not in the document text. Treat a field without a confidence as not assessed, never as `high`.

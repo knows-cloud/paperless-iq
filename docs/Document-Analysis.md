@@ -20,7 +20,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 4. **Prompt assembly** — the OCR text (or vision transcript), the entity shortlist, per-field instructions, and any per-document-type prompt overrides are assembled into a single prompt.
 
-5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field.
+5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field, and for each field how sure it is (`high`, `medium`, `low`) and a short quote from the document. A quote that is not in the document text is discarded. The confidence is the model's own estimate, not a checked one. Both are stored with the suggestion and returned by the queue API (`confidence_json`, `evidence_json`); the Queue page does not show them yet.
 
 6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 

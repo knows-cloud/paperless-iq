@@ -58,7 +58,10 @@ def _revision_from_009(inspector: Inspector, tables: set[str]) -> str:
     """The revision of a database that has everything up to 009."""
     if "suggestion_feedback" not in tables:
         return "009"
-    return "011" if "created" in {c["name"] for c in inspector.get_columns("suggestions")} else "010"
+    columns = {c["name"] for c in inspector.get_columns("suggestions")}
+    if "created" not in columns:
+        return "010"
+    return "012" if "confidence_json" in columns else "011"
 
 
 def _run_migrations_sync() -> None:
@@ -99,6 +102,7 @@ def _run_migrations_sync() -> None:
                 #   009 — firefly_automation_rules / firefly_automation_log
                 #   010 — suggestion_feedback
                 #   011 — suggestions.created column
+                #   012 — suggestions.confidence_json column
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables

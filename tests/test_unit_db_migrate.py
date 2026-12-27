@@ -74,8 +74,8 @@ def _table_names(db_path) -> set[str]:
         con.close()
 
 
-# Head of the migration chain (001 → … → 011).
-_HEAD_REVISION = "011"
+# Head of the migration chain (001 → … → 012).
+_HEAD_REVISION = "012"
 
 
 def test_fresh_db_migrates_to_head(temp_db):
@@ -132,9 +132,10 @@ def test_empty_alembic_version_is_restamped(temp_db):
     assert _current_revision(temp_db) == _HEAD_REVISION
 
 
-def test_unstamped_010_schema_still_gets_the_date_column(temp_db):
+@pytest.mark.parametrize("revision", ["010", "011"])
+def test_unstamped_schema_still_gets_the_newer_columns(temp_db, revision):
     _run_migrations()
-    _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), "010"))
+    _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), revision))
     con = sqlite3.connect(temp_db)
     con.execute("DELETE FROM alembic_version")
     con.commit()
@@ -149,3 +150,4 @@ def test_unstamped_010_schema_still_gets_the_date_column(temp_db):
     finally:
         con.close()
     assert columns.count("created") == 1
+    assert columns.count("confidence_json") == 1
