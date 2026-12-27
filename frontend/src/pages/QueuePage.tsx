@@ -1,16 +1,16 @@
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Title, Paper, Text, Group, Stack, Badge, Button, TextInput,
   Box, Alert, Anchor, Loader, Switch, Tabs,
 } from "@mantine/core";
 import { api, type PaperlessEntity, type VisionAnalysisResult } from "../api";
-import TagInput from "../TagInput";
 import AutocompleteInput from "../AutocompleteInput";
 import VisionAnalysisFlow from "../VisionAnalysisFlow";
 import { ContentDiffModal } from "../components/ContentDiffModal";
 import { EvidenceRow, isAddOnly, parseEvidence } from "../components/GroomingEvidence";
 import { QueueCustomFields } from "../components/QueueCustomFields";
+import { QueueTagDiff } from "../components/QueueTagDiff";
 import { useTranslation } from "react-i18next";
 
 // Fields compared to collapse identical suggestions and flag what differs.
@@ -453,79 +453,15 @@ export default function QueuePage() {
                 onChange={e => updateField(id, raw, "title", e.target.value || null)}
               />
 
-              <Box>
-                <Text size="xs" fw={600} c="dimmed" mb={4}>Tags {varyMark("tags")}</Text>
-                <Group gap={4} mb={4}>
-                  {(() => {
-                    // Build unified set: current ∪ suggested ∪ user-added (override=true)
-                    const allTagNames = new Set([...currentTags, ...suggestedTags]);
-                    for (const [tag, include] of Object.entries(overrides)) {
-                      if (include) allTagNames.add(tag);
-                    }
-                    return [...allTagNames].flatMap(tag => {
-                      const inCurrent = currentTags.includes(tag);
-                      const inSuggested = suggestedTags.includes(tag);
-                      const override = overrides[tag];
-                      // Default: keep tag if LLM included it in suggested set.
-                      // Add-only grooming suggestions also keep current tags.
-                      const effectiveInclude = override !== undefined
-                        ? override
-                        : inSuggested || (groomingAddOnly && inCurrent);
-
-                      // Green suggestion the user removed → hide entirely
-                      if (!effectiveInclude && !inCurrent) return [];
-
-                      // Color and style based on final state
-                      let color: string;
-                      let extraStyle: React.CSSProperties = {};
-                      if (effectiveInclude && inCurrent) {
-                        color = "gray";  // unchanged — currently there, LLM keeps it
-                      } else if (effectiveInclude) {
-                        color = "teal";  // to be added — not currently there
-                      } else {
-                        color = "gray";  // to be removed — currently there, LLM drops it
-                        extraStyle = { textDecoration: "line-through", opacity: 0.55 };
-                      }
-
-                      return [(
-                        <Badge
-                          key={tag}
-                          color={color}
-                          variant="light"
-                          size="sm"
-                          style={{ cursor: "pointer", ...extraStyle }}
-                          onClick={() => {
-                            const newInclude = !effectiveInclude;
-                            const naturalDefault = inSuggested || (groomingAddOnly && inCurrent);
-                            setTagOverrides(prev => {
-                              const prevItem = { ...(prev[id] ?? {}) };
-                              // If toggling back to the natural default, remove the override
-                              if (newInclude === naturalDefault) {
-                                delete prevItem[tag];
-                              } else {
-                                prevItem[tag] = newInclude;
-                              }
-                              return { ...prev, [id]: prevItem };
-                            });
-                          }}
-                        >
-                          {tag}
-                        </Badge>
-                      )];
-                    });
-                  })()}
-                </Group>
-                <TagInput
-                  allTags={(tagsQ.data ?? []).map((t: PaperlessEntity) => t.name)}
-                  placeholder={t("analysis.addTag")}
-                  onAdd={tag => {
-                    setTagOverrides(prev => ({
-                      ...prev,
-                      [id]: { ...(prev[id] ?? {}), [tag]: true },
-                    }));
-                  }}
-                />
-              </Box>
+              <QueueTagDiff
+                currentTags={currentTags}
+                suggestedTags={suggestedTags}
+                overrides={overrides}
+                addOnly={groomingAddOnly}
+                allTags={(tagsQ.data ?? []).map((t: PaperlessEntity) => t.name)}
+                mark={varyMark("tags")}
+                onChange={next => setTagOverrides(prev => ({ ...prev, [id]: next }))}
+              />
 
               <Box>
                 <Text size="xs" fw={600} c="dimmed" mb={4}>{t("analysis.correspondent")} {varyMark("correspondent")}</Text>
