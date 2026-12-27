@@ -4,7 +4,7 @@
 
 It connects to your existing Paperless-NGX instance and layers on:
 
-- **AI metadata analysis** — an LLM reads every document and suggests structured metadata (tags, correspondent, document type, storage path, custom fields)
+- **AI metadata analysis** — an LLM reads every document and suggests structured metadata (tags, correspondent, document type, storage path, document date, custom fields)
 - **Approval workflow** — every suggestion is reviewed in a queue before anything is written back to Paperless
 - **Conversational search** — ask natural-language questions about your archive and get grounded, cited answers
 - **Long-term memory** — key facts from past conversations are extracted and injected into future ones

@@ -638,3 +638,5 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** Since API version 9 `created` is a date in Paperless. Guessing the order of day and month in another format would write wrong dates.
 
 **Not done:** The model does not see the date Paperless has, so it reads it from the text instead of repeating it. Date corrections are recorded (D-50) but not listed in the prompt (D-51): a date belongs to one document. The suggestion eval does not score dates.
+
+**Rule:** Accept only `YYYY-MM-DD`; no date means Paperless keeps its own.

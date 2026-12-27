@@ -17,12 +17,13 @@ import sqlite3
 import threading
 
 import pytest
+from alembic import command
 
 import backend.database as database
 import backend.db_migrate as db_migrate
 
 
-def _run_migrations() -> None:
+def _run_migrations(migrate=db_migrate._run_migrations_sync) -> None:
     """Run the migration sync routine in a worker thread, as production does.
 
     ``run_migrations`` dispatches ``_run_migrations_sync`` via run_in_executor, so
@@ -35,7 +36,7 @@ def _run_migrations() -> None:
 
     def target() -> None:
         try:
-            db_migrate._run_migrations_sync()
+            migrate()
         except BaseException as exc:  # noqa: BLE001 — re-raised on the main thread
             error["exc"] = exc
 
@@ -129,3 +130,22 @@ def test_empty_alembic_version_is_restamped(temp_db):
     _run_migrations()
 
     assert _current_revision(temp_db) == _HEAD_REVISION
+
+
+def test_unstamped_010_schema_still_gets_the_date_column(temp_db):
+    _run_migrations()
+    _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), "010"))
+    con = sqlite3.connect(temp_db)
+    con.execute("DELETE FROM alembic_version")
+    con.commit()
+    con.close()
+
+    _run_migrations()
+
+    assert _current_revision(temp_db) == _HEAD_REVISION
+    con = sqlite3.connect(temp_db)
+    try:
+        columns = [r[1] for r in con.execute("PRAGMA table_info(suggestions)")]
+    finally:
+        con.close()
+    assert columns.count("created") == 1
