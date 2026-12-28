@@ -19,7 +19,7 @@
     "i18n:add": "node scripts/i18n-add.mjs"
   },
   "dependencies": {
-    "@mantine/core": "^9.9.1",
+    "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.2.1",
     "@tabler/icons-react": "^3.55.0",
     "@tanstack/react-query": "^5.108.4",
