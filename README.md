@@ -401,7 +401,8 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 |----------|---------|---------|
 | `PIQ_SEARCH_OVERFETCH_MULTIPLIER` | `5` | Retrieve N× more candidates before filtering |
 | `PIQ_SEARCH_MIN_SCORE` | `0.0` | Minimum similarity score threshold |
-| `PIQ_DISCOVERY_TOP_N` | `8` | `1`–`50`. Discovery sends the model up to 2 × this many passages |
+| `PIQ_DISCOVERY_TOP_N` | `8` | `1`–`50`. Discovery retrieves 4 × this many passages to choose from |
+| `PIQ_DISCOVERY_CONTEXT_TOKENS` | `8000` | `1000`–`100000`. Estimated token budget for the passages sent to the model, at most 3 per document |
 | `PIQ_CHUNK_SIZE` | `1000` | Text chunk size for indexing |
 | `PIQ_CHUNK_OVERLAP` | `200` | Overlap between consecutive chunks |
 | `PIQ_CHUNK_STRATEGY` | `fixed` | Chunking strategy |

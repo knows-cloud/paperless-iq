@@ -287,9 +287,11 @@ flowchart TD
     History -->|No| Query["search query"]
     Reform --> Query
     Query --> Search["VectorStore.query_chunks()\nfiltered hits first, then fill-up (D-57)\n→ source chunks"]
-    Search --> Widen["VectorStore.with_neighbours()\nQdrant: chunk ± 1, merged (D-60)"]
+    Search --> Cap["max. 3 chunks per document"]
+    Cap --> Widen["VectorStore.with_neighbours()\nQdrant: chunk ± 1, merged (D-60)"]
+    Widen --> Budget["fill_token_budget()\ndiscovery_context_tokens (D-61)"]
     Query --> Memories["MemoryStore.query()\n→ inject into system prompt"]
-    Memories & Widen --> Chat["LLMProvider.chat()\nsystem prompt + history turns + fresh context"]
+    Memories & Budget --> Chat["LLMProvider.chat()\nsystem prompt + history turns + fresh context"]
     Chat --> Return["Return {answer, sources[]}"]
     Return --> Append["Append turn to session.turns"]
     Append --> Window{"len(turns) > 8?"}

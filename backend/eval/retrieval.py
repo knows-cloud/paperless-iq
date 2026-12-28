@@ -183,7 +183,7 @@ async def _run_case(
 
 
 def cutoffs(top_n: int) -> list[int]:
-    """The k values of Recall@k. The route's context can span up to ``2 * top_n`` documents."""
+    """The k values of Recall@k. The route lists up to ``4 * top_n`` sources; ranks past ``2 * top_n`` are cut off."""
     return sorted({1, 3, top_n, 2 * top_n})
 
 

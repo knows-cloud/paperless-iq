@@ -68,6 +68,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-58 | The BM25 language follows the documents | Get it from `sparse_language(config)`; a change of the effective value asks for a re-index. |
 | D-59 | Min score is absolute; a reranker gets an over-fetched pool | Never threshold a fused score; pass `top_n_documents` to `query_chunks`. |
 | D-60 | Discovery reads each chunk with its neighbours (Qdrant) | Widen only selected chunks, only for the LLM context; never score merged passages. |
+| D-61 | The Discovery context is bounded in tokens, three chunks per document | Put passages into the context only through `fill_token_budget`; list as sources only what it kept. |
 
 ---
 
@@ -734,3 +735,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** A chunk boundary cuts tables and paragraphs. Point ids follow from document and chunk index, so the load works on existing collections and needs no payload index, unlike a filtered scroll. The context grows to at most three chunks per selected one. The effect on answer quality is not measured on real data.
 
 **Rule:** Widen passages only after the chunks are selected and only for the LLM context; never feed merged passages back into scoring. When joining chunks, prefer showing text twice over removing it: a chance match that is dropped can change an amount.
+
+---
+
+## D-61 · The Discovery context is bounded in tokens, three chunks per document
+
+**Decision:** Of the `4 × discovery_top_n` chunks of `query_chunks`, Discovery keeps at most 3 per document, widens them (D-60) and adds the passages best first until `discovery_context_tokens` (default 8000) is full. A passage that does not fit loses its neighbours: each matched chunk in it (a merged passage can hold several) is tried alone, best first, and left out if it does not fit; the best match is always sent. Tokens are estimated as characters / 3. The sources are the documents of the passages sent.
+
+**Rationale:** A fixed number of chunks let one long document take the whole context, and its size in tokens depended on chunk size and neighbours. A setting, not a constant, because context windows differ by orders of magnitude between a small local model and a hosted one. 8000 lies between the former default context with ChromaDB and the worst case with Qdrant neighbours. No tokenizer: each provider has its own, and an estimate that is high for German and English only costs a few passages. The cap works on the candidates the store returned, so if one document fills nearly all of them, few others are left. The effect on answer quality is not measured on real data.
+
+**Rule:** Put passages into the context only through `discovery/context.fill_token_budget`, and list as sources only what it kept.

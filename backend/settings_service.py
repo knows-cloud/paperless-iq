@@ -147,6 +147,7 @@ _ENV_MAP: dict[str, tuple[str, type]] = {
     "search_overfetch_multiplier": ("PIQ_SEARCH_OVERFETCH_MULTIPLIER", int),
     "search_min_score":            ("PIQ_SEARCH_MIN_SCORE", float),
     "discovery_top_n":             ("PIQ_DISCOVERY_TOP_N", int),
+    "discovery_context_tokens":    ("PIQ_DISCOVERY_CONTEXT_TOKENS", int),
     "chunk_size":                  ("PIQ_CHUNK_SIZE", int),
     "chunk_overlap":               ("PIQ_CHUNK_OVERLAP", int),
     "chunk_strategy":              ("PIQ_CHUNK_STRATEGY", str),

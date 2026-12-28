@@ -97,7 +97,8 @@ All search tuning settings are applied **live** — no re-index required:
 | Setting | What it does |
 |---------|-------------|
 | **Overfetch multiplier** | Fetches `top_n × multiplier` candidates for the search, and for the reranker when it is on (at least **Re-rank top K**). Higher = better recall, more post-processing. |
-| **Discovery top N** | How much the model gets to read: up to `2 × N` passages (default `N` = 8). Raise it for questions that span many documents; a local model needs a context window that holds them. With Qdrant each passage is up to about three chunks long. |
+| **Discovery context budget** | How much document text the model gets to read, in estimated tokens (default `8000`). At most 3 matching passages per document. A local model needs a context window that holds it. |
+| **Discovery top N** | How many passages there are to choose from: `4 × N` (default `N` = 8). Raise it for questions that span many documents, or together with a larger context budget. |
 | **Min Score** | Drops results below this score. ⚠️ The meaning of the score depends on the mode — see below. |
 | **Hybrid search** (Qdrant only) | Combines dense semantic vectors with sparse BM25 keyword vectors via RRF fusion. Better recall on exact terms. Requires a re-index to build sparse vectors. Set the [keyword search language](SETTINGS.md#similarity-search-tuning) to the language of your documents. |
 
