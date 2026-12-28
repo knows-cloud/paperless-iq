@@ -284,8 +284,7 @@ export default function DiscoveryPage() {
                               key={j}
                               component="button"
                               type="button"
-                              title={`${src.title || `#${src.document_id}`} (ID ${src.document_id})`
-                                + (src.cited ? "" : ` – ${t("discovery.notCited")}`)}
+                              title={`${src.title || `#${src.document_id}`} (ID ${src.document_id})${src.cited ? "" : ` – ${t("discovery.notCited")}`}`}
                               onClick={() => scrollToSource(j + 1)}
                               style={{
                                 display: "inline-flex", alignItems: "center", justifyContent: "center",
