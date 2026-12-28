@@ -77,6 +77,7 @@
   "discovery.inputHint": "Enter · Shift+Enter で改行",
   "discovery.moreChars": "+{count}文字",
   "discovery.newConversation": "新しい会話",
+  "discovery.notCited": "引用なし",
   "discovery.oneSource": "ソース1件",
   "discovery.open": "開く",
   "discovery.openPaperless": "Paperless を開く",

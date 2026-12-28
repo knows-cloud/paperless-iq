@@ -179,12 +179,13 @@ async def test_discover_route_builds_sources_from_candidates(app_client, monkeyp
 
     assert resp.status_code == 200, resp.text
     sources = resp.json()["sources"]
-    assert [(s["document_id"], s["title"], s["score"], s["snippet"]) for s in sources] == [
-        (4, "Doc 4", 0.912, "first"),
-        (5, "Doc 5", 0.8, "second"),
+    assert [(s["document_id"], s["title"], s["score"]) for s in sources] == [
+        (4, "Doc 4", 0.912),
+        (5, "Doc 5", 0.8),
     ]
+    assert [[p["text"] for p in s["passages"]] for s in sources] == [["first", "third"], ["second"]]
     assert sources[0]["deeplink_url"].endswith("/documents/4/details")
-    assert "[1] Doc 4 | C1 | Invoice | 2000-01-31 (ID 4)\nfirst\n\n[2] Doc 5 (ID 5)\nsecond" in prompts[0]
+    assert "[1a] Doc 4 | C1 | Invoice | 2000-01-31 (ID 4)\nfirst\n\n[2a] Doc 5 (ID 5)\nsecond" in prompts[0]
 
 
 class _NoSession:

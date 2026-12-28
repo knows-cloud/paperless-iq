@@ -177,8 +177,8 @@ async def test_model_reads_the_neighbours_but_the_source_shows_the_match(session
 
     response, _ = await _post(provider, store)
 
-    assert f"[1] Policy (ID 1)\n{text}\n\nQuestion:" in provider.messages[-1]["content"]
-    assert [source["snippet"] for source in response["sources"]] == [chunks[1]]
+    assert f"[1a] Policy (ID 1)\n{text}\n\nQuestion:" in provider.messages[-1]["content"]
+    assert [[p["text"] for p in source["passages"]] for source in response["sources"]] == [[text]]
 
 
 async def test_filters_of_the_rewrite_reach_the_search(session_factory):

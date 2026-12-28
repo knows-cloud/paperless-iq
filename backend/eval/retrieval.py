@@ -87,8 +87,8 @@ def _normalise(text: str) -> str:
 
 
 def _cites_expected(answer: str, retrieved: list[int], expected: list[int]) -> bool:
-    """True if any ``[N]`` in the answer points at an expected document (N = position in ``retrieved``)."""
-    cited = (int(n) for n in re.findall(r"\[(\d+)\]", answer))
+    """True if any ``[N]`` or ``[Na]`` in the answer points at an expected document (N = position in ``retrieved``)."""
+    cited = (int(n) for n in re.findall(r"\[(\d+)[a-z]?\]", answer))
     return any(0 < n <= len(retrieved) and retrieved[n - 1] in expected for n in cited)
 
 

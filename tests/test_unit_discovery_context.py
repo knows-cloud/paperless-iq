@@ -78,7 +78,11 @@ async def test_neighbours_that_do_not_fit_are_dropped_before_the_match(session_f
     assert "best match\n" in context and "nnn" not in context
     assert "second match and its neighbour" in context
     assert [s["document_id"] for s in sources] == [1, 2, 4]  # 3 does not fit at all
-    assert [s["snippet"] for s in sources] == ["best match", "second match", "last"]
+    assert [[p["text"] for p in s["passages"]] for s in sources] == [
+        ["best match"],
+        ["second match and its neighbour"],
+        ["last"],
+    ]
 
 
 async def test_the_best_match_is_sent_even_if_it_alone_exceeds_the_budget(session_factory, monkeypatch):  # noqa: F811

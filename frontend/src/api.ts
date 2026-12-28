@@ -1,5 +1,7 @@
 /** API client for Paperless IQ backend. */
 
+import type { Source } from "./components/MarkdownText";
+
 const BASE = "/api";
 
 const TOKEN_KEY = "piq_session_token";
@@ -517,7 +519,7 @@ export const api = {
     sessionId: string | null = null,
     history: Array<{ role: string; content: string }> = [],
   ) =>
-    request<{ answer: string; sources: Array<{ document_id: number; title: string; score: number; deeplink_url: string; snippet: string }>; question: string; session_id: string | null }>(
+    request<{ answer: string; sources: Source[]; question: string; session_id: string | null }>(
       "/discover", { method: "POST", body: JSON.stringify({ question, session_id: sessionId, history }) }
     ),
 
