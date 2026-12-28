@@ -94,7 +94,7 @@ Lines: 1. Public: none
 
 Passage labels of the Discovery context and the citations of the answer (D-62).
 
-Lines: 89. Public: `Passage`, `Source`, `label_passages()`, `resolve_citations()`
+Lines: 94. Public: `Passage`, `Source`, `label_passages()`, `resolve_citations()`
 
 ## `backend/discovery/context.py`
 

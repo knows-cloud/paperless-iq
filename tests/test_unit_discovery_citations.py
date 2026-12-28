@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from backend.discovery.citations import Source, label_passages, resolve_citations
@@ -22,8 +24,11 @@ def _sources() -> list[Source]:
 
 def test_passages_are_numbered_by_document_and_lettered_within_it():
     context, sources = label_passages(
-        [_chunk(7, 0, "one", 0.5), _chunk(8, 0, "two", 0.4), _chunk(7, 5, "three", 0.6)], lambda url: url
+        [_chunk(7, 0, "one", 0.5), _chunk(8, 0, "two", 0.4), _chunk(7, 5, "three", 0.6)],
+        lambda _url: "https://example.com/doc",
     )
+
+    assert [s["deeplink_url"] for s in sources] == ["https://example.com/doc"] * 2
 
     assert context == "[1a] Doc (ID 7)\none\n\n[2a] Doc (ID 8)\ntwo\n\n[1b] Doc (ID 7)\nthree"
     assert [(s["document_id"], s["score"], s["cited"]) for s in sources] == [(7, 0.6, False), (8, 0.4, False)]
@@ -39,6 +44,10 @@ def test_passages_are_numbered_by_document_and_lettered_within_it():
         ("Passage unknown [2c].", "Passage unknown [2].", ["2"]),
         ("Made up [3a]. Also [0] and [9][1a].", "Made up. Also and[1a].", ["1", "1a"]),
         ("Mixed [1a, 7].", "Mixed [1a].", ["1", "1a"]),
+        ("Short [1a, b] and [1a,b;2a].", "Short [1a][1b] and [1a][1b][2a].", ["1", "1a", "1b", "2", "2a"]),
+        ("Made up [7a, b].", "Made up.", []),
+        ("Upper [1B].", "Upper [1b].", ["1", "1b"]),
+        ("Full width [１a], Arabic [٢].", "Full width [1a], Arabic [2].", ["1", "1a", "2"]),
         ("- [7] item\n> [8] quote", "- item\n> quote", []),
         ("In [2024], `x[9]` and\n```\ny[9]\n```", "In [2024], `x[9]` and\n```\ny[9]\n```", []),
     ],
@@ -50,6 +59,14 @@ def test_citations_are_checked_against_the_passages(answer, cleaned, cited):
     marked = [str(n) for n, s in enumerate(sources, start=1) if s["cited"]]
     marked += [f"{n}{p['label']}" for n, s in enumerate(sources, start=1) for p in s["passages"] if p["cited"]]
     assert sorted(marked) == cited
+
+
+def test_a_long_run_of_spaces_is_checked_in_linear_time():
+    answer = "x" + " " * 40_000 + "y [1a]"
+    started = time.perf_counter()
+
+    assert resolve_citations(answer, _sources()) == answer
+    assert time.perf_counter() - started < 1  # quadratic backtracking takes seconds
 
 
 async def test_the_route_cleans_the_answer_and_marks_the_cited_passage(session_factory):  # noqa: F811

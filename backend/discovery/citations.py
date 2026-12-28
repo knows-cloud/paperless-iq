@@ -10,11 +10,13 @@ from typing import TypedDict
 from backend.vectors import Candidate
 from backend.vectors.base import format_passage_header
 
-# Code is matched first and left alone. Then "[1]", "[1a]" or "[1a, 2b]": at most three
-# digits, so that a year in brackets stays text.
+# Code is matched first and left alone. Then "[1]", "[1a]", "[1a, 2b]" or "[1a, b]": at most
+# three digits, so that a year in brackets stays text. \d also matches full-width and other
+# digits, which int() reads. The lookbehind keeps long runs of spaces from taking quadratic time.
 _CITATION = re.compile(
     r"(```[\s\S]*?```|`[^`\n]*`)"
-    r"|([ \t]*)\[[ \t]*(\d{1,3}[a-z]?(?:[ \t]*[,;][ \t]*\d{1,3}[a-z]?)*)[ \t]*\]"
+    r"|(?<![ \t])([ \t]*)\[[ \t]*"
+    r"(\d{1,3}[a-zA-Z]?(?:[ \t]*[,;][ \t]*(?:\d{1,3}[a-zA-Z]?|[a-zA-Z]))*)[ \t]*\]"
 )
 
 
@@ -64,8 +66,9 @@ def label_passages(passages: list[Candidate], deeplink: Callable[[str], str]) ->
 def resolve_citations(answer: str, sources: list[Source]) -> str:
     """Mark what ``answer`` cites in ``sources`` and remove citations that point at none.
 
-    A grouped citation is split (``[1a, 2b]`` → ``[1a][2b]``). An unknown passage letter
-    leaves a citation of the document (``[1z]`` → ``[1]``).
+    A grouped citation is split (``[1a, 2b]`` → ``[1a][2b]``); a letter on its own belongs to
+    the number before it (``[1a, b]`` → ``[1a][1b]``). An unknown passage letter leaves a
+    citation of the document (``[1z]`` → ``[1]``).
     """
 
     def _resolve(match: re.Match[str]) -> str:
@@ -73,9 +76,11 @@ def resolve_citations(answer: str, sources: list[Source]) -> str:
         if code:
             return code
         kept: list[str] = []
+        number = 0  # the first item always has one
         for item in re.split(r"[,;]", group):
-            label = item.strip().lstrip(string.digits)
-            number = int(item.strip().removesuffix(label))
+            digits = item.strip().rstrip(string.ascii_letters)
+            label = item.strip()[len(digits) :].lower()
+            number = int(digits or number)
             if not 0 < number <= len(sources):
                 continue
             source = sources[number - 1]

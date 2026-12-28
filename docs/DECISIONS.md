@@ -751,7 +751,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-62 · Discovery cites passages, checked server-side
 
-**Decision:** Each passage in the context is labelled with its document's number and a letter (`[1a]`). `sources` holds one entry per document, in that order, with the passages the model read and a `cited` flag on both. `resolve_citations` sets the flags from the answer and rewrites it: a number without a source is removed, a letter without a passage is dropped, a grouped citation is split. A citation has at most three digits, and code is skipped.
+**Decision:** Each passage in the context is labelled with its document's number and a letter (`[1a]`). `sources` holds one entry per document, in that order, with the passages the model read and a `cited` flag on both. `resolve_citations` sets the flags from the answer and rewrites it: a number without a source is removed, a letter without a passage is dropped, a grouped citation is split (`[1a, b]` counts as `[1a][1b]`), upper-case letters and non-ASCII digits are normalised. A citation has at most three digits, and code is skipped.
 
 **Rationale:** The best chunk per document did not show where a statement came from. The passage as read, not the matched chunk, because the cited fact may stand in a neighbour (D-60). Checked in the backend so that the stored turns, the API and the UI agree. The limit on digits keeps years; a footnote number quoted from a document can still be taken for a citation. Whether a passage supports the sentence is not checked, and how well real models follow the labels is not measured.
 
