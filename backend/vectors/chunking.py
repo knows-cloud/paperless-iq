@@ -51,7 +51,7 @@ def _chunk_text_sentences(text: str, chunk_size: int, overlap: int) -> list[str]
     # Each sentence starts with the one character that separates it from the one before.
     sentences = [" " + parts[0]] + [
         ("\n" if "\n" in separator else " ") + sentence
-        for separator, sentence in zip(parts[1::2], parts[2::2])
+        for separator, sentence in zip(parts[1::2], parts[2::2], strict=True)
     ]
     chunks: list[str] = []
     current: list[str] = []
