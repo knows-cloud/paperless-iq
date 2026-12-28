@@ -67,6 +67,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-57 | Self-query filters rank first and never empty the result | Filtered hits first, unfiltered fill-up; unresolved names are dropped. |
 | D-58 | The BM25 language follows the documents | Get it from `sparse_language(config)`; a change of the effective value asks for a re-index. |
 | D-59 | Min score is absolute; a reranker gets an over-fetched pool | Never threshold a fused score; pass `top_n_documents` to `query_chunks`. |
+| D-60 | Discovery reads each chunk with its neighbours (Qdrant) | Widen only selected chunks, only for the LLM context; never score merged passages. |
 
 ---
 
@@ -723,3 +724,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The fused score is min-max normalised per query, so any threshold dropped the weakest candidate however good it was, and never the best one however bad. A reranker can only choose among what it is given, and Discovery used to give it `4 × top_n` whatever the settings said. TEI rejects more than 32 texts per request by default. The effect on retrieval quality is not measured on real data.
 
 **Rule:** A score threshold needs an absolute score: the rerank score or a similarity, never a fused one.
+
+---
+
+## D-60 · Discovery reads each chunk with its neighbours (Qdrant)
+
+**Decision:** Discovery passes the chunks it selected to `VectorStore.with_neighbours`. Qdrant loads `chunk_index ± 1` of each by point id and merges every run of consecutive chunks of a document into one passage, ranked like its best hit; the overlap is removed by matching text, and only in a shape the chunker can produce with the configured `chunk_size`, `chunk_overlap` and `chunk_strategy`: the full overlap or a whole short last piece of a character split, or whole sentences. Chroma returns the chunks unchanged. Search, rerank, min score and the source snippets still work on the single chunk.
+
+**Rationale:** A chunk boundary cuts tables and paragraphs. Point ids follow from document and chunk index, so the load works on existing collections and needs no payload index, unlike a filtered scroll. The context grows to at most three chunks per selected one. The effect on answer quality is not measured on real data.
+
+**Rule:** Widen passages only after the chunks are selected and only for the LLM context; never feed merged passages back into scoring. When joining chunks, prefer showing text twice over removing it: a chance match that is dropped can change an amount.

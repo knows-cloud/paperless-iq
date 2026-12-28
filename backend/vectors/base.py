@@ -360,6 +360,11 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         rerank_scores = await _maybe_rerank(self._reranker, text, candidates)
         return _assemble_chunk_results(candidates, rerank_scores, self._min_score)[:top_n_chunks]
 
+    async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:
+        """The chunks of ``query_chunks`` as passages for the LLM. Only Qdrant
+        adds the neighbouring text (D-60)."""
+        return hits
+
     async def query_chunks_by_vector(
         self,
         vector: list[float],

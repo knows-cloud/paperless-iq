@@ -105,6 +105,15 @@ class VectorStore(Protocol):
         """
         ...
 
+    async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:
+        """The chunks of ``query_chunks`` as passages for the LLM.
+
+        Qdrant adds the chunks before and after each hit and merges what belongs
+        together, so it can return fewer entries, in the same order of relevance.
+        Other backends return ``hits`` unchanged.
+        """
+        ...
+
     async def query_similar_metadata(
         self,
         text: str,

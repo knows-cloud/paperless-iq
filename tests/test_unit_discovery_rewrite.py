@@ -45,6 +45,9 @@ class _Store:
         self.sizes.append(top_n_chunks)
         return [Candidate(document_id=1, chunk_index=0, title="Doc", passage="p", score=0.9)]
 
+    async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:
+        return hits
+
 
 class _Memory:
     def __init__(self) -> None:
@@ -155,6 +158,27 @@ async def test_model_gets_twice_the_setting_in_passages(session_factory, monkeyp
     answer, _ = await _post(_Provider("unused"), _FullStore())
 
     assert len(answer["sources"]) == 6
+
+
+async def test_model_reads_the_neighbours_but_the_source_shows_the_match(session_factory):
+    chunks = ["alpha " * 5, "notice " * 5, "omega " * 5]
+    store = QdrantVectorStore(
+        _MockLLMProvider(), url=":memory:", collection_name="discover_neighbours", chunk_size=len(chunks[1]),
+        chunk_overlap=0,
+    )
+    text = "".join(c.ljust(len(chunks[1])) for c in chunks)
+    await store.upsert(1, text, {"title": "Policy"})
+
+    async def _only_the_middle(*_args: Any, **_kwargs: Any) -> list[Candidate]:
+        return [Candidate(document_id=1, chunk_index=1, title="Policy", passage=chunks[1], score=0.9)]
+
+    store.query_chunks = _only_the_middle  # type: ignore[method-assign]
+    provider = _Provider("unused")
+
+    response, _ = await _post(provider, store)
+
+    assert f"[1] Policy (ID 1)\n{text}\n\nQuestion:" in provider.messages[-1]["content"]
+    assert [source["snippet"] for source in response["sources"]] == [chunks[1]]
 
 
 async def test_filters_of_the_rewrite_reach_the_search(session_factory):

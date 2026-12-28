@@ -25,7 +25,7 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 4. **Vector search** — the (rewritten) question is embedded and used to find the most relevant document chunks from your archive; if the question asked for [search filters](#search-filters), matching documents come first. The number of results, minimum score, and whether to use hybrid search are all configurable.
 
-5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. Each passage in that context starts with the document's title, correspondent, type and date (as far as they are set), so the model can answer questions such as "the latest invoice from that company" for the passages it was given. It generates an answer with inline source citations.
+5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. With Qdrant, each matching chunk comes [with the text before and after it](Vector-Stores#passages-in-discovery). Each passage in that context starts with the document's title, correspondent, type and date (as far as they are set), so the model can answer questions such as "the latest invoice from that company" for the passages it was given. It generates an answer with inline source citations.
 
 6. **Source citations** — every answer links to the documents it drew from. Citations appear inline in the answer and as a collapsible list below. Deep-links take you directly to the document in Paperless NGX.
 
@@ -97,7 +97,7 @@ All search tuning settings are applied **live** — no re-index required:
 | Setting | What it does |
 |---------|-------------|
 | **Overfetch multiplier** | Fetches `top_n × multiplier` candidates for the search, and for the reranker when it is on (at least **Re-rank top K**). Higher = better recall, more post-processing. |
-| **Discovery top N** | How much the model gets to read: up to `2 × N` passages (default `N` = 8). Raise it for questions that span many documents; a local model needs a context window that holds them. |
+| **Discovery top N** | How much the model gets to read: up to `2 × N` passages (default `N` = 8). Raise it for questions that span many documents; a local model needs a context window that holds them. With Qdrant each passage is up to about three chunks long. |
 | **Min Score** | Drops results below this score. ⚠️ The meaning of the score depends on the mode — see below. |
 | **Hybrid search** (Qdrant only) | Combines dense semantic vectors with sparse BM25 keyword vectors via RRF fusion. Better recall on exact terms. Requires a re-index to build sparse vectors. Set the [keyword search language](SETTINGS.md#similarity-search-tuning) to the language of your documents. |
 

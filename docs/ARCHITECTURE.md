@@ -112,7 +112,7 @@ Three `VectorStore` implementations, one module each; the package exports the cl
 | `QdrantVectorStore` | Qdrant (self-hosted or Qdrant Cloud) | Async client (D-06); lazy collection bootstrap; `location=":memory:"` for tests |
 | `BedrockKnowledgeBaseStore` | Amazon Bedrock Knowledge Base | Delegates embedding storage to managed KB; read-only query |
 
-The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=, exclude_doc_id=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document). The reranker and the Discovery context see each passage below `format_passage_header()` (`Title | Correspondent | Type | Date`, empty fields left out); stored passages and source snippets stay bare. `query_similar_metadata` searches only the head chunks of the text, one by one, ranks each document by its best hit (D-45) and returns one `SimilarDocument` per neighbour; `similar_examples.py` turns that list into the prompt's examples, votes and entity shortlists (D-47). `Candidate` is one chunk hit with a score in [0,1] (plus `dense_score` where that score is only relative, D-59); `query_chunks` and `query_chunks_by_vector` return it. `base.py` also holds the shared write helpers `_build_embed_prefix`, `_build_base_meta` and `location_date_meta`; `set_document_payload()` (Chroma, Qdrant) overwrites stored fields without re-embedding (D-46).
+The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=, exclude_doc_id=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document). The reranker and the Discovery context see each passage below `format_passage_header()` (`Title | Correspondent | Type | Date`, empty fields left out); stored passages and source snippets stay bare. `query_similar_metadata` searches only the head chunks of the text, one by one, ranks each document by its best hit (D-45) and returns one `SimilarDocument` per neighbour; `similar_examples.py` turns that list into the prompt's examples, votes and entity shortlists (D-47). `Candidate` is one chunk hit with a score in [0,1] (plus `dense_score` where that score is only relative, D-59); `query_chunks` and `query_chunks_by_vector` return it. `with_neighbours` widens the chunks Discovery selected into the passages the LLM reads: a no-op in `base.py`, overridden by Qdrant with the merge in `neighbours.py` (D-60). `base.py` also holds the shared write helpers `_build_embed_prefix`, `_build_base_meta` and `location_date_meta`; `set_document_payload()` (Chroma, Qdrant) overwrites stored fields without re-embedding (D-46).
 
 `sparse_language.sparse_language(config)` picks the Snowball language of the BM25 encoder for Qdrant hybrid search (D-58).
 
@@ -287,8 +287,9 @@ flowchart TD
     History -->|No| Query["search query"]
     Reform --> Query
     Query --> Search["VectorStore.query_chunks()\nfiltered hits first, then fill-up (D-57)\n→ source chunks"]
+    Search --> Widen["VectorStore.with_neighbours()\nQdrant: chunk ± 1, merged (D-60)"]
     Query --> Memories["MemoryStore.query()\n→ inject into system prompt"]
-    Memories & Search --> Chat["LLMProvider.chat()\nsystem prompt + history turns + fresh context"]
+    Memories & Widen --> Chat["LLMProvider.chat()\nsystem prompt + history turns + fresh context"]
     Chat --> Return["Return {answer, sources[]}"]
     Return --> Append["Append turn to session.turns"]
     Append --> Window{"len(turns) > 8?"}
