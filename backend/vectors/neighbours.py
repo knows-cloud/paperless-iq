@@ -15,7 +15,11 @@ def neighbour_keys(hits: list[Candidate]) -> set[tuple[int, int]]:
 
 
 def merge_passages(
-    hits: list[Candidate], texts: Mapping[tuple[int, int], str], overlap: int, strategy: str
+    hits: list[Candidate],
+    texts: Mapping[tuple[int, int], str],
+    chunk_size: int,
+    overlap: int,
+    strategy: str,
 ) -> list[Candidate]:
     """One candidate per run of consecutive chunks of a document.
 
@@ -36,7 +40,8 @@ def merge_passages(
         done.add((doc_id, index))
         while (doc_id, index + 1) in texts:
             index += 1
-            passage = _join_chunks(passage, texts[doc_id, index], overlap, strategy)
+            previous, chunk = texts[doc_id, index - 1], texts[doc_id, index]
+            passage = _join_chunks(passage, previous, chunk, chunk_size, overlap, strategy)
             done.add((doc_id, index))
         merged.append(replace(hit, passage=passage))
     return merged

@@ -175,7 +175,7 @@ On Qdrant:
 
 ## Passages in Discovery
 
-With **Qdrant**, the model reads every matching chunk together with the chunk before and after it, merged into one continuous passage without the repeated overlap. A table or paragraph cut at a chunk boundary is then complete more often. No re-index is needed.
+With **Qdrant**, the model reads every matching chunk together with the chunk before and after it, merged into one continuous passage without the repeated overlap. A table or paragraph cut at a chunk boundary is then complete more often. No re-index is needed. If you changed chunk size or overlap and have not re-indexed yet, a passage can contain some text twice.
 
 With **ChromaDB**, the model reads the matching chunks only.
 

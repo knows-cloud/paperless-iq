@@ -74,23 +74,33 @@ def _chunk_text_sentences(text: str, chunk_size: int, overlap: int) -> list[str]
     return chunks
 
 
-def _join_chunks(left: str, right: str, overlap: int, strategy: str) -> str:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
-    """Rejoin two consecutive chunks of ``_chunk``, writing their shared text once.
+# Arguments: the text so far, the two chunks and the three chunking settings.
+def _join_chunks(  # pyright: ignore[reportUnusedFunction]  # noqa: PLR0913, PLR0917
+    passage: str, previous: str, right: str, chunk_size: int, overlap: int, strategy: str
+) -> str:
+    """Append chunk ``right`` to ``passage``, which ends with the chunk ``previous``.
 
-    The shared text is found by matching, so ``overlap`` and ``strategy`` must be
-    those the chunks were made with; otherwise some of it can appear twice.
+    Text the two chunks share is written once. Only what the chunker can have
+    repeated is removed: the characters a character split repeats after
+    ``previous``, or (strategy ``sentence``) also whole sentences. Text that
+    repeats by chance in exactly such a shape is dropped too; this is more
+    likely if the settings differ from those of the index, which can otherwise
+    make shared text appear twice.
     """
-    for size in range(min(overlap, len(left), len(right)), 0, -1):
-        if not left.endswith(right[:size]):
+    # A character split repeats the full overlap, or all of a short last piece.
+    split = len(previous) - chunk_size + overlap
+    if split not in (overlap, len(right)) or not 0 < split <= min(overlap, len(right)):
+        split = 0
+    if strategy != "sentence":
+        return passage + right[split:] if passage.endswith(right[:split]) else passage + right
+    for size in range(min(overlap, len(passage), len(right)), 0, -1):
+        if not passage.endswith(right[:size]):
             continue
-        # Sentence chunks share whole sentences (or a full char overlap of a long
-        # one), so a short match inside a word is a coincidence.
-        whole_words = (size == len(left) or left[-size - 1].isspace()) and (
-            size == len(right) or right[size].isspace()
-        )
-        if strategy != "sentence" or whole_words or size in (overlap, len(right)):
-            return left + right[size:]
-    return f"{left}\n{right}" if strategy == "sentence" else left + right
+        starts_sentence = not _SENTENCE_BOUNDARY.split(passage[:-size])[-1]
+        ends_sentence = right[size - 1] in ".!?" and _SENTENCE_BOUNDARY.match(right, size)
+        if size == split or (starts_sentence and ends_sentence):
+            return passage + right[size:]
+    return f"{passage}\n{right}"
 
 
 def _chunk(text: str, chunk_size: int, overlap: int, strategy: str) -> list[str]:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules

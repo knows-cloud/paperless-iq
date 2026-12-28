@@ -622,13 +622,13 @@ Lines: 337. Public: `ChromaVectorStore`
 
 Splitting document text into overlapping chunks.
 
-Lines: 100. Public: none
+Lines: 110. Public: none
 
 ## `backend/vectors/neighbours.py`
 
 Merging retrieved chunks and their neighbours into contiguous passages (D-60).
 
-Lines: 42. Public: `neighbour_keys()`, `merge_passages()`
+Lines: 47. Public: `neighbour_keys()`, `merge_passages()`
 
 ## `backend/vectors/qdrant.py`
 

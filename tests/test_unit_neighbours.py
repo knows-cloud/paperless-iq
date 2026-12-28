@@ -22,8 +22,8 @@ _TEXT = " ".join(f"word{i:03d}" + ("." if i % 7 == 6 else "") for i in range(120
 def test_joining_all_chunks_restores_the_text(strategy, size, overlap):
     chunks = _chunk(_TEXT, size, overlap, strategy)
     merged = chunks[0]
-    for chunk in chunks[1:]:
-        merged = _join_chunks(merged, chunk, overlap, strategy)
+    for previous, chunk in zip(chunks, chunks[1:]):
+        merged = _join_chunks(merged, previous, chunk, size, overlap, strategy)
 
     if strategy == "char":
         assert merged == _TEXT
@@ -32,7 +32,40 @@ def test_joining_all_chunks_restores_the_text(strategy, size, overlap):
 
 
 def test_coincidental_match_inside_a_word_is_kept():
-    assert _join_chunks("It ends here.", ". Next one.", 5, "sentence") == "It ends here.\n. Next one."
+    joined = _join_chunks("It ends here.", "It ends here.", ". Next one.", 100, 5, "sentence")
+
+    assert joined == "It ends here.\n. Next one."
+
+
+@pytest.mark.parametrize(
+    ("strategy", "text", "size", "stored_overlap", "overlap", "expected"),
+    [
+        # Chunk overlap raised without a re-index: a chance match must not be removed.
+        ("char", "Total 1000.00 EUR", 8, 0, 5, "Total 1000.00 EUR"),
+        ("char", "Total 1000", 9, 0, 5, "Total 1000"),
+        ("sentence", "Sum 55 EUR", 5, 0, 5, "Sum 5\n5 EUR"),
+        # Unchanged settings: a short last sentence that also ends the one before.
+        ("sentence", "Paid 10. 0.", 9, 5, 5, "Paid 10.\n0."),
+    ],
+)
+async def test_chance_match_between_chunks_deletes_nothing(
+    strategy, text, size, stored_overlap, overlap, expected
+):
+    store = QdrantVectorStore(
+        _MockLLMProvider(),
+        url=":memory:",
+        collection_name="neighbours_chance",
+        chunk_size=size,
+        chunk_overlap=stored_overlap,
+        chunk_strategy=strategy,
+    )
+    await store.upsert(1, text, {"title": "One"})
+    store._chunk_overlap = overlap
+    chunk = _chunk(text, size, stored_overlap, strategy)[1]
+
+    [passage] = await store.with_neighbours([Candidate(1, "t", chunk, 0.5, chunk_index=1)])
+
+    assert passage.passage == expected
 
 
 async def _store(collection: str) -> QdrantVectorStore:

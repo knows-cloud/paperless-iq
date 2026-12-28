@@ -426,7 +426,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         except Exception:
             logger.warning("Loading neighbour chunks failed; using the chunks as found", exc_info=True)
             return hits
-        return merge_passages(hits, texts, self._chunk_overlap, self._chunk_strategy)
+        return merge_passages(hits, texts, self._chunk_size, self._chunk_overlap, self._chunk_strategy)
 
     async def get_collection_dim(self) -> int | None:
         """Return the dense-vector dimension stored in the Qdrant collection, or None."""

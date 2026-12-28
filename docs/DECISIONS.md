@@ -729,8 +729,8 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-60 · Discovery reads each chunk with its neighbours (Qdrant)
 
-**Decision:** Discovery passes the chunks it selected to `VectorStore.with_neighbours`. Qdrant loads `chunk_index ± 1` of each by point id and merges every run of consecutive chunks of a document into one passage, ranked like its best hit; the overlap is removed by matching text, using the configured `chunk_overlap` and `chunk_strategy`. Chroma returns the chunks unchanged. Search, rerank, min score and the source snippets still work on the single chunk.
+**Decision:** Discovery passes the chunks it selected to `VectorStore.with_neighbours`. Qdrant loads `chunk_index ± 1` of each by point id and merges every run of consecutive chunks of a document into one passage, ranked like its best hit; the overlap is removed by matching text, and only in a shape the chunker can produce with the configured `chunk_size`, `chunk_overlap` and `chunk_strategy`: the full overlap or a whole short last piece of a character split, or whole sentences. Chroma returns the chunks unchanged. Search, rerank, min score and the source snippets still work on the single chunk.
 
 **Rationale:** A chunk boundary cuts tables and paragraphs. Point ids follow from document and chunk index, so the load works on existing collections and needs no payload index, unlike a filtered scroll. The context grows to at most three chunks per selected one. The effect on answer quality is not measured on real data.
 
-**Rule:** Widen passages only after the chunks are selected and only for the LLM context; never feed merged passages back into scoring.
+**Rule:** Widen passages only after the chunks are selected and only for the LLM context; never feed merged passages back into scoring. When joining chunks, prefer showing text twice over removing it: a chance match that is dropped can change an amount.
