@@ -64,7 +64,7 @@ All background loops; `lifespan()` creates the tasks.
 - `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 
 ### `backend/discovery/`
-All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Memory extraction (`_extract_memories_from_session`) is called from explicit session close and from `_session_expiry_loop`. The `discovery_system_prompt` setting overrides the default system prompt.
+All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Memory extraction (`_extract_memories_from_session`) is called from explicit session close and from `_session_expiry_loop`. The `discovery_system_prompt` setting overrides the default system prompt. `citations.py` labels the passages `[1a]` and checks the citations of the answer against them (D-62).
 
 **Session management rule:**
 - HTTP route handlers receive `session: AsyncSession = Depends(get_session)` — the session lifecycle is managed by FastAPI's dependency injection.
@@ -112,7 +112,7 @@ Three `VectorStore` implementations, one module each; the package exports the cl
 | `QdrantVectorStore` | Qdrant (self-hosted or Qdrant Cloud) | Async client (D-06); lazy collection bootstrap; `location=":memory:"` for tests |
 | `BedrockKnowledgeBaseStore` | Amazon Bedrock Knowledge Base | Delegates embedding storage to managed KB; read-only query |
 
-The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=, exclude_doc_id=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document). The reranker and the Discovery context see each passage below `format_passage_header()` (`Title | Correspondent | Type | Date`, empty fields left out); stored passages and source snippets stay bare. `query_similar_metadata` searches only the head chunks of the text, one by one, ranks each document by its best hit (D-45) and returns one `SimilarDocument` per neighbour; `similar_examples.py` turns that list into the prompt's examples, votes and entity shortlists (D-47). `Candidate` is one chunk hit with a score in [0,1] (plus `dense_score` where that score is only relative, D-59); `query_chunks` and `query_chunks_by_vector` return it. `with_neighbours` widens the chunks Discovery selected into the passages the LLM reads: a no-op in `base.py`, overridden by Qdrant with the merge in `neighbours.py` (D-60). `base.py` also holds the shared write helpers `_build_embed_prefix`, `_build_base_meta` and `location_date_meta`; `set_document_payload()` (Chroma, Qdrant) overwrites stored fields without re-embedding (D-46).
+The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). Each implements `_search(text | vector, limit, exclude_tag_id=, entity_filter=, exclude_doc_id=) -> list[Candidate]` plus its writes; `_EmbeddingBackedStore` builds `query`, `query_chunks`, `query_chunks_by_vector` and `query_similar_metadata` on top of it (rerank, min score, grouping per document). The reranker and the Discovery context see each passage below `format_passage_header()` (`Title | Correspondent | Type | Date`, empty fields left out); stored passages stay bare. `query_similar_metadata` searches only the head chunks of the text, one by one, ranks each document by its best hit (D-45) and returns one `SimilarDocument` per neighbour; `similar_examples.py` turns that list into the prompt's examples, votes and entity shortlists (D-47). `Candidate` is one chunk hit with a score in [0,1] (plus `dense_score` where that score is only relative, D-59); `query_chunks` and `query_chunks_by_vector` return it. `with_neighbours` widens the chunks Discovery selected into the passages the LLM reads: a no-op in `base.py`, overridden by Qdrant with the merge in `neighbours.py` (D-60). `base.py` also holds the shared write helpers `_build_embed_prefix`, `_build_base_meta` and `location_date_meta`; `set_document_payload()` (Chroma, Qdrant) overwrites stored fields without re-embedding (D-46).
 
 `sparse_language.sparse_language(config)` picks the Snowball language of the BM25 encoder for Qdrant hybrid search (D-58).
 
@@ -196,7 +196,7 @@ frontend/src/
 │   ├── queueConfidence.ts    # Reads confidence and evidence (D-53)
 │   ├── MarkdownText.tsx      # renderInline + MarkdownText component + Source type
 │   │                         # Used by DiscoveryPage for LLM answer rendering
-│   └── SourceCard.tsx        # One cited document in the Discovery sources panel
+│   └── SourceCard.tsx        # One document in the Discovery sources panel
 │
 ├── pages/
 │   ├── LoginPage.tsx
@@ -292,7 +292,8 @@ flowchart TD
     Widen --> Budget["fill_token_budget()\ndiscovery_context_tokens (D-61)"]
     Query --> Memories["MemoryStore.query()\n→ inject into system prompt"]
     Memories & Budget --> Chat["LLMProvider.chat()\nsystem prompt + history turns + fresh context"]
-    Chat --> Return["Return {answer, sources[]}"]
+    Chat --> Cite["resolve_citations()\nmark cited passages, drop unknown numbers (D-62)"]
+    Cite --> Return["Return {answer, sources[]}"]
     Return --> Append["Append turn to session.turns"]
     Append --> Window{"len(turns) > 8?"}
     Window -->|Yes| Compress["LLM compresses oldest turns\n→ session.summary"]

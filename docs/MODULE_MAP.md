@@ -90,6 +90,12 @@ Discovery: chat over the archive, sessions and memories.
 
 Lines: 1. Public: none
 
+## `backend/discovery/citations.py`
+
+Passage labels of the Discovery context and the citations of the answer (D-62).
+
+Lines: 89. Public: `Passage`, `Source`, `label_passages()`, `resolve_citations()`
+
 ## `backend/discovery/context.py`
 
 Which of the retrieved chunks the Discovery answer reads (D-61).
@@ -106,7 +112,7 @@ Lines: 50. Public: none
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 496. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 469. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 

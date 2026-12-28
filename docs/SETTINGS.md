@@ -316,7 +316,7 @@ documents indexed before these fields were stored, until you run the metadata ba
 | Global prompt template | `global_prompt_template` | built-in classifier prompt | The instruction that opens the analysis prompt; context and document text follow. See [Prompt templates](Document-Analysis#prompt-templates). |
 | Per-field prompt templates | `per_field_prompt_templates` | `{}` | Override the prompt for a specific field. |
 | Per-doctype prompt templates | `per_doctype_prompt_templates` | `{}` | Override the prompt per document type. |
-| Discovery system prompt | `discovery_system_prompt` | `null` (built-in default) | The system prompt body for the Discovery (RAG) answer. |
+| Discovery system prompt | `discovery_system_prompt` | `null` (built-in default) | The system prompt body for the Discovery (RAG) answer. The passages in the context are labelled `[1a]`, `[1b]`, `[2a]` (document and passage); ask for these labels to get [passage citations](Discovery#citations-and-sources). The built-in prompt does. |
 | Field descriptions | `field_descriptions` | `{}` | Per-field instructions telling the LLM how to populate each metadata field. |
 
 ---

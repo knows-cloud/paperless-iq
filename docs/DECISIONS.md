@@ -69,6 +69,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-59 | Min score is absolute; a reranker gets an over-fetched pool | Never threshold a fused score; pass `top_n_documents` to `query_chunks`. |
 | D-60 | Discovery reads each chunk with its neighbours (Qdrant) | Widen only selected chunks, only for the LLM context; never score merged passages. |
 | D-61 | The Discovery context is bounded in tokens, three chunks per document | Put passages into the context only through `fill_token_budget`; list as sources only what it kept. |
+| D-62 | Discovery cites passages, checked server-side | Label and check citations only in `discovery/citations.py`; the answer that is returned and stored is the checked one. |
 
 ---
 
@@ -730,7 +731,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-60 · Discovery reads each chunk with its neighbours (Qdrant)
 
-**Decision:** Discovery passes the chunks it selected to `VectorStore.with_neighbours`. Qdrant loads `chunk_index ± 1` of each by point id and merges every run of consecutive chunks of a document into one passage, ranked like its best hit; the overlap is removed by matching text, and only in a shape the chunker can produce with the configured `chunk_size`, `chunk_overlap` and `chunk_strategy`: the full overlap or a whole short last piece of a character split, or whole sentences. Chroma returns the chunks unchanged. Search, rerank, min score and the source snippets still work on the single chunk.
+**Decision:** Discovery passes the chunks it selected to `VectorStore.with_neighbours`. Qdrant loads `chunk_index ± 1` of each by point id and merges every run of consecutive chunks of a document into one passage, ranked like its best hit; the overlap is removed by matching text, and only in a shape the chunker can produce with the configured `chunk_size`, `chunk_overlap` and `chunk_strategy`: the full overlap or a whole short last piece of a character split, or whole sentences. Chroma returns the chunks unchanged. Search, rerank and min score still work on the single chunk; the sources show the passage the model read (D-62).
 
 **Rationale:** A chunk boundary cuts tables and paragraphs. Point ids follow from document and chunk index, so the load works on existing collections and needs no payload index, unlike a filtered scroll. The context grows to at most three chunks per selected one. The effect on answer quality is not measured on real data.
 
@@ -745,3 +746,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** A fixed number of chunks let one long document take the whole context, and its size in tokens depended on chunk size and neighbours. A setting, not a constant, because context windows differ by orders of magnitude between a small local model and a hosted one. 8000 lies between the former default context with ChromaDB and the worst case with Qdrant neighbours. No tokenizer: each provider has its own, and an estimate that is high for German and English only costs a few passages. The cap works on the candidates the store returned, so if one document fills nearly all of them, few others are left. The effect on answer quality is not measured on real data.
 
 **Rule:** Put passages into the context only through `discovery/context.fill_token_budget`, and list as sources only what it kept.
+
+---
+
+## D-62 · Discovery cites passages, checked server-side
+
+**Decision:** Each passage in the context is labelled with its document's number and a letter (`[1a]`). `sources` holds one entry per document, in that order, with the passages the model read and a `cited` flag on both. `resolve_citations` sets the flags from the answer and rewrites it: a number without a source is removed, a letter without a passage is dropped, a grouped citation is split. A citation has at most three digits, and code is skipped.
+
+**Rationale:** The best chunk per document did not show where a statement came from. The passage as read, not the matched chunk, because the cited fact may stand in a neighbour (D-60). Checked in the backend so that the stored turns, the API and the UI agree. The limit on digits keeps years; a footnote number quoted from a document can still be taken for a citation. Whether a passage supports the sentence is not checked, and how well real models follow the labels is not measured.
+
+**Rule:** Label and check citations only in `discovery/citations.py`; the answer that is returned and stored is the checked one.
