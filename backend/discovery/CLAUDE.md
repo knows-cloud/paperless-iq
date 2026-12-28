@@ -5,7 +5,8 @@ General rules: root `CLAUDE.md`.
 
 - `router.py` holds the routes (`make_router(require_perm)`), `service.py` the LLM steps
   behind them (question rewrite, search filters, memory extraction; the scheduler's session
-  expiry uses the latter), `prompts.py` the prompts.
+  expiry uses the latter), `context.py` picks the passages of an answer (D-61), `prompts.py`
+  the prompts.
 - Every route depends on `require_perm("can_discover")`.
 - CRUD routes take `Depends(get_session)`. `discover` and `delete_discover_session` use
   `AsyncSessionLocal()`, a known exception to D-05; don't copy it.

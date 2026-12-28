@@ -44,6 +44,7 @@ _RECORDED_SETTINGS = {
     "rerank_method",
     "rerank_model",
     "rerank_top_k",
+    "discovery_context_tokens",
     "target_language",
     "discovery_system_prompt",
 }

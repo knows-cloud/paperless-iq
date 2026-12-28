@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
 from backend.database import AsyncSessionLocal, get_session
+from backend.discovery.context import cap_per_document, fill_token_budget
 from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.discovery.service import (
     _extract_memories_from_session,  # pyright: ignore[reportPrivateUsage]  # package-internal
@@ -340,36 +341,39 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 return public_base + url[len(internal_base):]
             return url
 
-        # Build numbered context from the best chunks (may include multiple from same doc).
-        # seen_doc_ids tracks insertion order — citation [N] always refers to seen_doc_ids[N-1].
-        selected = [c for c in chunks[:top_n * 2] if c.passage]
+        # The model reads at most three chunks per document, widened by their neighbours, up to
+        # the token budget (D-61). The sources list exactly the documents it reads.
+        hits = cap_per_document(chunks)
+        passages = fill_token_budget(await vs.with_neighbours(hits), hits, config.discovery_context_tokens)
+        # The sources keep the match itself, not the widened passage.
+        matches = {(c.document_id, c.chunk_index): c.passage for c in reversed(hits)}
+        # Insertion order is citation order: [N] always refers to seen_doc_ids[N-1].
         seen_doc_ids: list[int] = []
-        # Best chunk per document (for snippet and score in the sources panel)
-        best_chunk_per_doc: dict[int, Candidate] = {}
-        for chunk in selected:
-            doc_id = chunk.document_id
+        # Best passage per document (for snippet and score in the sources panel)
+        best_per_doc: dict[int, Candidate] = {}
+        for passage in passages:
+            doc_id = passage.document_id
             if doc_id not in seen_doc_ids:
                 seen_doc_ids.append(doc_id)
-            # Keep the highest-scoring chunk per doc for the sources panel
-            if doc_id not in best_chunk_per_doc or chunk.score > best_chunk_per_doc[doc_id].score:
-                best_chunk_per_doc[doc_id] = chunk
-        # The model reads more than the chunk that matched; the sources keep the match itself.
+            if doc_id not in best_per_doc or passage.score > best_per_doc[doc_id].score:
+                best_per_doc[doc_id] = passage
+        logger.info("Discovery: %d passages of %d documents in the context", len(passages), len(seen_doc_ids))
         context_parts = [
             f"[{seen_doc_ids.index(p.document_id) + 1}] {format_passage_header(p)} (ID {p.document_id})\n{p.passage}"
-            for p in await vs.with_neighbours(selected)
+            for p in passages
         ]
 
         # Build source list in citation order so [1] → sources[0], [2] → sources[1], etc.
         # This guarantees the panel always has exactly as many entries as the highest citation number.
         sources: list[dict[str, Any]] = []
         for doc_id in seen_doc_ids:
-            info = best_chunk_per_doc[doc_id]
+            info = best_per_doc[doc_id]
             sources.append({
                 "document_id": doc_id,
                 "title": info.title,
                 "score": round(info.score, 3),
                 "deeplink_url": _public_deeplink(info.deeplink_url),
-                "snippet": info.passage[:1500],
+                "snippet": matches[doc_id, info.chunk_index][:1500],
             })
 
         context = "\n\n".join(context_parts)

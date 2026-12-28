@@ -152,12 +152,12 @@ class _FullStore(_Store):
         ]
 
 
-async def test_model_gets_twice_the_setting_in_passages(session_factory, monkeypatch):
+async def test_every_candidate_that_fits_the_budget_reaches_the_model(session_factory, monkeypatch):
     monkeypatch.setattr(_settings_svc.config, "discovery_top_n", 3)
 
     answer, _ = await _post(_Provider("unused"), _FullStore())
 
-    assert len(answer["sources"]) == 6
+    assert len(answer["sources"]) == 12
 
 
 async def test_model_reads_the_neighbours_but_the_source_shows_the_match(session_factory):
