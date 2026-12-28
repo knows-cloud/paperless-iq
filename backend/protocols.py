@@ -90,13 +90,18 @@ class VectorStore(Protocol):
         ...
 
     async def query_chunks(
-        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+        self,
+        text: str,
+        top_n_chunks: int,
+        entity_filter: dict[str, Any] | None = None,
+        top_n_documents: int = 0,
     ) -> list[Candidate]:
         """Return the top-N most relevant chunks (not grouped by document).
 
         Used by Discovery. ``entity_filter`` (``correspondent``, ``document_type``,
         ``tag_ids``: any of, ``created_ts_gte`` / ``created_ts_lte``) ranks matching
         chunks first and fills up with others. Chroma applies the first two only.
+        ``top_n_documents`` sizes the candidate pool of a reranker.
         """
         ...
 

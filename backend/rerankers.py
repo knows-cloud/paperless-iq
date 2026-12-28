@@ -224,6 +224,8 @@ class _BaseHTTPReranker:
     """
 
     _TIMEOUT_SECONDS = 30.0
+    # Passages per request; None sends all at once.
+    _BATCH_SIZE: int | None = None
 
     def __init__(self, base_url: str, model: str, api_key: str = "") -> None:
         self._base_url = base_url.rstrip("/")
@@ -274,14 +276,17 @@ class _BaseHTTPReranker:
         try:
             import httpx
 
+            size = self._BATCH_SIZE or len(passages)
+            pairs: list[tuple[int, float]] = []
             async with httpx.AsyncClient(timeout=self._TIMEOUT_SECONDS) as client:
-                resp = await client.post(
-                    f"{self._base_url}{self._endpoint()}",
-                    json=self._payload(query, passages),
-                    headers=self._headers(),
-                )
-                resp.raise_for_status()
-                pairs = self._extract(resp.json())
+                for start in range(0, len(passages), size):
+                    resp = await client.post(
+                        f"{self._base_url}{self._endpoint()}",
+                        json=self._payload(query, passages[start : start + size]),
+                        headers=self._headers(),
+                    )
+                    resp.raise_for_status()
+                    pairs += [(start + idx, score) for idx, score in self._extract(resp.json())]
         except Exception:
             logger.warning(
                 "%s failed; preserving vector order.", type(self).__name__, exc_info=True
@@ -342,6 +347,8 @@ class TEIReranker(_BaseHTTPReranker):
     with a bare array of ``{index, score}`` — no model field, no wrapper object.
     ``raw_scores`` stays false so scores arrive already in [0, 1].
     """
+
+    _BATCH_SIZE = 32  # TEI's default ``--max-client-batch-size``; more is rejected
 
     def _endpoint(self) -> str:
         return "/rerank"

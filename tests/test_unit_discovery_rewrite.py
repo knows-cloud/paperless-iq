@@ -30,10 +30,16 @@ class _Store:
         self.queries: list[str] = []
         self.filters: list[dict[str, Any] | None] = []
         self.sizes: list[int] = []
+        self.documents: list[int] = []
 
     async def query_chunks(
-        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+        self,
+        text: str,
+        top_n_chunks: int,
+        entity_filter: dict[str, Any] | None = None,
+        top_n_documents: int = 0,
     ) -> list[Candidate]:
+        self.documents.append(top_n_documents)
         self.queries.append(text)
         self.filters.append(entity_filter)
         self.sizes.append(top_n_chunks)
@@ -124,13 +130,18 @@ async def test_search_size_follows_the_setting_unless_the_request_names_one(
     store, _ = await _ask(_Provider("unused"), **body)
 
     assert store.sizes == [chunks]
+    assert store.documents == [chunks // 4]
 
 
 class _FullStore(_Store):
     """Returns as many chunks as asked for, each from its own document."""
 
     async def query_chunks(
-        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+        self,
+        text: str,
+        top_n_chunks: int,
+        entity_filter: dict[str, Any] | None = None,
+        top_n_documents: int = 0,
     ) -> list[Candidate]:
         return [
             Candidate(document_id=i, chunk_index=0, title="Doc", passage="p", score=0.9)
@@ -154,8 +165,8 @@ async def test_filters_of_the_rewrite_reach_the_search(session_factory):
     assert store.filters == [{"correspondent": "Example Insurance"}]
 
 
-async def test_min_score_keeps_filter_matches_with_hybrid_search(session_factory, monkeypatch):
-    # Hybrid scores are relative to one result set: the weakest match of a filtered search is 0.0.
+async def test_min_score_ignores_the_fused_score_of_filter_matches(session_factory, monkeypatch):
+    # The weakest match of a filtered search has a fused score of 0.0; its dense score passes.
     monkeypatch.setattr(_settings_svc.config, "search_min_score", 0.3)
     store = QdrantVectorStore(_MockLLMProvider(), url=":memory:", hybrid_search=True, min_score=0.3)
     store._sparse_encoder = _FakeSparseEncoder()

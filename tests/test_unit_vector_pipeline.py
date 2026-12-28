@@ -3,6 +3,8 @@ and the Discovery route consuming its typed candidates."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from backend.vectors import Candidate, SimilarDocument
@@ -69,7 +71,7 @@ async def test_reranker_overrides_scores_and_candidate_count() -> None:
     assert [r.document_id for r in await store.query("q", top_n=2)] == [3, 2]
     chunks = await store.query_chunks("q", top_n_chunks=4)
     assert [(c.document_id, c.score) for c in chunks] == [(3, 0.9), (2, 0.6)]
-    assert [call[1] for call in store.calls] == [7, 4]
+    assert [call[1] for call in store.calls] == [7, 7]
 
 
 def test_passage_header_leaves_out_empty_fields() -> None:
@@ -193,3 +195,35 @@ class _NoSession:
 
     async def __aexit__(self, *exc: object) -> None:
         return None
+
+
+@pytest.mark.asyncio
+async def test_rerank_pool_is_sized_from_top_n_and_cut_to_the_requested_chunks() -> None:
+    hits = [_hit(i, 0.5, f"0.{i}") for i in range(1, 7)]
+    store = _FakeStore(hits, reranker=_Reranker())  # rerank_top_k=7, overfetch=3
+
+    chunks = await store.query_chunks("q", top_n_chunks=4, top_n_documents=5)
+    assert [c.document_id for c in chunks] == [6, 5, 4, 3]  # the best of the pool
+    await store.query_chunks("q", top_n_chunks=4)
+    await store.query_chunks("q", top_n_chunks=20, top_n_documents=2)  # never fewer than asked for
+    await store.query("q", top_n=5)
+    assert [call[1] for call in store.calls] == [15, 7, 20, 15]
+    # A filled filtered search returns early, so it has to cut the pool itself.
+    filtered = await store.query_chunks("q", top_n_chunks=4, entity_filter={"correspondent": "x"})
+    assert [c.document_id for c in filtered] == [6, 5, 4, 3]
+
+
+@pytest.mark.asyncio
+async def test_without_a_reranker_the_pool_is_the_requested_chunks() -> None:
+    store = _FakeStore([_hit(1, 0.5)])
+    await store.query_chunks("q", top_n_chunks=4, top_n_documents=5)
+    assert [call[1] for call in store.calls] == [4]
+
+
+@pytest.mark.asyncio
+async def test_min_score_bounds_the_dense_score_where_there_is_one() -> None:
+    weakest_but_close = replace(_hit(1, 0.0), dense_score=0.9)
+    best_but_far = replace(_hit(2, 1.0), dense_score=0.3)
+    store = _FakeStore([best_but_far, weakest_but_close], min_score=0.5)
+    assert [c.document_id for c in await store.query_chunks("q", top_n_chunks=4)] == [1]
+    assert [r.document_id for r in await store.query("q", top_n=4)] == [1]

@@ -30,7 +30,11 @@ def _deeplink(doc_id: int) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Candidate:
-    """One chunk hit from a backend search; ``score`` is normalised to [0,1]."""
+    """One chunk hit from a backend search; ``score`` is normalised to [0,1].
+
+    ``dense_score`` is set only where ``score`` merely ranks within one result
+    set (hybrid fusion) and ``min_score`` needs an absolute value.
+    """
 
     document_id: int
     title: str
@@ -44,10 +48,17 @@ class Candidate:
     custom_fields_json: str = "{}"
     storage_path: str = ""
     created: str = ""
+    dense_score: float | None = None
 
     @classmethod
     def from_payload(
-        cls, payload: Mapping[str, Any], *, document_id: int, passage: str | None, score: float
+        cls,
+        payload: Mapping[str, Any],
+        *,
+        document_id: int,
+        passage: str | None,
+        score: float,
+        dense_score: float | None = None,
     ) -> Candidate:
         """Build from the stored per-chunk fields (see ``_build_base_meta``)."""
         return cls(
@@ -55,6 +66,7 @@ class Candidate:
             title=payload.get("title") or "",
             passage=passage or "",
             score=score,
+            dense_score=dense_score,
             chunk_index=payload.get("chunk_index") or 0,
             tags_json=payload.get("tags_json") or "[]",
             tag_ids_json=payload.get("tag_ids_json") or "[]",
@@ -177,25 +189,20 @@ def _assemble_doc_results(
     min_score: float,
     top_n: int,
 ) -> list[SearchResult]:
-    """Group candidate chunks by document (best score per doc), drop those
-    below min_score, sort by score desc, and return up to top_n results.
+    """Drop chunks below min_score, group the rest by document (best score per
+    doc), sort by score desc, and return up to top_n results.
 
     ``rerank_scores`` (aligned to ``candidates``) overrides the score when
     present. Shared by every backend.
     """
     seen: dict[int, Candidate] = {}
-    for i, c in enumerate(candidates):
+    for c in _assemble_chunk_results(candidates, rerank_scores, min_score):
         doc_id = c.document_id
-        if not doc_id:
-            continue
-        score = rerank_scores[i] if rerank_scores is not None else c.score
-        if doc_id not in seen or score > seen[doc_id].score:
-            seen[doc_id] = replace(c, score=score)
+        if doc_id and (doc_id not in seen or c.score > seen[doc_id].score):
+            seen[doc_id] = c
 
     results: list[SearchResult] = []
     for doc_id, info in sorted(seen.items(), key=lambda x: x[1].score, reverse=True):
-        if info.score < min_score:
-            continue
         results.append(SearchResult(
             document_id=doc_id,
             document_title=info.title,
@@ -212,11 +219,16 @@ def _assemble_chunk_results(
     min_score: float,
 ) -> list[Candidate]:
     """Filter ungrouped chunk candidates by min_score; when reranked, override
-    the score and re-sort by it (vector order is already distance-sorted)."""
+    the score and re-sort by it (vector order is already distance-sorted).
+
+    ``min_score`` applies to the rerank score, else to ``dense_score`` where the
+    backend set one, else to ``score``.
+    """
     out: list[Candidate] = []
     for i, c in enumerate(candidates):
         score = rerank_scores[i] if rerank_scores is not None else c.score
-        if score < min_score:
+        absolute = c.dense_score if rerank_scores is None and c.dense_score is not None else score
+        if absolute < min_score:
             continue
         out.append(replace(c, score=score))
     if rerank_scores is not None:
@@ -262,8 +274,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     ``_llm``, ``_embed_concurrency``, ``_embed_batch_size``, ``_embed_sem``,
     ``_reranker``, ``_rerank_top_k``, ``_min_score``,
     ``_overfetch_multiplier``, ``_chunk_size``, ``_chunk_overlap`` and
-    ``_chunk_strategy`` in their constructor (``_relative_scores`` if text
-    search scores are not absolute). Reranking, the score threshold,
+    ``_chunk_strategy`` in their constructor. Reranking, the score threshold,
     grouping and the similar-document list live here only.
     """
 
@@ -278,8 +289,6 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     _chunk_size: int
     _chunk_overlap: int
     _chunk_strategy: str
-    # True if a text search's scores only rank within one result set (hybrid fusion).
-    _relative_scores: bool = False
 
     async def _search(
         self,
@@ -296,12 +305,11 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     def _candidate_count(self, top_n: int) -> int:
         """How many chunks to fetch from the vector index before post-processing.
 
-        With a reranker, pull the top rerank_top_k candidates; otherwise
-        over-fetch to surface enough unique documents.
+        Over-fetch to surface enough unique documents; a reranker gets at least
+        ``rerank_top_k``.
         """
-        if self._reranker is not None:
-            return max(self._rerank_top_k, top_n)
-        return top_n * self._overfetch_multiplier
+        fetch = top_n * self._overfetch_multiplier
+        return max(self._rerank_top_k, fetch) if self._reranker is not None else fetch
 
     async def query(self, text: str, top_n: int) -> list[SearchResult]:
         """Up to ``top_n`` documents, each with its best matching passage.
@@ -313,33 +321,44 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         return _assemble_doc_results(candidates, rerank_scores, self._min_score, top_n)
 
     async def query_chunks(
-        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+        self,
+        text: str,
+        top_n_chunks: int,
+        entity_filter: dict[str, Any] | None = None,
+        top_n_documents: int = 0,
     ) -> list[Candidate]:
         """The most relevant chunks, not grouped: several may share a document.
 
         With ``entity_filter`` the matching chunks come first; if there are fewer
-        than ``top_n_chunks``, unfiltered ones fill up the rest (D-57).
+        than ``top_n_chunks``, unfiltered ones fill up the rest (D-57). With a
+        reranker, ``top_n_documents`` (how many the caller is after) widens the
+        candidate pool (D-59).
         """
         hits: list[Candidate] = []
         if entity_filter:
             try:
-                hits = await self._ranked_chunks(text, top_n_chunks, entity_filter)
+                hits = await self._ranked_chunks(text, top_n_chunks, top_n_documents, entity_filter)
             except Exception:
                 logger.warning("Filtered search failed; searching without filters", exc_info=True)
             if len(hits) >= top_n_chunks:
                 return hits
         seen = {(c.document_id, c.chunk_index) for c in hits}
-        rest = await self._ranked_chunks(text, top_n_chunks)
+        rest = await self._ranked_chunks(text, top_n_chunks, top_n_documents)
         return (hits + [c for c in rest if (c.document_id, c.chunk_index) not in seen])[:top_n_chunks]
 
     async def _ranked_chunks(
-        self, text: str, top_n_chunks: int, entity_filter: dict[str, Any] | None = None
+        self,
+        text: str,
+        top_n_chunks: int,
+        top_n_documents: int,
+        entity_filter: dict[str, Any] | None = None,
     ) -> list[Candidate]:
-        candidates = await self._search(text, top_n_chunks, entity_filter=entity_filter)
+        limit = top_n_chunks
+        if self._reranker is not None:
+            limit = max(self._candidate_count(top_n_documents), top_n_chunks)
+        candidates = await self._search(text, limit, entity_filter=entity_filter)
         rerank_scores = await _maybe_rerank(self._reranker, text, candidates)
-        # A relative score says nothing about a filter match, so it must not remove one (D-57).
-        relative = bool(entity_filter) and rerank_scores is None and self._relative_scores
-        return _assemble_chunk_results(candidates, rerank_scores, 0.0 if relative else self._min_score)
+        return _assemble_chunk_results(candidates, rerank_scores, self._min_score)[:top_n_chunks]
 
     async def query_chunks_by_vector(
         self,

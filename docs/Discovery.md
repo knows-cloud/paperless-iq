@@ -37,7 +37,6 @@ The query rewrite also reads filters from a follow-up question: correspondent, d
 
 - Names must stand for an existing Paperless entity; small spelling differences are tolerated, and a correspondent may be given by its short name. A name that matches nothing, or more than one entity, is ignored. The model does not get the list of your entities, so a word that differs from your name for it (another language, a synonym) does not match.
 - Matching documents come first. If they do not fill the result list, other documents follow, so a wrong filter cannot empty the answer — but it does decide what the answer sees first.
-- With hybrid search and no reranker, [Min Score](#understanding-min-score) does not drop documents that match the filters.
 - The first question of a conversation has no filters, because it is not rewritten.
 - ChromaDB applies only correspondent and document type, see [[Vector-Stores#search-filters-in-discovery]].
 
@@ -97,7 +96,7 @@ All search tuning settings are applied **live** — no re-index required:
 
 | Setting | What it does |
 |---------|-------------|
-| **Overfetch multiplier** | Fetches `top_n × multiplier` candidates, then re-ranks or scores them. Higher = better recall, more post-processing. |
+| **Overfetch multiplier** | Fetches `top_n × multiplier` candidates for the search, and for the reranker when it is on (at least **Re-rank top K**). Higher = better recall, more post-processing. |
 | **Discovery top N** | How much the model gets to read: up to `2 × N` passages (default `N` = 8). Raise it for questions that span many documents; a local model needs a context window that holds them. |
 | **Min Score** | Drops results below this score. ⚠️ The meaning of the score depends on the mode — see below. |
 | **Hybrid search** (Qdrant only) | Combines dense semantic vectors with sparse BM25 keyword vectors via RRF fusion. Better recall on exact terms. Requires a re-index to build sparse vectors. Set the [keyword search language](SETTINGS.md#similarity-search-tuning) to the language of your documents. |
@@ -109,14 +108,13 @@ All search tuning settings are applied **live** — no re-index required:
 | Mode | What the score is |
 |------|------------------|
 | Dense only | `(cosine + 1) / 2` — inflated: unrelated docs score ~0.5, loose matches ~0.6–0.8 |
-| Hybrid, no rerank | RRF min-max normalised per query — the top result is **always 1.0**, the worst is 0.0. Relative, not absolute. |
+| Hybrid, no rerank | Shown: RRF min-max normalised per query, the top result is **always 1.0**. Min Score compares the dense `(cosine + 1) / 2` instead. |
 | Reranker on | The reranker's score overrides the above. LLM reranker: `rating/10`. Local cross-encoder: calibrated sigmoid. |
 
 **Practical advice:**
-- In hybrid mode, raising `min_score` trims lower-ranked candidates *relative to the query* — it doesn't demand more "absolutely" relevant matches. The top result is always ~1.0 even when nothing in the archive is relevant.
-- In hybrid mode without a reranker, it does not apply to documents matching a [search filter](#search-filters), so a follow-up does not lose them.
-- For genuine relevance gating, enable a reranker rather than chasing a higher `min_score`.
-- In dense-only mode, a threshold of `0.45` is already quite permissive (unrelated docs naturally score ~0.5).
+- Without a reranker, in dense-only and hybrid mode, a threshold of `0.45` is quite permissive (unrelated docs naturally score ~0.5).
+- Min Score also applies to documents matching a [search filter](#search-filters).
+- For better relevance gating, enable a reranker rather than chasing a higher `min_score`.
 
 See [[Settings#similarity-search-tuning]] for full details.
 
