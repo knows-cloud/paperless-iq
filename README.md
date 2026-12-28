@@ -405,7 +405,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 | `PIQ_DISCOVERY_CONTEXT_TOKENS` | `8000` | `1000`–`100000`. Estimated token budget for the passages sent to the model, at most 3 per document |
 | `PIQ_CHUNK_SIZE` | `1000` | Text chunk size for indexing |
 | `PIQ_CHUNK_OVERLAP` | `200` | Overlap between consecutive chunks |
-| `PIQ_CHUNK_STRATEGY` | `fixed` | Chunking strategy |
+| `PIQ_CHUNK_STRATEGY` | `sentence` | Chunking strategy: `sentence` or `char`; read only on first start |
 | `PIQ_RERANK_ENABLED` | `false` | Enable cross-encoder re-ranking |
 | `PIQ_RERANK_METHOD` | `llm` | `llm` · `local` (bge-reranker-v2-m3) · `api` (Bedrock) · `cohere_api` (Cohere rerank format: Cohere, Jina, vLLM, Infinity) · `tei` (Hugging Face TEI) |
 | `PIQ_RERANK_TOP_K` | `20` | Minimum number of candidates passed to the reranker |

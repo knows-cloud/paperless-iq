@@ -482,7 +482,7 @@ export function AIProviderTab({
             <Select
               label={<InfoLabel label={t("aiProvider.search.chunkStrategy.label")} tip={t("aiProvider.search.chunkStrategy.tip")} />}
               name="chunk_strategy"
-              defaultValue={String(s.chunk_strategy ?? "char")}
+              defaultValue={String(s.chunk_strategy ?? "sentence")}
               description={t("aiProvider.search.reindexHint")}
               data={CHUNK_STRATEGIES.map(c => ({ value: c.value, label: t(c.labelKey) }))}
               style={{ flex: 1, minWidth: "160px" }}

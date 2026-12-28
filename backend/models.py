@@ -143,7 +143,7 @@ class PaperlessIQConfig(BaseModel):
     discovery_context_tokens: int = Field(8000, ge=1000, le=100_000)  # budget for the passages (D-61)
     chunk_size: int = 1000  # chars per chunk
     chunk_overlap: int = 200  # overlap between chunks
-    chunk_strategy: Literal["char", "sentence"] = "char"
+    chunk_strategy: Literal["char", "sentence"] = "sentence"
     rerank_enabled: bool = False  # master switch (ships OFF)
     # "llm"/"local"/"api" predate per-role routing and keep their meaning.
     # "cohere_api" covers Cohere, Jina, vLLM and Infinity (one wire format);

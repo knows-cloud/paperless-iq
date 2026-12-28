@@ -161,7 +161,7 @@ How documents are split before embedding. 🔁 **Changing any of these requires 
 |---------|-----|---------|-----------------|
 | Chunk size (chars) | `chunk_size` | `1000` | Max characters per embedded chunk. Smaller = more precise retrieval; larger = more context per chunk. |
 | Chunk overlap (chars) | `chunk_overlap` | `200` | Characters shared between consecutive chunks, so answers straddling a boundary are still retrieved. |
-| Chunk strategy | `chunk_strategy` | `char` | `char` = fixed-width windows (fast). `sentence` = packs whole sentences up to `chunk_size`, avoiding mid-sentence cuts. |
+| Chunk strategy | `chunk_strategy` | `sentence` | `sentence` = packs whole sentences and lines up to `chunk_size`; only one longer than that is cut. `char` = fixed-width windows. Installations set up before `sentence` became the default keep their setting. An index built with `sentence` before line breaks counted keeps its old chunks until re-indexed. |
 
 #### ChromaDB index — HNSW (when backend = `local`)
 

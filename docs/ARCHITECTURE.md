@@ -118,7 +118,7 @@ The Chroma and Qdrant stores share one retrieval pipeline in `base.py` (D-34). E
 
 The `upsert()` metadata of a Paperless document comes from `document_meta.document_meta()`. `payload_backfill.backfill_payload()` writes `storage_path` / `created` into an existing index; `routers/maintenance.py` starts it (`POST /api/vector/backfill-payload`).
 
-Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_chunk_text_sentences` (sentence-aware packing).
+Chunking lives in `chunking.py`: `_chunk` → `_chunk_text` (char windows) or `_chunk_text_sentences` (packs sentences and lines, the default for new installations, D-63).
 
 `dump_points`/`load_points` on each store enables backend-agnostic migration without re-embedding.
 

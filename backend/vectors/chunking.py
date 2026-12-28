@@ -9,7 +9,9 @@ DEFAULT_CHUNK_SIZE = 1000  # characters per chunk
 DEFAULT_CHUNK_OVERLAP = 200  # overlap between consecutive chunks
 
 
-_SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
+# A sentence ends at punctuation or at a line break: OCR text often has no punctuation.
+# The second lookbehind tries a run of whitespace only once, which keeps long runs linear.
+_SENTENCE_BOUNDARY = re.compile(r"((?<=[.!?])\s+|(?<!\s)[^\S\n]*\n\s*)")
 
 
 def _chunk_text(text: str, chunk_size: int, overlap: int) -> list[str]:
@@ -31,46 +33,56 @@ def _chunk_text(text: str, chunk_size: int, overlap: int) -> list[str]:
 
 
 def _chunk_text_sentences(text: str, chunk_size: int, overlap: int) -> list[str]:
-    """Split on sentence boundaries, then pack sentences up to chunk_size.
+    """Split on sentence ends and line breaks, then pack the pieces up to chunk_size.
 
-    Avoids mid-word/mid-sentence cuts. Consecutive chunks overlap by carrying
-    trailing sentences totalling up to ``overlap`` characters. A single
-    sentence longer than chunk_size falls back to character splitting.
+    Avoids cuts inside a word, sentence or line. Line breaks are kept (blank
+    lines collapse to one). Consecutive chunks overlap by carrying trailing
+    sentences totalling up to ``overlap`` characters. A single sentence longer
+    than chunk_size falls back to character splitting.
     """
     if not text:
         return []
     if len(text) <= chunk_size:
         return [text]
+    if not (text := text.strip()):
+        return []
 
-    sentences = [s.strip() for s in _SENTENCE_BOUNDARY.split(text) if s.strip()]
+    parts = _SENTENCE_BOUNDARY.split(text)  # sentence, separator, sentence, ...
+    # Each sentence starts with the one character that separates it from the one before.
+    sentences = [" " + parts[0]] + [
+        ("\n" if "\n" in separator else " ") + sentence
+        for separator, sentence in zip(parts[1::2], parts[2::2])
+    ]
     chunks: list[str] = []
     current: list[str] = []
     current_len = 0
 
     for sent in sentences:
-        if len(sent) > chunk_size:
+        if len(sent) - 1 > chunk_size:
             # Oversized single sentence — flush, then char-split it.
             if current:
-                chunks.append(" ".join(current))
+                chunks.append("".join(current)[1:])
                 current, current_len = [], 0
-            chunks.extend(_chunk_text(sent, chunk_size, overlap))
+            chunks.extend(_chunk_text(sent[1:], chunk_size, overlap))
             continue
-        if current and current_len + len(sent) + 1 > chunk_size:
-            chunks.append(" ".join(current))
-            # Carry trailing sentences (up to `overlap` chars) into the next chunk.
+        if current and current_len + len(sent) > chunk_size:
+            chunks.append("".join(current)[1:])
+            # Carry trailing sentences (up to `overlap` chars) into the next chunk,
+            # but only as far as `sent` still fits behind them.
+            limit = min(overlap, chunk_size - len(sent) + 1)
             carry: list[str] = []
             carry_len = 0
             for prev in reversed(current):
-                if carry_len + len(prev) + 1 > overlap:
+                if carry_len + len(prev) > limit:
                     break
                 carry.insert(0, prev)
-                carry_len += len(prev) + 1
+                carry_len += len(prev)
             current, current_len = carry, carry_len
         current.append(sent)
-        current_len += len(sent) + 1
+        current_len += len(sent)
 
     if current:
-        chunks.append(" ".join(current))
+        chunks.append("".join(current)[1:])
     return chunks
 
 
@@ -97,7 +109,7 @@ def _join_chunks(  # pyright: ignore[reportUnusedFunction]  # noqa: PLR0913, PLR
         if not passage.endswith(right[:size]):
             continue
         starts_sentence = not _SENTENCE_BOUNDARY.split(passage[:-size])[-1]
-        ends_sentence = right[size - 1] in ".!?" and _SENTENCE_BOUNDARY.match(right, size)
+        ends_sentence = _SENTENCE_BOUNDARY.match(right, size)
         if size == split or (starts_sentence and ends_sentence):
             return passage + right[size:]
     return f"{passage}\n{right}"

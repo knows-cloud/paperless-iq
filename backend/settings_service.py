@@ -240,6 +240,8 @@ class SettingsService:
             if row is not None:
                 try:
                     data = json.loads(row.config_json)
+                    # Saved before the setting existed, so indexed with "char" (D-63).
+                    data.setdefault("chunk_strategy", "char")
                     # Decrypt credential fields if stored encrypted
                     for field in CREDENTIAL_FIELDS:
                         if data.get(field):
