@@ -436,7 +436,7 @@ Lines: 91. Public: `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 168. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 177. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -604,7 +604,7 @@ Lines: 21. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 489. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
+Lines: 494. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -622,13 +622,19 @@ Lines: 337. Public: `ChromaVectorStore`
 
 Splitting document text into overlapping chunks.
 
-Lines: 81. Public: none
+Lines: 100. Public: none
+
+## `backend/vectors/neighbours.py`
+
+Merging retrieved chunks and their neighbours into contiguous passages (D-60).
+
+Lines: 42. Public: `neighbour_keys()`, `merge_passages()`
 
 ## `backend/vectors/qdrant.py`
 
 Qdrant vector store.
 
-Lines: 548. Public: `QdrantVectorStore`
+Lines: 572. Public: `QdrantVectorStore`
 
 ## `backend/vectors/sparse_language.py`
 

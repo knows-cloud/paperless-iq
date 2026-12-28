@@ -16,6 +16,7 @@ from backend.vectors.base import (
     _EmbeddingBackedStore,  # pyright: ignore[reportPrivateUsage]  # package-internal
 )
 from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk  # pyright: ignore[reportPrivateUsage]  # package-internal
+from backend.vectors.neighbours import merge_passages, neighbour_keys
 
 if TYPE_CHECKING:
     from qdrant_client import models
@@ -403,6 +404,29 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 dense_score=None if dense_scores is None else dense_scores.get(p.id, 0.0),
             ))
         return candidates
+
+    async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:
+        """``hits`` as contiguous passages including chunk_index ± 1 (D-60).
+
+        Loaded by point id, which needs no payload index. Best effort: on a
+        failure the hits are returned as they are.
+        """
+        if not hits:
+            return hits
+        try:
+            records = await self._client.retrieve(
+                collection_name=self._collection,
+                ids=[self._point_id(*key) for key in neighbour_keys(hits)],
+                with_payload=["document_id", "chunk_index", "passage"],
+            )
+            texts: dict[tuple[int, int], str] = {}
+            for record in records:
+                payload = record.payload or {}
+                texts[payload["document_id"], payload["chunk_index"]] = payload["passage"]
+        except Exception:
+            logger.warning("Loading neighbour chunks failed; using the chunks as found", exc_info=True)
+            return hits
+        return merge_passages(hits, texts, self._chunk_overlap, self._chunk_strategy)
 
     async def get_collection_dim(self) -> int | None:
         """Return the dense-vector dimension stored in the Qdrant collection, or None."""

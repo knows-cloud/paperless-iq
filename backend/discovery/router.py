@@ -342,22 +342,22 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         # Build numbered context from the best chunks (may include multiple from same doc).
         # seen_doc_ids tracks insertion order — citation [N] always refers to seen_doc_ids[N-1].
-        context_parts: list[str] = []
+        selected = [c for c in chunks[:top_n * 2] if c.passage]
         seen_doc_ids: list[int] = []
         # Best chunk per document (for snippet and score in the sources panel)
         best_chunk_per_doc: dict[int, Candidate] = {}
-        for chunk in chunks[:top_n * 2]:
+        for chunk in selected:
             doc_id = chunk.document_id
-            passage = chunk.passage
-            if not passage:
-                continue
             if doc_id not in seen_doc_ids:
                 seen_doc_ids.append(doc_id)
             # Keep the highest-scoring chunk per doc for the sources panel
             if doc_id not in best_chunk_per_doc or chunk.score > best_chunk_per_doc[doc_id].score:
                 best_chunk_per_doc[doc_id] = chunk
-            cite_n = seen_doc_ids.index(doc_id) + 1
-            context_parts.append(f"[{cite_n}] {format_passage_header(chunk)} (ID {doc_id})\n{passage}")
+        # The model reads more than the chunk that matched; the sources keep the match itself.
+        context_parts = [
+            f"[{seen_doc_ids.index(p.document_id) + 1}] {format_passage_header(p)} (ID {p.document_id})\n{p.passage}"
+            for p in await vs.with_neighbours(selected)
+        ]
 
         # Build source list in citation order so [1] → sources[0], [2] → sources[1], etc.
         # This guarantees the panel always has exactly as many entries as the highest citation number.

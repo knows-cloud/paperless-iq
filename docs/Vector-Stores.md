@@ -173,6 +173,16 @@ On Qdrant:
 
 ---
 
+## Passages in Discovery
+
+With **Qdrant**, the model reads every matching chunk together with the chunk before and after it, merged into one continuous passage without the repeated overlap. A table or paragraph cut at a chunk boundary is then complete more often. No re-index is needed.
+
+With **ChromaDB**, the model reads the matching chunks only.
+
+The Qdrant passages make the context up to about three times as long. Make sure your model's context window holds it, or lower [Discovery top N](Settings#similarity-search-tuning). Search, re-ranking, Min Score and the snippets in the sources list work on the single chunk with both backends.
+
+---
+
 ## Which backend to choose?
 
 **Start with ChromaDB.** It requires nothing beyond the initial setup and works well for thousands of documents. You can always migrate to Qdrant later without re-embedding.

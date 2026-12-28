@@ -74,6 +74,25 @@ def _chunk_text_sentences(text: str, chunk_size: int, overlap: int) -> list[str]
     return chunks
 
 
+def _join_chunks(left: str, right: str, overlap: int, strategy: str) -> str:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
+    """Rejoin two consecutive chunks of ``_chunk``, writing their shared text once.
+
+    The shared text is found by matching, so ``overlap`` and ``strategy`` must be
+    those the chunks were made with; otherwise some of it can appear twice.
+    """
+    for size in range(min(overlap, len(left), len(right)), 0, -1):
+        if not left.endswith(right[:size]):
+            continue
+        # Sentence chunks share whole sentences (or a full char overlap of a long
+        # one), so a short match inside a word is a coincidence.
+        whole_words = (size == len(left) or left[-size - 1].isspace()) and (
+            size == len(right) or right[size].isspace()
+        )
+        if strategy != "sentence" or whole_words or size in (overlap, len(right)):
+            return left + right[size:]
+    return f"{left}\n{right}" if strategy == "sentence" else left + right
+
+
 def _chunk(text: str, chunk_size: int, overlap: int, strategy: str) -> list[str]:  # pyright: ignore[reportUnusedFunction]  # used by sibling modules
     """Dispatch to the configured chunking strategy."""
     if strategy == "sentence":
