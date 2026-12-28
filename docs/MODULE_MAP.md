@@ -94,7 +94,7 @@ Lines: 1. Public: none
 
 Which of the retrieved chunks the Discovery answer reads (D-61).
 
-Lines: 45. Public: `cap_per_document()`, `fill_token_budget()`
+Lines: 58. Public: `cap_per_document()`, `fill_token_budget()`
 
 ## `backend/discovery/prompts.py`
 

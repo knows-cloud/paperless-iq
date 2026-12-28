@@ -181,7 +181,7 @@ With **ChromaDB**, the model reads the matching chunks only.
 
 With both, Discovery reads at most 3 matching chunks of one document, then moves on to the next best document.
 
-All of this is filled up to the [Discovery context budget](Settings#similarity-search-tuning); where a passage with its neighbours does not fit, the matching chunk is sent alone. The longer Qdrant passages therefore leave room for fewer of them. Search, re-ranking, Min Score and the snippets in the sources list work on the single chunk with both backends.
+All of this is filled up to the [Discovery context budget](Settings#similarity-search-tuning); where a passage with its neighbours does not fit, the matching chunks in it are sent alone, each one that still fits. The longer Qdrant passages therefore leave room for fewer of them. Search, re-ranking, Min Score and the snippets in the sources list work on the single chunk with both backends.
 
 ---
 

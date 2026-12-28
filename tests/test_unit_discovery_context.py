@@ -8,6 +8,7 @@ import pytest
 
 from backend.settings_service import _settings_svc
 from backend.vectors import Candidate
+from backend.vectors.neighbours import merge_passages, neighbour_keys
 from tests.test_unit_discovery_rewrite import _post, _Provider, _Store, session_factory  # noqa: F401 - fixture
 
 
@@ -86,4 +87,72 @@ async def test_the_best_match_is_sent_even_if_it_alone_exceeds_the_budget(sessio
     context, sources = await _discover(_Hits([_chunk(1, 0, "z" * 4000), _chunk(2, 0, "w" * 4000)]))
 
     assert "z" * 4000 in context
+    assert [s["document_id"] for s in sources] == [1]
+
+
+class _Merging(_Hits):
+    """Widens as Qdrant does: the real ``merge_passages`` over the stored chunks."""
+
+    def __init__(self, hits: list[Candidate], stored: dict[tuple[int, int], str]) -> None:
+        super().__init__(hits)
+        self.stored = stored
+
+    async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:
+        texts = {key: self.stored[key] for key in neighbour_keys(hits) if key in self.stored}
+        return merge_passages(hits, texts, 500, 0, "char")
+
+
+def _document(doc_id: int) -> dict[tuple[int, int], str]:
+    return {(doc_id, i): f"<{doc_id}:{i}>".ljust(500, ".") for i in range(30)}
+
+
+async def test_every_match_of_a_merged_passage_that_does_not_fit_is_tried(session_factory, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(_settings_svc.config, "discovery_context_tokens", 1000)
+    stored = _document(1)
+    hits = [_chunk(1, i, stored[1, i]) for i in (4, 6, 8)]  # one passage, chunks 3 to 9
+
+    context, _ = await _discover(_Merging(hits, stored))
+
+    assert [context.count(f"<1:{i}>") for i in range(3, 10)] == [0, 1, 0, 1, 0, 1, 0]
+
+
+async def test_a_long_match_stops_no_other_one_and_none_is_sent_twice(session_factory, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(_settings_svc.config, "discovery_context_tokens", 1000)
+    stored = {**_document(1), **_document(2), (1, 4): "<1:4>".ljust(4000, ".")}
+    # Document 1 has two passages: chunks 3 to 6 and 19 to 21.
+    hits = [_chunk(doc, i, stored[doc, i]) for doc, i in ((2, 0), (1, 4), (1, 5), (1, 20))]
+
+    context, sources = await _discover(_Merging(hits, stored))
+
+    assert [context.count(f"<{key}>") for key in ("2:0", "1:4", "1:5", "1:20")] == [1, 0, 1, 1]
+    assert [s["document_id"] for s in sources] == [2, 1]
+
+
+async def test_a_passage_takes_no_match_from_another_passage(session_factory, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(_settings_svc.config, "discovery_context_tokens", 1000)
+    stored = {**_document(1), **_document(2), (1, 4): "<1:4>".ljust(4000, ".")}
+    # Chunk 22 was merged into the passage of chunk 20, not into the oversized one of chunk 4.
+    hits = [_chunk(doc, i, stored[doc, i]) for doc, i in ((2, 0), (1, 4), (1, 20), (1, 22))]
+
+    context, _ = await _discover(_Merging(hits, stored))
+
+    assert context.index("<1:20>") < context.index("<1:22>")
+
+
+async def test_an_unmerged_neighbour_keeps_its_rank(session_factory, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(_settings_svc.config, "discovery_context_tokens", 1000)
+    # ChromaDB: chunk 5 lies next to chunk 4 but is a passage of its own, ranked after document 3.
+    hits = [_chunk(2, 0, "a" * 2000), _chunk(1, 4, "b" * 2000), _chunk(3, 0, "c" * 900), _chunk(1, 5, "d" * 900)]
+
+    context, _ = await _discover(_Hits(hits))
+
+    assert ["a" * 2000 in context, "c" * 900 in context, "d" * 900 in context] == [True, True, False]
+
+
+async def test_the_header_counts_towards_the_budget(session_factory, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(_settings_svc.config, "discovery_context_tokens", 1000)
+
+    # The two texts alone are exactly the budget.
+    _, sources = await _discover(_Hits([_chunk(1, 0, "x" * 1500), _chunk(2, 0, "y" * 1500)]))
+
     assert [s["document_id"] for s in sources] == [1]
