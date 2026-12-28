@@ -160,7 +160,7 @@ async def test_every_candidate_that_fits_the_budget_reaches_the_model(session_fa
     assert len(answer["sources"]) == 12
 
 
-async def test_model_reads_the_neighbours_but_the_source_shows_the_match(session_factory):
+async def test_model_and_source_show_the_match_with_its_neighbours(session_factory):
     chunks = ["alpha " * 5, "notice " * 5, "omega " * 5]
     store = QdrantVectorStore(
         _MockLLMProvider(), url=":memory:", collection_name="discover_neighbours", chunk_size=len(chunks[1]),
