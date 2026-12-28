@@ -14,7 +14,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import backend.eval.__main__ as cli
-from backend.eval.retrieval import CaseResult, load_cases, summarize
+from backend.eval.retrieval import CaseResult, _cites_expected, load_cases, summarize
 from backend.orm_models import ConversationSessionORM
 from backend.vectors import ChromaVectorStore
 
@@ -140,6 +140,11 @@ def test_metrics_use_rank_and_share_of_expected_documents():
     assert metrics["recall@4"] == 0.5
     assert metrics["mrr"] == 0.25
     assert metrics["passage_in_context"] is None
+
+
+def test_a_passage_label_counts_as_a_citation_of_its_document():
+    assert _cites_expected("See [2b].", [7, 8], [8])
+    assert not _cites_expected("See [1a].", [7, 8], [8])
 
 
 def test_invalid_case_names_the_line(tmp_path):

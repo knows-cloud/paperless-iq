@@ -25,9 +25,22 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 4. **Vector search** — the (rewritten) question is embedded and used to find the most relevant document chunks from your archive; if the question asked for [search filters](#search-filters), matching documents come first. The number of results, minimum score, and whether to use hybrid search are all configurable.
 
-5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. With Qdrant, each matching chunk comes [with the text before and after it](Vector-Stores#passages-in-discovery). Each passage in that context starts with the document's title, correspondent, type and date (as far as they are set), so the model can answer questions such as "the latest invoice from that company" for the passages it was given. It generates an answer with inline source citations.
+5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. With Qdrant, each matching chunk comes [with the text before and after it](Vector-Stores#passages-in-discovery). Each passage in that context starts with the document's title, correspondent, type and date (as far as they are set), so the model can answer questions such as "the latest invoice from that company" for the passages it was given. It generates an answer with inline citations of these passages.
 
-6. **Source citations** — every answer links to the documents it drew from. Citations appear inline in the answer and as a collapsible list below. Deep-links take you directly to the document in Paperless NGX.
+6. **Source citations** — see [Citations and sources](#citations-and-sources).
+
+---
+
+## Citations and sources
+
+The documents sent to the model are numbered, their passages lettered: `[1a]` and `[1b]` are two passages of the first source, `[2a]` one of the second. The answer cites these labels.
+
+- Each entry in the sources list is a document. It shows the passages the answer cites, as the model read them; a click on a citation jumps to the document. Deep-links open it in Paperless NGX.
+- A document the answer does not cite is greyed out, marked "not cited" and shows its best passage.
+- A number that stands for no source is removed from the answer. A letter that stands for no passage is dropped, so the citation names the document only. Numbers in brackets with four or more digits (years) and text in code spans are left alone. A bracketed number with up to three digits that a document itself contains, quoted in an answer, is treated like a citation.
+- Whether a passage really supports the sentence that cites it is not checked.
+
+A custom [Discovery system prompt](Settings#prompts--fields) that asks for `[1]` keeps working: it cites the document, and the sources list shows its best passage.
 
 ---
 

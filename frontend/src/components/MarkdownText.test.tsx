@@ -7,7 +7,8 @@ const source = (document_id: number, title: string): Source => ({
   title,
   score: 0.5,
   deeplink_url: `https://example.com/documents/${document_id}`,
-  snippet: "",
+  cited: true,
+  passages: [],
 });
 
 describe("MarkdownText citations", () => {
@@ -27,6 +28,23 @@ describe("MarkdownText citations", () => {
 
     fireEvent.click(second);
     expect(onCiteClick).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
+  it("shows the passage label on the badge and reports the document number", () => {
+    const onCiteClick = vi.fn();
+    render(<MarkdownText text="See [1b]." sources={[source(11, "Alpha")]} onCiteClick={onCiteClick} />);
+
+    const badge = screen.getByRole("button", { name: "1b" });
+    expect(badge.getAttribute("title")).toBe("Alpha (ID 11)");
+    fireEvent.click(badge);
+    expect(onCiteClick).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("leaves a year in brackets as text", () => {
+    const { container } = render(<MarkdownText text="In [2024] it rained." />);
+
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(container.textContent).toBe("In [2024] it rained.");
   });
 
   it("keeps a citation without a matching source clickable under a generic label", () => {

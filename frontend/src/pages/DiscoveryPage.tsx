@@ -73,7 +73,7 @@ export default function DiscoveryPage() {
         ...prev.slice(0, -1),
         { role: "assistant", content: result.answer, sources: result.sources },
       ]);
-      setLatestSources(result.sources as Source[]);
+      setLatestSources(result.sources);
       if (result.session_id) sessionIdRef.current = result.session_id;
     } catch (err: unknown) {
       setMessages(prev => [
@@ -284,12 +284,12 @@ export default function DiscoveryPage() {
                               key={j}
                               component="button"
                               type="button"
-                              title={`${src.title || `#${src.document_id}`} (ID ${src.document_id})`}
+                              title={`${src.title || `#${src.document_id}`} (ID ${src.document_id})${src.cited ? "" : ` – ${t("discovery.notCited")}`}`}
                               onClick={() => scrollToSource(j + 1)}
                               style={{
                                 display: "inline-flex", alignItems: "center", justifyContent: "center",
                                 width: 18, height: 18, borderRadius: "50%",
-                                background: "var(--mantine-color-teal-6)",
+                                background: src.cited ? "var(--mantine-color-teal-6)" : "var(--mantine-color-gray-5)",
                                 color: "white",
                                 fontSize: "0.6rem", fontWeight: 700,
                                 border: "none", cursor: "pointer",

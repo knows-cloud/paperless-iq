@@ -2,7 +2,7 @@
  * Inline markdown + citation renderer.
  *
  * Handles: **bold**, *italic*, `code`, blockquotes, bullet/ordered lists,
- * headings (#, ##, ###) and [N] citation badges.
+ * headings (#, ##, ###) and [N] / [Na] citation badges.
  *
  * Used by DiscoveryPage to render LLM answers with source citations.
  */
@@ -13,12 +13,20 @@ import { ReactNode } from "react";
 // Types
 // ---------------------------------------------------------------------------
 
+/** A passage the model read; `[1a]` in the answer is passage `a` of the first source. */
+export interface Passage {
+  label: string;
+  text: string;
+  cited: boolean;
+}
+
 export interface Source {
   document_id: number;
   title: string;
   score: number;
   deeplink_url: string;
-  snippet: string;
+  cited: boolean;
+  passages: Passage[];
 }
 
 // ---------------------------------------------------------------------------
@@ -31,8 +39,8 @@ function renderInline(
   sources?: Source[],
 ): ReactNode[] {
   const parts: ReactNode[] = [];
-  // Pattern: **bold** | *italic* | `code` | [N] citation
-  const pattern = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|\[(\d+)\]/g;
+  // Pattern: **bold** | *italic* | `code` | [N] or [Na] citation (three digits at most: not a year)
+  const pattern = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|\[(\d{1,3})([a-z]?)\]/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(text)) !== null) {
@@ -54,7 +62,7 @@ function renderInline(
         </code>
       );
     } else if (m[4]) {
-      // Citation badge [N]
+      // Citation badge
       const n = parseInt(m[4]);
       const src = sources?.[n - 1];
       const tooltip = src
@@ -68,7 +76,7 @@ function renderInline(
           onClick={() => onCiteClick?.(n)}
           style={{
             display: "inline-flex", alignItems: "center", justifyContent: "center",
-            width: "18px", height: "18px", borderRadius: "50%",
+            minWidth: "18px", height: "18px", borderRadius: "9px", padding: "0 3px",
             background: "var(--mantine-color-teal-6)",
             color: "white",
             fontSize: "0.62rem", fontWeight: 700,
@@ -80,7 +88,7 @@ function renderInline(
           onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.transform = "scale(1.2)"; }}
           onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)"; }}
         >
-          {n}
+          {n}{m[5]}
         </button>
       );
     }

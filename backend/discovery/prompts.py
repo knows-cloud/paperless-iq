@@ -43,7 +43,7 @@ _DISCOVERY_DEFAULT_SYSTEM_PROMPT = (
     "- Use **bold** for key names, amounts, dates, and important terms\n"
     "- Use bullet lists when enumerating multiple items or conditions\n"
     "- Use > blockquote for direct quotes from documents\n"
-    "- Cite sources inline with bracketed numbers, e.g. [1], [2][3]\n"
+    "- Cite inline with the bracketed label of the excerpt a statement comes from, e.g. [1a], [2b][3a]\n"
     "- For contracts: identify parties, obligations, dates, amounts, termination clauses, and conditions\n"
     "- If documents partially answer the question, say what IS found and what is missing\n"
     "- If nothing relevant is found, say so directly"

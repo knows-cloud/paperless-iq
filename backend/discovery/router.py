@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
 from backend.database import AsyncSessionLocal, get_session
+from backend.discovery.citations import label_passages, resolve_citations
 from backend.discovery.context import cap_per_document, fill_token_budget
 from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.discovery.service import (
@@ -37,7 +38,6 @@ from backend.provider_registry import (
 )
 from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vectors import Candidate
-from backend.vectors.base import format_passage_header
 
 logger = logging.getLogger(__name__)
 
@@ -342,41 +342,12 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             return url
 
         # The model reads at most three chunks per document, widened by their neighbours, up to
-        # the token budget (D-61). The sources list exactly the documents it reads.
+        # the token budget (D-61). The sources hold exactly the passages it reads (D-62).
         hits = cap_per_document(chunks)
         passages = fill_token_budget(await vs.with_neighbours(hits), hits, config.discovery_context_tokens)
-        # The sources keep the match itself, not the widened passage.
-        matches = {(c.document_id, c.chunk_index): c.passage for c in reversed(hits)}
-        # Insertion order is citation order: [N] always refers to seen_doc_ids[N-1].
-        seen_doc_ids: list[int] = []
-        # Best passage per document (for snippet and score in the sources panel)
-        best_per_doc: dict[int, Candidate] = {}
-        for passage in passages:
-            doc_id = passage.document_id
-            if doc_id not in seen_doc_ids:
-                seen_doc_ids.append(doc_id)
-            if doc_id not in best_per_doc or passage.score > best_per_doc[doc_id].score:
-                best_per_doc[doc_id] = passage
-        logger.info("Discovery: %d passages of %d documents in the context", len(passages), len(seen_doc_ids))
-        context_parts = [
-            f"[{seen_doc_ids.index(p.document_id) + 1}] {format_passage_header(p)} (ID {p.document_id})\n{p.passage}"
-            for p in passages
-        ]
+        context, sources = label_passages(passages, _public_deeplink)
+        logger.info("Discovery: %d passages of %d documents in the context", len(passages), len(sources))
 
-        # Build source list in citation order so [1] → sources[0], [2] → sources[1], etc.
-        # This guarantees the panel always has exactly as many entries as the highest citation number.
-        sources: list[dict[str, Any]] = []
-        for doc_id in seen_doc_ids:
-            info = best_per_doc[doc_id]
-            sources.append({
-                "document_id": doc_id,
-                "title": info.title,
-                "score": round(info.score, 3),
-                "deeplink_url": _public_deeplink(info.deeplink_url),
-                "snippet": matches[doc_id, info.chunk_index][:1500],
-            })
-
-        context = "\n\n".join(context_parts)
         lang = (config.target_language or "").strip()
         lang_rule = (
             f"- Always write your answer in {lang}.\n"
@@ -422,6 +393,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         except Exception as exc:
             logger.exception("Discovery LLM call failed")
             raise HTTPException(status_code=500, detail=f"LLM call failed: {exc}")
+
+        answer = resolve_citations(answer, sources)
 
         # ── Persist session ──────────────────────────────────────────────────────
         # Auto-create a session ID on the first turn so memory extraction works
