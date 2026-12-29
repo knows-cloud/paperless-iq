@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from backend.models import SearchResult
-    from backend.vectors import Candidate, SimilarDocument
+    from backend.vectors import Candidate, SearchTrace, SimilarDocument
 
 
 @runtime_checkable
@@ -95,7 +95,7 @@ class VectorStore(Protocol):
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
-        trace: list[Candidate] | None = None,
+        trace: SearchTrace | None = None,
     ) -> list[Candidate]:
         """Return the top-N most relevant chunks (not grouped by document).
 
@@ -103,12 +103,9 @@ class VectorStore(Protocol):
         ``tag_ids``: any of, ``created_ts_gte`` / ``created_ts_lte``) ranks matching
         chunks first and fills up with others. Chroma applies the first two only.
         ``top_n_documents`` sizes the candidate pool of a reranker. ``trace``
-        collects all fetched candidates with their scores, for the debug view.
+        collects all fetched candidates with their scores and the filters used,
+        for the debug view; it never changes the result.
         """
-        ...
-
-    def applied_filters(self, entity_filter: dict[str, Any]) -> dict[str, Any]:
-        """The part of ``entity_filter`` this backend filters on."""
         ...
 
     async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:

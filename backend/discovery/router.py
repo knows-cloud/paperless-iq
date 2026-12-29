@@ -41,7 +41,7 @@ from backend.provider_registry import (
     _utility_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
 )
 from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
-from backend.vectors import Candidate
+from backend.vectors import Candidate, SearchTrace
 
 logger = logging.getLogger(__name__)
 
@@ -309,7 +309,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         # ── Search ──────────────────────────────────────────────────────────────
         top_n = body.top_n or config.discovery_top_n
-        trace: list[Candidate] | None = [] if body.debug else None
+        trace = SearchTrace() if body.debug else None
 
         async def _search(q: str) -> list[Candidate]:
             try:
@@ -334,7 +334,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         debug: dict[str, Any] = {}
         if trace is not None:
-            debug["debug"] = debug_info(search_question, vs.applied_filters(filters), trace)
+            debug["debug"] = debug_info(search_question, trace)
 
         if not chunks:
             return {

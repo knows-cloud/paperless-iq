@@ -15,7 +15,7 @@ from backend.models import PaperlessIQConfig
 from backend.orm_models import ConversationSessionORM
 from backend.provider_registry import ProviderRegistry
 from backend.settings_service import _settings_svc
-from backend.vectors import Candidate, QdrantVectorStore
+from backend.vectors import Candidate, QdrantVectorStore, SearchTrace
 from tests.test_unit_qdrant_hybrid import _FakeSparseEncoder, _MockLLMProvider
 
 _HISTORY = [
@@ -38,7 +38,7 @@ class _Store:
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
-        trace: list[Candidate] | None = None,
+        trace: SearchTrace | None = None,
     ) -> list[Candidate]:
         self.documents.append(top_n_documents)
         self.queries.append(text)
@@ -146,7 +146,7 @@ class _FullStore(_Store):
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
-        trace: list[Candidate] | None = None,
+        trace: SearchTrace | None = None,
     ) -> list[Candidate]:
         return [
             Candidate(document_id=i, chunk_index=0, title="Doc", passage="p", score=0.9)

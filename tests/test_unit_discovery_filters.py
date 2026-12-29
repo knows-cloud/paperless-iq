@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from backend.discovery.service import SelfQuery, search_filter
-from backend.vectors import Candidate, ChromaVectorStore, QdrantVectorStore
+from backend.vectors import Candidate, ChromaVectorStore, QdrantVectorStore, SearchTrace
 
 _MAPS = {
     "correspondents": {1: "Example Insurance Ltd", 2: "Example Club"},
@@ -129,14 +129,18 @@ async def test_chroma_filters_by_correspondent_and_type_only(tmp_path):
     await _filled(store)
 
     by_name = await store.query_chunks("q", 1, {"correspondent": "Example Insurance Ltd"})
-    ignored = await store.query_chunks("q", 3, {"tag_ids": [5], "created_ts_gte": _ts(2025, 1, 1)})
+    trace = SearchTrace()
+    ignored = await store.query_chunks("q", 3, {"tag_ids": [5], "created_ts_gte": _ts(2025, 1, 1)}, trace=trace)
 
     assert _ids(by_name) == [3]
-    # What the debug view reports as applied (D-65).
-    assert store.applied_filters({"tag_ids": [5], "correspondent": "Example Club"}) == {
-        "correspondent": "Example Club"
-    }
     assert sorted(_ids(ignored)) == [1, 2, 3]
+    # The debug view shows none of the ignored filters as applied (D-65).
+    assert trace.filters == {}
+    assert not any(c.matches_filter for c in trace.candidates)
+
+    partly = SearchTrace()
+    await store.query_chunks("q", 1, {"tag_ids": [5], "correspondent": "Example Insurance Ltd"}, trace=partly)
+    assert partly.filters == {"correspondent": "Example Insurance Ltd"}
 
 
 class _LowReranker:

@@ -7,7 +7,7 @@ import json
 import logging
 import os
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any, cast
 
@@ -84,6 +84,14 @@ class Candidate:
     @property
     def deeplink_url(self) -> str:
         return _deeplink(self.document_id)
+
+
+@dataclass(slots=True)
+class SearchTrace:
+    """What one ``query_chunks`` call did, for the debug view (D-65)."""
+
+    candidates: list[Candidate] = field(default_factory=list[Candidate])
+    filters: dict[str, Any] = field(default_factory=dict[str, Any])  # those the filtered pass used
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,7 +346,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
-        trace: list[Candidate] | None = None,
+        trace: SearchTrace | None = None,
     ) -> list[Candidate]:
         """The most relevant chunks, not grouped: several may share a document.
 
@@ -348,12 +356,15 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         candidate pool (D-59).
 
         ``trace`` collects every candidate each search pass fetched, also those
-        cut afterwards, with its per-signal scores (D-65).
+        cut afterwards, with its per-signal scores, and the filters used unless
+        the filtered pass failed (D-65). It never changes the returned chunks.
         """
         hits: list[Candidate] = []
         if entity_filter:
             try:
                 hits = await self._ranked_chunks(text, top_n_chunks, top_n_documents, entity_filter, trace)
+                if trace is not None:
+                    trace.filters = self.applied_filters(entity_filter)
             except Exception:
                 logger.warning("Filtered search failed; searching without filters", exc_info=True)
             if len(hits) >= top_n_chunks:
@@ -368,7 +379,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         top_n_chunks: int,
         top_n_documents: int,
         entity_filter: dict[str, Any] | None = None,
-        trace: list[Candidate] | None = None,
+        trace: SearchTrace | None = None,
     ) -> list[Candidate]:
         limit = top_n_chunks
         if self._reranker is not None:
@@ -376,11 +387,17 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         candidates = await self._search(text, limit, entity_filter=entity_filter)
         rerank_scores = await _maybe_rerank(self._reranker, text, candidates)
         if trace is not None:
-            scored = await self._explain(text, candidates)
+            try:
+                scored = await self._explain(text, candidates)
+            except Exception:
+                logger.warning("Debug view: score lookup failed; listing chunks without it", exc_info=True)
+                scored = candidates
             if rerank_scores is not None:
                 ranked = sorted(zip(rerank_scores, scored, strict=True), key=lambda pair: pair[0], reverse=True)
                 scored = [replace(c, rerank_score=score) for score, c in ranked]
-            trace.extend(replace(c, matches_filter=entity_filter is not None) for c in scored)
+            # A store that applies none of the keys searched without a filter.
+            filtered = bool(entity_filter and self.applied_filters(entity_filter))
+            trace.candidates.extend(replace(c, matches_filter=filtered) for c in scored)
         return _assemble_chunk_results(candidates, rerank_scores, self._min_score)[:top_n_chunks]
 
     async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:

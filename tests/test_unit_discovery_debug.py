@@ -14,8 +14,71 @@ from backend.discovery.debug import debug_info
 from backend.discovery.router import make_router
 from backend.orm_models import UserPermissionsORM
 from backend.permissions import is_admin
-from backend.vectors import Candidate
-from tests.test_unit_discovery_rewrite import _post, _Provider, _Store, session_factory  # noqa: F401 - fixture
+from backend.vectors import Candidate, SearchTrace
+from tests.test_unit_discovery_rewrite import (
+    _HISTORY,
+    _post,
+    _Provider,
+    _Store,
+    session_factory,  # noqa: F401 - fixture
+)
+from tests.test_unit_vector_pipeline import _FakeStore, _hit
+
+_FILTERING_REPLY = '{"search_query": "notice period", "correspondent": "example insurance"}'
+
+
+class _FilteringStore(_FakeStore):
+    """A real retrieval pipeline: the filtered search finds document 1 only."""
+
+    def __init__(self, *, filter_fails: bool = False) -> None:
+        super().__init__([_hit(1, 0.9), _hit(2, 0.8)])
+        self.filter_fails = filter_fails
+
+    async def _search(self, query, limit, *, exclude_tag_id=None, entity_filter=None, exclude_doc_id=None):
+        if entity_filter and self.filter_fails:
+            raise RuntimeError("field is not indexed")
+        return self._hits[:1] if entity_filter else self._hits
+
+
+async def _debug_of(store: _FilteringStore) -> dict[str, Any]:
+    answer, _ = await _post(_Provider(_FILTERING_REPLY), store, history=_HISTORY, debug=True)
+    return answer["debug"]
+
+
+def _marks(debug: dict[str, Any]) -> list[tuple[int, bool]]:
+    return [(c["document_id"], c["matches_filter"]) for c in debug["candidates"]]
+
+
+async def test_applied_filters_and_their_matches_reach_the_view(session_factory):  # noqa: F811
+    debug = await _debug_of(_FilteringStore())
+
+    assert debug["filters"] == {"correspondent": "Example Insurance"}
+    assert _marks(debug) == [(1, True), (2, False)]
+
+
+async def test_a_failed_filtered_search_is_not_shown_as_filtered(session_factory):  # noqa: F811
+    debug = await _debug_of(_FilteringStore(filter_fails=True))
+
+    assert debug["filters"] == {}
+    assert _marks(debug) == [(1, False), (2, False)]
+
+
+async def test_a_failing_score_lookup_does_not_change_the_search(session_factory, monkeypatch, caplog):  # noqa: F811
+    async def _down(*_args: Any) -> list[Candidate]:
+        raise RuntimeError("score lookup failed")
+
+    store = _FilteringStore()
+    monkeypatch.setattr(store, "_explain", _down)
+
+    plain, _ = await _post(_Provider(_FILTERING_REPLY), store, history=_HISTORY)
+    debugged, _ = await _post(_Provider(_FILTERING_REPLY), store, history=_HISTORY, debug=True)
+
+    assert debugged["sources"] == plain["sources"]
+    debug = debugged["debug"]
+    assert debug["filters"] == {"correspondent": "Example Insurance"}
+    assert _marks(debug) == [(1, True), (2, False)]
+    assert [c["dense_score"] for c in debug["candidates"]] == [None, None]
+    assert "score lookup" in caplog.text
 
 
 def _chunk(doc_id: int, score: float = 0.9, **fields: Any) -> Candidate:
@@ -29,15 +92,12 @@ class _Traced(_Store):
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
-        trace: list[Candidate] | None = None,
+        trace: SearchTrace | None = None,
     ) -> list[Candidate]:
         hits = [_chunk(1, dense_score=0.8, sparse_score=4.0)]
         if trace is not None:
-            trace.extend(hits)
+            trace.candidates.extend(hits)
         return hits
-
-    def applied_filters(self, entity_filter: dict[str, Any]) -> dict[str, Any]:
-        return entity_filter
 
 
 async def test_the_answer_carries_the_debug_view_only_when_asked_for(session_factory):  # noqa: F811
@@ -94,13 +154,7 @@ def test_a_chunk_of_both_passes_is_listed_once_and_dates_are_readable() -> None:
     start = int(datetime(2025, 1, 1, tzinfo=UTC).timestamp())
     trace = [_chunk(1, matches_filter=True), _chunk(1), _chunk(2)]
 
-    info = debug_info("q", {"created_ts_gte": start, "correspondent": "Example Club"}, trace)
+    info = debug_info("q", SearchTrace(trace, {"created_ts_gte": start, "correspondent": "Example Club"}))
 
     assert info["filters"] == {"created_from": "2025-01-01", "correspondent": "Example Club"}
-    assert [(c["document_id"], c["matches_filter"]) for c in info["candidates"]] == [(1, True), (2, False)]
-
-
-def test_without_an_applied_filter_nothing_matches_one() -> None:
-    info = debug_info("q", {}, [_chunk(1, matches_filter=True)])
-
-    assert info["candidates"][0]["matches_filter"] is False
+    assert _marks(info) == [(1, True), (2, False)]

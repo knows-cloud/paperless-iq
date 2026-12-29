@@ -106,7 +106,7 @@ Lines: 58. Public: `cap_per_document()`, `fill_token_budget()`
 
 The admin's debug view of one Discovery search (D-65).
 
-Lines: 43. Public: `debug_info()`
+Lines: 42. Public: `debug_info()`
 
 ## `backend/discovery/prompts.py`
 
@@ -460,7 +460,7 @@ Lines: 103. Public: `is_admin()`, `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 183. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 180. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -622,13 +622,13 @@ Lines: 68. Public: `MigrationResult`, `migrate_embeddings()`, `migrate_memories(
 
 Vector store implementations for Paperless IQ.
 
-Lines: 21. Public: none
+Lines: 22. Public: none
 
 ## `backend/vectors/base.py`
 
 Helpers shared by the vector store backends.
 
-Lines: 517. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
+Lines: 534. Public: `Candidate`, `SearchTrace`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
 
 ## `backend/vectors/bedrock_kb.py`
 

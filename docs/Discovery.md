@@ -64,10 +64,10 @@ There is no setting for this. The server log names the filters the rewrite asked
 Paperless NGX admins (superuser or staff) see a **Debug view** switch on the Discovery page; with login disabled it is always there. While it is on, each new answer has **Search details** below it:
 
 - the query that was searched (the rewritten one for a follow-up),
-- the filters the vector store applied,
+- the filters the vector store applied (none if the filtered search failed; the server log says why),
 - every chunk the search fetched, also those cut by the min score, the reranker or the context budget, with its dense, sparse and rerank score. `[2]` marks a chunk whose document is source 2 of the answer.
 
-The dense score is the similarity on a 0–1 scale. The sparse score is the raw keyword score and exists only with Qdrant hybrid search; a dash there means the chunk shares no term with the query. The rerank score needs a reranker. With filters, a column marks the chunks the filtered search found; the others filled up the list.
+The dense score is the similarity on a 0–1 scale. The sparse score is the raw keyword score and exists only with Qdrant hybrid search; a dash there means the chunk shares no term with the query. The rerank score needs a reranker. With filters, a column marks the chunks the filtered search found; the others filled up the list. If looking up the dense and sparse scores fails, the chunks are listed without them, the answer is the same as without the view, and the server log has a warning.
 
 With Qdrant hybrid search the view costs extra searches and embedding calls, so leave it off otherwise. Nothing of it is stored, and it is not written to the log.
 

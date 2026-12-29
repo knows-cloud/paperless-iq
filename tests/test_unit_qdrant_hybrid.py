@@ -14,7 +14,7 @@ import pytest
 
 from backend.models import SearchResult
 from backend.vector_migrate import migrate_embeddings
-from backend.vectors import QdrantVectorStore
+from backend.vectors import QdrantVectorStore, SearchTrace
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
@@ -146,7 +146,7 @@ async def test_hybrid_min_score_is_an_absolute_bound_on_the_dense_score() -> Non
     assert sorted(r.document_id for r in await store.query("invoice", top_n=3)) == [1, 2]
 
     # The debug trace also holds the chunk min_score cut, with both signals (D-65).
-    trace = []
+    trace = SearchTrace()
     await store.query_chunks("invoice", top_n_chunks=3, trace=trace)
-    scores = {c.document_id: (round(c.dense_score or 0.0, 2), c.sparse_score is not None) for c in trace}
+    scores = {c.document_id: (round(c.dense_score or 0.0, 2), c.sparse_score is not None) for c in trace.candidates}
     assert scores == {1: (1.0, True), 2: (0.9, False), 3: (0.5, True)}

@@ -17,7 +17,7 @@ import backend.eval.__main__ as cli
 from backend.eval.cases import load_cases
 from backend.eval.retrieval import CaseResult, _cites_expected, summarize
 from backend.orm_models import ConversationSessionORM
-from backend.vectors import ChromaVectorStore
+from backend.vectors import ChromaVectorStore, SearchTrace
 
 FIXTURES = Path(__file__).parent / "fixtures" / "eval"
 
@@ -125,7 +125,7 @@ async def test_failed_search_is_reported_per_case(tmp_path, monkeypatch, capsys,
             top_n_chunks: int,
             entity_filter: dict | None = None,
             top_n_documents: int = 0,
-            trace: list | None = None,
+            trace: SearchTrace | None = None,
         ):
             raise RuntimeError("index unavailable")
 

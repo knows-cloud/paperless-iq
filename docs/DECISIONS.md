@@ -783,7 +783,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-65 · Discovery's debug view comes with the answer, for Paperless admins
 
-**Decision:** `POST /api/discover` with `debug: true` also returns the searched query, the filters the store applied and every fetched chunk with its dense, sparse and rerank score (`query_chunks(trace=)`, `discovery/debug.py`). Only Paperless NGX admins (`ng_admin`, or anyone when login is off) may ask; others get a 403. It replaces the former per-chunk log lines.
+**Decision:** `POST /api/discover` with `debug: true` also returns the searched query, the filters the store applied and every fetched chunk with its dense, sparse and rerank score (`query_chunks(trace=)`, `discovery/debug.py`). After a failed filtered search no filter is listed. The view never changes the search: a failing score lookup is logged and leaves those scores empty. Only Paperless NGX admins (`ng_admin`, or anyone when login is off) may ask; others get a 403. It replaces the former per-chunk log lines.
 
 **Rationale:** The rewrite is an LLM call, so a second request would not show the search behind the answer on screen. The scores were only in the server log, with document titles in it. No permission flag means "admin" (`can_settings` can be granted to anyone), so the flag of Paperless is used, whether or not `sync_ng_admins` turns it into permissions. Qdrant's hybrid fusion returns no per-signal scores, so they are asked for by point ID, only when debugging.
 
