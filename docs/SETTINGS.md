@@ -134,10 +134,10 @@ then authenticates by the Personal Access Token alone, and Paperless IQ uses the
 | Backend | `vector_store_backend` | `local` | `local` = ChromaDB (in-container, zero setup). `qdrant` = external Qdrant service (better at scale, supports hybrid search + quantization). `bedrock_kb` = AWS Bedrock Knowledge Base (managed; AWS does its own retrieval). |
 | Bedrock KB ID | `bedrock_kb_id` | `null` | Required when backend is `bedrock_kb`. |
 
-**Switching backends** does not move your vectors. Use **Processing → Migrate
-embeddings** (or `POST /api/vector/migrate`) to copy existing vectors across **without
-re-embedding** — but only if the embedding model is unchanged. If the model changed, a
-full re-index is required.
+**Switching backends** between `local` and `qdrant`: saving the settings copies your
+vectors across **without re-embedding**, as long as the embedding model is unchanged. If
+the model changed, a full re-index is required. See
+[Migrating between backends](Vector-Stores#migrating-between-backends).
 
 #### Qdrant backend
 

@@ -203,7 +203,7 @@ PIQ_EMBEDDING_MODEL: eu.cohere.embed-multilingual-v3
 
 You can switch the LLM provider live in Settings — the change takes effect immediately for new analysis requests. No restart is required.
 
-**Switching the embedding provider** is different: changing it makes existing vectors incompatible with queries from the new model (dimension mismatch). After saving a new embedding provider or model, go to **Settings → Access Control** and click **Re-index Vector Store** to rebuild the index with the new model.
+**Switching the embedding provider** is different: changing it makes existing vectors incompatible with queries from the new model (dimension mismatch). After saving a new embedding provider or model, go to **Settings → Access Control** and click **Reindex all documents** to rebuild the index with the new model.
 
 If you want to switch LLM providers without re-indexing (because you're only changing the chat model, not the embedding model), that is safe to do at any time.
 

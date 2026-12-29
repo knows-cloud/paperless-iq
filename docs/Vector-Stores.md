@@ -91,6 +91,7 @@ Bedrock KB delegates all embedding storage and retrieval to AWS managed infrastr
 **Limitations:**
 - Paperless IQ does not send documents to the Knowledge Base. Fill it through its own data source in AWS (documents synced to S3 and re-synced through the KB pipeline). **Reindex all documents** and migration do not work with it
 - Discovery does not work: the backend lacks the chunk search it needs
+- Document analysis gets no similar documents as examples
 - The Knowledge Base is queried in `us-east-1`, with the AWS credentials of the container's environment, not those entered in Settings
 - The grooming mismatch scan is disabled on this backend (no filterable vector queries)
 - Switching away from Bedrock KB needs a full re-index
@@ -105,7 +106,7 @@ Between ChromaDB and Qdrant, Paperless IQ copies the existing embeddings and lon
 - A new backend that already holds vectors is left as it is. If they are outdated, [re-index](#re-indexing).
 - With hybrid search on, the keyword vectors of copied chunks are built from the chunk text only, without title, correspondent and the other metadata. A re-index includes them.
 
-**If the embedding model also changed:** the old vectors cannot be reused (the dimensions differ, or the space is not comparable). Save, then click **Full re-index** in the notice. This re-fetches and re-embeds every document from scratch.
+**If the embedding model also changed:** the old vectors cannot be reused (the dimensions differ, or the space is not comparable). Save, then click **Full re-index** in the notice. This re-fetches and re-embeds every document from scratch. Long-term memories are not copied in this case, and a re-index covers documents only.
 
 ---
 
