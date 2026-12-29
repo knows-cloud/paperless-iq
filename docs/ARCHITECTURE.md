@@ -72,7 +72,7 @@ All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Mem
 - Never use `AsyncSessionLocal()` inside a route handler and never use `Depends(get_session)` in a background task.
 
 ### `backend/eval/`
-Command line harness with two runs, `python -m backend.eval retrieval` (see [Discovery](Discovery.md#measuring-retrieval-quality)) and `python -m backend.eval suggestions` (see [Document Analysis](Document-Analysis.md#measuring-suggestion-quality)). Both read settings, providers and index like the app and never import `main.py`. `retrieval.py` mounts the Discovery router on its own FastAPI app (D-43); `suggestions.py` analyzes curated documents through `ManualAnalysisService` with a read-only Paperless client that hides their metadata (D-44).
+Command line harness with two runs, `python -m backend.eval retrieval` (see [Discovery](Discovery.md#measuring-retrieval-quality)) and `python -m backend.eval suggestions` (see [Document Analysis](Document-Analysis.md#measuring-suggestion-quality)). Both read settings, providers and index like the app and never import `main.py`. `cases.py` holds the format, reader and writer of the retrieval cases file; the Discovery router appends rated answers to it (D-64). `retrieval.py` mounts the Discovery router on its own FastAPI app (D-43); `suggestions.py` analyzes curated documents through `ManualAnalysisService` with a read-only Paperless client that hides their metadata (D-44).
 
 ### `backend/paperless_client.py`
 `PaperlessNGXClient` is the one Paperless NGX REST client (D-15): one connection pool, created in `lifespan()` and closed on shutdown. `list_all` follows pagination; `list_entities*` and `list_custom_field_definitions` are uncached; `entity_maps()` is cached for 60 s (`refresh=True` skips it) and `entity_maps_for(document)` reloads on an unknown ID. Non-2xx responses raise `httpx.HTTPStatusError`. The module functions `request_token` / `find_users_as` serve the login in `auth.py`: they run with the user's credentials and return the raw response.
@@ -196,7 +196,9 @@ frontend/src/
 │   ├── queueConfidence.ts    # Reads confidence and evidence (D-53)
 │   ├── MarkdownText.tsx      # renderInline + MarkdownText component + Source type
 │   │                         # Used by DiscoveryPage for LLM answer rendering
-│   └── SourceCard.tsx        # One document in the Discovery sources panel
+│   ├── SourceCard.tsx        # One document in the Discovery sources panel
+│   ├── SourcePills.tsx       # Numbered source references below an answer
+│   └── AnswerFeedback.tsx    # Thumbs below an answer, saved as eval cases
 │
 ├── pages/
 │   ├── LoginPage.tsx

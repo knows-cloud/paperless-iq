@@ -71,6 +71,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-61 | The Discovery context is bounded in tokens, three chunks per document | Put passages into the context only through `fill_token_budget`; list as sources only what it kept. |
 | D-62 | Discovery cites passages, checked server-side | Label and check citations only in `discovery/citations.py`; the answer that is returned and stored is the checked one. |
 | D-63 | New installations chunk by sentences and lines | A new default for an index setting must not reach saved settings; `load_from_db` supplies the old value. |
+| D-64 | Answer feedback appends eval cases to a file | Write the cases file only through `eval/cases.append_case`; store a case only with expected documents the user confirmed. |
 
 ---
 
@@ -767,3 +768,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** OCR text often has no punctuation, so whole pages counted as one sentence and were cut by characters. The strategy of an existing index is left alone because changing it only takes effect with a re-index. The effect on retrieval quality is not measured.
 
 **Rule:** A new default for a setting that shapes the index must not reach saved settings: supply the old value in `load_from_db`.
+
+---
+
+## D-64 · Answer feedback appends eval cases to a file
+
+**Decision:** A rating on the Discovery page is stored as a line of the retrieval eval's cases file (D-43), `eval/discovery_cases.jsonl` beside the SQLite database (`database.DATA_DIR`). Thumbs up expects the cited documents, thumbs down the document the user picks; without a pick nothing is stored. The browser sends the question, the IDs and the earlier turns; the server validates them as an `EvalCase` and checks each ID in Paperless.
+
+**Rationale:** The set should grow with use, without a second store to export from. A file beside the database survives container updates, which the former default relative to the working directory did not. A thumbs down without the right document has nothing to measure against. The turns come from the browser because the stored session is compressed and does not say which turn was rated.
+
+**Rule:** Write the cases file only through `eval/cases.append_case`; store a case only with expected documents the user confirmed.
