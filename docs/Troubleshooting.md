@@ -75,12 +75,12 @@ These settings change how documents are **built and stored in the index**. Exist
 **Fix:** after changing any of these, go to **Settings → Access Control → Re-index Vector Store**:
 - `chunk_size`, `chunk_overlap`, `chunk_strategy`
 - Embedding model or provider
-- `qdrant_hybrid_search` (first enable)
+- `qdrant_hybrid_search` (switching it on or off)
 - `qdrant_sparse_language`, or `target_language` while that is `auto` (hybrid search on)
 - `qdrant_quantization`
-- HNSW build parameters (`*_hnsw_m`, `*_construction_ef`)
+- HNSW parameters (`*_hnsw_m`, `*_construction_ef`, `*_hnsw_ef`, `*_search_ef`)
 
-Query-time settings (`search_min_score`, `search_overfetch_multiplier`, HNSW `ef` / `search_ef`, rerank settings) apply **live** — no re-index needed.
+Query-time settings (`search_min_score`, `search_overfetch_multiplier`, rerank settings) apply **live** — no re-index needed.
 
 ### Schedule change isn't picked up
 
