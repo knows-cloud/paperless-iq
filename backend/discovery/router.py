@@ -317,13 +317,9 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             logger.info("  chunk: doc_id=%s score=%.3f title=%r", c.document_id, c.score, c.title)
 
         if not chunks:
-            lang = (config.target_language or "").strip()
-            no_results_msg = (
-                "Keine relevanten Dokumente für Ihre Frage gefunden." if lang.startswith("de")
-                else "No relevant documents found for your question."
-            )
             return {
-                "answer": no_results_msg,
+                "answer": "",
+                "no_results": True,  # the frontend words this in the UI language
                 "sources": [],
                 "question": body.question,
                 "session_id": session_id,

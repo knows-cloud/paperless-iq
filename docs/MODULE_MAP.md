@@ -112,7 +112,7 @@ Lines: 50. Public: none
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 469. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 465. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 

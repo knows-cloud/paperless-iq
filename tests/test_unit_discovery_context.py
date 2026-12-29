@@ -68,6 +68,15 @@ async def test_the_context_is_filled_up_to_the_token_budget(
     assert [s["document_id"] for s in sources] == documents
 
 
+async def test_nothing_found_is_flagged_without_a_message_or_an_llm_call(session_factory):  # noqa: F811
+    provider = _Provider("unused")
+
+    response, _ = await _post(provider, _Hits([]))
+
+    assert (response["no_results"], response["answer"], response["sources"]) == (True, "", [])
+    assert not provider.messages
+
+
 async def test_neighbours_that_do_not_fit_are_dropped_before_the_match(session_factory, monkeypatch):  # noqa: F811
     monkeypatch.setattr(_settings_svc.config, "discovery_context_tokens", 1000)
     hits = [_chunk(1, 0, "best match"), _chunk(2, 0, "second match"), _chunk(3, 0, "y" * 4000), _chunk(4, 0, "last")]

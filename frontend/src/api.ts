@@ -519,7 +519,7 @@ export const api = {
     sessionId: string | null = null,
     history: Array<{ role: string; content: string }> = [],
   ) =>
-    request<{ answer: string; sources: Source[]; question: string; session_id: string | null }>(
+    request<{ answer: string; no_results?: boolean; sources: Source[]; question: string; session_id: string | null }>(
       "/discover", { method: "POST", body: JSON.stringify({ question, session_id: sessionId, history }) }
     ),
 
