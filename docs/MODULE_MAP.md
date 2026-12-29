@@ -102,6 +102,12 @@ Which of the retrieved chunks the Discovery answer reads (D-61).
 
 Lines: 58. Public: `cap_per_document()`, `fill_token_budget()`
 
+## `backend/discovery/debug.py`
+
+The admin's debug view of one Discovery search (D-65).
+
+Lines: 42. Public: `debug_info()`
+
 ## `backend/discovery/prompts.py`
 
 Prompts of Discovery.
@@ -112,7 +118,7 @@ Lines: 50. Public: none
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 509. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 519. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 
@@ -454,13 +460,13 @@ Lines: 47. Public: `get_page_count()`, `render_pages()`
 
 Permission checks: base access for the auth middleware and ``require_perm`` for routes.
 
-Lines: 91. Public: `require_perm()`
+Lines: 103. Public: `is_admin()`, `require_perm()`
 
 ## `backend/protocols.py`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 176. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 179. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -622,13 +628,13 @@ Lines: 68. Public: `MigrationResult`, `migrate_embeddings()`, `migrate_memories(
 
 Vector store implementations for Paperless IQ.
 
-Lines: 21. Public: none
+Lines: 22. Public: none
 
 ## `backend/vectors/base.py`
 
 Helpers shared by the vector store backends.
 
-Lines: 504. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
+Lines: 544. Public: `Candidate`, `SearchTrace`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -658,13 +664,19 @@ Lines: 47. Public: `neighbour_keys()`, `merge_passages()`
 
 Qdrant vector store.
 
-Lines: 587. Public: `QdrantVectorStore`
+Lines: 600. Public: `QdrantVectorStore`
 
 ## `backend/vectors/qdrant_cohort.py`
 
 Exact best chunk per document on Qdrant, for the grooming scan (D-66).
 
 Lines: 44. Public: `best_chunks()`
+
+## `backend/vectors/qdrant_scores.py`
+
+Score of given Qdrant points against one vector, for searches that return no such score.
+
+Lines: 25. Public: `scores_of()`
 
 ## `backend/vectors/sparse_language.py`
 

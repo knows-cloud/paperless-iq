@@ -333,6 +333,21 @@ export interface VersionInfo {
   releases_url?: string;
 }
 
+/** The admin's debug view of one Discovery search. */
+export interface DiscoveryDebugInfo {
+  search_question: string;
+  filters: Record<string, string | number[]>; // those the vector store applied
+  candidates: Array<{
+    document_id: number;
+    chunk_index: number;
+    title: string;
+    dense_score: number | null;
+    sparse_score: number | null;
+    rerank_score: number | null;
+    matches_filter: boolean;
+  }>;
+}
+
 export interface AuthMeResponse {
   user: string | null;
   auth_required: boolean;
@@ -518,10 +533,16 @@ export const api = {
     question: string,
     sessionId: string | null = null,
     history: Array<{ role: string; content: string }> = [],
+    debug = false, // admins only, the server refuses others
   ) =>
-    request<{ answer: string; no_results?: boolean; sources: Source[]; question: string; session_id: string | null }>(
-      "/discover", { method: "POST", body: JSON.stringify({ question, session_id: sessionId, history }) }
-    ),
+    request<{
+      answer: string;
+      no_results?: boolean;
+      sources: Source[];
+      question: string;
+      session_id: string | null;
+      debug?: DiscoveryDebugInfo;
+    }>("/discover", { method: "POST", body: JSON.stringify({ question, session_id: sessionId, history, debug }) }),
 
   /** Adds a rated answer to the retrieval eval set. */
   addDiscoveryFeedback: (

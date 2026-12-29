@@ -241,7 +241,7 @@ export default function App() {
         <Box p="xl" maw={1100}>
           {page === "manual"     && canViewPage("manual")     && <ManualPage />}
           {page === "queue"      && canViewPage("queue")      && <QueuePage />}
-          {page === "discovery"  && canViewPage("discovery")  && <DiscoveryPage />}
+          {page === "discovery"  && canViewPage("discovery")  && <DiscoveryPage isAdmin={perms.ng_admin} />}
           {page === "processing" && canViewPage("processing") && <ProcessingPage />}
           {page === "audit"      && canViewPage("audit")      && <AuditPage />}
           {page === "settings"   && canViewPage("settings")   && <SettingsPage />}

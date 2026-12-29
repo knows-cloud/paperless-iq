@@ -2,11 +2,12 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Title, Text, Group, Box, Button, Paper, ActionIcon,
-  Anchor, Textarea, Loader, Stack, Drawer,
+  Anchor, Textarea, Loader, Stack, Drawer, Switch,
 } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
-import { api } from "../api";
+import { api, type DiscoveryDebugInfo } from "../api";
 import { AnswerFeedback } from "../components/AnswerFeedback";
+import { DiscoveryDebug } from "../components/DiscoveryDebug";
 import { useTranslation } from "react-i18next";
 import { MarkdownText, Source } from "../components/MarkdownText";
 import { SourceCard } from "../components/SourceCard";
@@ -16,6 +17,7 @@ interface Message {
   role: "user" | "assistant";
   content: string | null; // null: nothing found
   sources?: Source[];
+  debug?: DiscoveryDebugInfo;
   loading?: boolean;
   error?: string;
 }
@@ -24,8 +26,9 @@ interface Message {
 // Main page
 // ---------------------------------------------------------------------------
 
-export default function DiscoveryPage() {
+export default function DiscoveryPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const { t } = useTranslation();
+  const [debug, setDebug] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
@@ -70,10 +73,15 @@ export default function DiscoveryPage() {
     textareaRef.current?.focus();
 
     try {
-      const result = await api.discover(q, sessionIdRef.current);
+      const result = await api.discover(q, sessionIdRef.current, [], isAdmin && debug);
       setMessages(prev => [
         ...prev.slice(0, -1),
-        { role: "assistant", content: result.no_results ? null : result.answer, sources: result.sources },
+        {
+          role: "assistant",
+          content: result.no_results ? null : result.answer,
+          sources: result.sources,
+          debug: result.debug,
+        },
       ]);
       setLatestSources(result.sources);
       if (result.session_id) sessionIdRef.current = result.session_id;
@@ -106,6 +114,12 @@ export default function DiscoveryPage() {
 
   const hasInput = input.trim().length > 0;
   const hasSources = latestSources.length > 0;
+  const paperlessUrl = statusQ.data?.paperless_public_url as string | undefined;
+  const paperlessLink = paperlessUrl && (
+    <Anchor href={paperlessUrl} target="_blank" rel="noopener noreferrer" size="xs">
+      {t("discovery.openPaperless")} ↗
+    </Anchor>
+  );
   const suggestions = [
     t("discovery.suggestions.contracts"),
     t("discovery.suggestions.noticePeriod"),
@@ -145,18 +159,21 @@ export default function DiscoveryPage() {
             <Title order={2} mb={4}>{t("discovery.title")}</Title>
             <Text size="sm" c="dimmed">{t("discovery.subtitle")}</Text>
           </div>
-          {messages.length > 0 && (
-            <Button
-              variant="outline"
-              color="teal"
-              size="sm"
-              onClick={handleNewConversation}
-              disabled={loading}
-              style={{ flexShrink: 0 }}
-            >
-              ✦ {t("discovery.newConversation")}
-            </Button>
-          )}
+          <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0 }}>
+            {isAdmin && (
+              <Switch
+                size="xs"
+                label={t("discovery.debug.toggle")}
+                checked={debug}
+                onChange={e => setDebug(e.currentTarget.checked)}
+              />
+            )}
+            {messages.length > 0 && (
+              <Button variant="outline" color="teal" size="sm" onClick={handleNewConversation} disabled={loading}>
+                ✦ {t("discovery.newConversation")}
+              </Button>
+            )}
+          </Group>
         </Group>
 
         {/* Two-column body */}
@@ -277,6 +294,7 @@ export default function DiscoveryPage() {
                       {msg.sources && msg.sources.length > 0 && (
                         <SourcePills sources={msg.sources} onSelect={scrollToSource} />
                       )}
+                      {msg.debug && <DiscoveryDebug debug={msg.debug} sources={msg.sources} />}
                       {!msg.loading && !msg.error && <AnswerFeedback turns={messages.slice(0, i + 1)} />}
                     </Box>
                   )}
@@ -378,16 +396,7 @@ export default function DiscoveryPage() {
                 <Text size="xs" fw={700} tt="uppercase" c="dimmed" style={{ letterSpacing: "0.07em" }}>
                   {t("discovery.sources")} {latestSources.length}
                 </Text>
-                {statusQ.data?.paperless_public_url && (
-                  <Anchor
-                    href={statusQ.data.paperless_public_url as string}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    size="xs"
-                  >
-                    {t("discovery.openPaperless")} ↗
-                  </Anchor>
-                )}
+                {paperlessLink}
               </Group>
               {latestSources.map((src, j) => (
                 <SourceCard
@@ -411,16 +420,7 @@ export default function DiscoveryPage() {
         title={
           <Group gap="xs">
             <Text fw={700} size="sm">{t("discovery.sources")} {latestSources.length}</Text>
-            {statusQ.data?.paperless_public_url && (
-              <Anchor
-                href={statusQ.data.paperless_public_url as string}
-                target="_blank"
-                rel="noopener noreferrer"
-                size="xs"
-              >
-                {t("discovery.openPaperless")} ↗
-              </Anchor>
-            )}
+            {paperlessLink}
           </Group>
         }
       >

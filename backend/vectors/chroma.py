@@ -213,10 +213,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
         """
         clauses: list[dict[str, Any]] = []
         if entity_filter:
-            clauses = [
-                {k: v} for k, v in entity_filter.items()
-                if k in ("correspondent", "document_type")
-            ]
+            clauses = [{k: v} for k, v in self.applied_filters(entity_filter).items()]
         if exclude_doc_id is not None:
             clauses.append({"document_id": {"$ne": exclude_doc_id}})
         # Chroma wants exactly one condition per dict; several need ``$and``.
@@ -268,6 +265,9 @@ class ChromaVectorStore(_EmbeddingBackedStore):
             ))
         return candidates
 
+
+    def applied_filters(self, entity_filter: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in entity_filter.items() if k in ("correspondent", "document_type")}
 
     async def count(self) -> int:
         """Return the number of chunks in the store."""

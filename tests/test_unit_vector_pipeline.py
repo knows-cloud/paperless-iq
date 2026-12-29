@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from backend.vectors import Candidate, SimilarDocument
+from backend.vectors import Candidate, SearchTrace, SimilarDocument
 from backend.vectors.base import _EmbeddingBackedStore, format_passage_header
 
 
@@ -219,6 +219,18 @@ async def test_without_a_reranker_the_pool_is_the_requested_chunks() -> None:
     store = _FakeStore([_hit(1, 0.5)])
     await store.query_chunks("q", top_n_chunks=4, top_n_documents=5)
     assert [call[1] for call in store.calls] == [4]
+
+
+@pytest.mark.asyncio
+async def test_trace_holds_every_candidate_with_dense_and_rerank_score() -> None:
+    store = _FakeStore([_hit(1, 0.9, "0.1"), _hit(2, 0.8, "0.7")], reranker=_Reranker(), min_score=0.5)
+    trace = SearchTrace()
+
+    chunks = await store.query_chunks("q", top_n_chunks=4, trace=trace)
+
+    assert [c.document_id for c in chunks] == [2]
+    scores = [(c.document_id, c.dense_score, c.rerank_score) for c in trace.candidates]
+    assert scores == [(2, 0.8, 0.7), (1, 0.9, 0.1)]
 
 
 @pytest.mark.asyncio

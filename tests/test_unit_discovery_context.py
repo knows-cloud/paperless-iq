@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from backend.settings_service import _settings_svc
-from backend.vectors import Candidate
+from backend.vectors import Candidate, SearchTrace
 from backend.vectors.neighbours import merge_passages, neighbour_keys
 from tests.test_unit_discovery_rewrite import _post, _Provider, _Store, session_factory  # noqa: F401 - fixture
 
@@ -30,6 +30,7 @@ class _Hits(_Store):
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
+        trace: SearchTrace | None = None,
     ) -> list[Candidate]:
         return self.hits
 

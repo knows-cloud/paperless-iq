@@ -72,6 +72,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-62 | Discovery cites passages, checked server-side | Label and check citations only in `discovery/citations.py`; the answer that is returned and stored is the checked one. |
 | D-63 | New installations chunk by sentences and lines | A new default for an index setting must not reach saved settings; `load_from_db` supplies the old value. |
 | D-64 | Answer feedback appends eval cases to a file | Write the cases file only through `eval/cases.append_case`; store a case only with expected documents the user confirmed. |
+| D-65 | Discovery's debug view comes with the answer, for Paperless admins | Scores for diagnosis go into the debug reply, not into the log; only the debug view may depend on the diagnostic `Candidate` fields. |
 | D-66 | The grooming scan flags only scored documents that clearly stand out | No score, no suggestion: never put a number in place of a missing score. |
 
 ---
@@ -779,6 +780,16 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The set should grow with use, without a second store to export from. A file beside the database survives container updates, which the former default relative to the working directory did not. A thumbs down without the right document has nothing to measure against. The turns come from the browser because the stored session is compressed and does not say which turn was rated.
 
 **Rule:** Write the cases file only through `eval/cases.append_case`; store a case only with expected documents the user confirmed.
+
+---
+
+## D-65 · Discovery's debug view comes with the answer, for Paperless admins
+
+**Decision:** `POST /api/discover` with `debug: true` also returns the searched query, the filters the store applied and every fetched chunk with its dense, sparse and rerank score (`query_chunks(trace=)`, `discovery/debug.py`). After a failed filtered search no filter is listed. The view never changes the search: a failing score lookup is logged and leaves those scores empty. Only Paperless NGX admins (`ng_admin`, or anyone when login is off) may ask; others get a 403. It replaces the former per-chunk log lines.
+
+**Rationale:** The rewrite is an LLM call, so a second request would not show the search behind the answer on screen. The scores were only in the server log, with document titles in it. No permission flag means "admin" (`can_settings` can be granted to anyone), so the flag of Paperless is used, whether or not `sync_ng_admins` turns it into permissions. Qdrant's hybrid fusion returns no per-signal scores, so they are asked for by point ID, only when debugging.
+
+**Rule:** Scores for diagnosis go into the debug reply, not into the log. Nothing but the debug view may depend on `sparse_score`, `rerank_score` or `matches_filter` of a `Candidate`.
 
 ---
 

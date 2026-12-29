@@ -17,7 +17,7 @@ import backend.eval.__main__ as cli
 from backend.eval.cases import load_cases
 from backend.eval.retrieval import CaseResult, _cites_expected, summarize
 from backend.orm_models import ConversationSessionORM
-from backend.vectors import ChromaVectorStore
+from backend.vectors import ChromaVectorStore, SearchTrace
 
 FIXTURES = Path(__file__).parent / "fixtures" / "eval"
 
@@ -120,7 +120,12 @@ async def test_failed_session_delete_keeps_the_results(tmp_path, monkeypatch, ca
 async def test_failed_search_is_reported_per_case(tmp_path, monkeypatch, capsys, session_factory):
     class _BrokenStore:
         async def query_chunks(
-            self, text: str, top_n_chunks: int, entity_filter: dict | None = None, top_n_documents: int = 0
+            self,
+            text: str,
+            top_n_chunks: int,
+            entity_filter: dict | None = None,
+            top_n_documents: int = 0,
+            trace: SearchTrace | None = None,
         ):
             raise RuntimeError("index unavailable")
 

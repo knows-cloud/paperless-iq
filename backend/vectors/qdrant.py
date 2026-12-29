@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import uuid
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from backend.protocols import LLMProvider, Reranker
@@ -17,6 +18,7 @@ from backend.vectors.base import (
 )
 from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vectors.neighbours import merge_passages, neighbour_keys
+from backend.vectors.qdrant_scores import scores_of
 
 if TYPE_CHECKING:
     from qdrant_client import models
@@ -380,15 +382,8 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         dense_scores: dict[Any, float] | None = None
         if fused_text is not None and self._min_score > 0 and self._reranker is None and res.points:
             # Fusion returns no similarities; ask for those of exactly these points.
-            exact = await self._client.query_points(
-                collection_name=self._collection,
-                query=dense,
-                using="dense",
-                query_filter=models.Filter(must=[models.HasIdCondition(has_id=[p.id for p in res.points])]),
-                limit=len(res.points),
-                with_payload=False,
-            )
-            dense_scores = {p.id: self._norm_score(p.score) for p in exact.points}
+            exact = await scores_of(self._client, self._collection, "dense", dense, [p.id for p in res.points])
+            dense_scores = {point_id: self._norm_score(score) for point_id, score in exact.items()}
 
         candidates: list[Candidate] = []
         scores = self._point_scores(res.points, fused=fused_text is not None)
@@ -402,6 +397,24 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 dense_score=None if dense_scores is None else dense_scores.get(p.id, 0.0),
             ))
         return candidates
+
+    async def _explain(self, text: str, candidates: list[Candidate]) -> list[Candidate]:
+        """With hybrid search ``score`` only ranks: ask for both signals. A chunk
+        that shares no word with ``text`` has no sparse score."""
+        if not self._hybrid_search or not candidates:
+            return await super()._explain(text, candidates)
+        ids = [self._point_id(c.document_id, c.chunk_index) for c in candidates]
+        client, col = self._client, self._collection
+        dense = await scores_of(client, col, "dense", await self._embed(text, is_query=True), ids)
+        sparse = await scores_of(client, col, "sparse", (await self._sparse_vectors([text]))[0], ids)
+        return [
+            replace(
+                c,
+                dense_score=self._norm_score(dense[point_id]) if point_id in dense else None,
+                sparse_score=sparse.get(point_id),
+            )
+            for c, point_id in zip(candidates, ids)
+        ]
 
     async def _best_chunks(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:
         if not await self._collection_present():
