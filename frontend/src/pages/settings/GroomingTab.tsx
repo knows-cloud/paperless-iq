@@ -151,7 +151,7 @@ export function GroomingTab({
               label={<InfoLabel label={t("grooming.settings.scan.removePercentile.label")} tip={t("grooming.settings.scan.removePercentile.tip")} />}
               value={groomingRemovePercentile}
               onChange={v => setGroomingRemovePercentile(Number(v))}
-              min={1}
+              min={0}
               max={50}
               style={{ flex: 1, minWidth: "160px" }}
             />

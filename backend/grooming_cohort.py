@@ -51,7 +51,7 @@ def cohort_mismatches(
     """
     scores = {d: doc_scores[d] for d in sorted(assigned_doc_ids) if d in doc_scores}
     percentiles = compute_cohort_percentiles(scores) if rank_cohort else {}
-    outliers = cohort_outliers(scores) if remove_percentile > 0 else set()
+    outliers = cohort_outliers(scores) if percentiles and remove_percentile > 0 else set()
 
     mismatches: list[tuple[int, float, float | None, str]] = []
     for doc_id, score in scores.items():
