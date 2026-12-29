@@ -25,6 +25,8 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 4. **Vector search** — the (rewritten) question is embedded and used to find the most relevant document chunks from your archive; if the question asked for [search filters](#search-filters), matching documents come first. The number of results, minimum score, and whether to use hybrid search are all configurable.
 
+   If the search finds nothing, no answer is generated: the page says so in your interface language, and the question is not added to the conversation. API clients of `POST /api/discover` get `no_results: true` with an empty `answer`.
+
 5. **LLM call** — the configured LLM receives: the system prompt (instructions + memories + any rolling summary of older turns) + the most recent turns + fresh document context. With Qdrant, each matching chunk comes [with the text before and after it](Vector-Stores#passages-in-discovery). Each passage in that context starts with the document's title, correspondent, type and date (as far as they are set), so the model can answer questions such as "the latest invoice from that company" for the passages it was given. It generates an answer with inline citations of these passages.
 
 6. **Source citations** — see [Citations and sources](#citations-and-sources).

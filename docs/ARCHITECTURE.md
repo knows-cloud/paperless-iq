@@ -287,6 +287,7 @@ flowchart TD
     History -->|No| Query["search query"]
     Reform --> Query
     Query --> Search["VectorStore.query_chunks()\nfiltered hits first, then fill-up (D-57)\n→ source chunks"]
+    Search -->|no hits| Empty["Return {no_results: true}\nno LLM answer, turn not stored"]
     Search --> Cap["max. 3 chunks per document"]
     Cap --> Widen["VectorStore.with_neighbours()\nQdrant: chunk ± 1, merged (D-60)"]
     Widen --> Budget["fill_token_budget()\ndiscovery_context_tokens (D-61)"]

@@ -77,6 +77,7 @@
   "discovery.inputHint": "Enter · Mayús+Enter para nueva línea",
   "discovery.moreChars": "+{count} caracteres",
   "discovery.newConversation": "Nueva conversación",
+  "discovery.noResults": "No se han encontrado documentos relevantes para su pregunta.",
   "discovery.notCited": "no citada",
   "discovery.oneSource": "1 fuente",
   "discovery.open": "Abrir",

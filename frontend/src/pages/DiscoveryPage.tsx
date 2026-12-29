@@ -12,7 +12,7 @@ import { SourceCard } from "../components/SourceCard";
 
 interface Message {
   role: "user" | "assistant";
-  content: string;
+  content: string | null; // null: nothing found
   sources?: Source[];
   loading?: boolean;
   error?: string;
@@ -71,7 +71,7 @@ export default function DiscoveryPage() {
       const result = await api.discover(q, sessionIdRef.current);
       setMessages(prev => [
         ...prev.slice(0, -1),
-        { role: "assistant", content: result.answer, sources: result.sources },
+        { role: "assistant", content: result.no_results ? null : result.answer, sources: result.sources },
       ]);
       setLatestSources(result.sources);
       if (result.session_id) sessionIdRef.current = result.session_id;
@@ -263,7 +263,7 @@ export default function DiscoveryPage() {
                         ) : (
                           <div className="discovery-answer">
                             <MarkdownText
-                              text={msg.content}
+                              text={msg.content ?? t("discovery.noResults")}
                               sources={msg.sources}
                               onCiteClick={msg.sources?.length ? scrollToSource : undefined}
                             />

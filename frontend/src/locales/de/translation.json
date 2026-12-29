@@ -77,6 +77,7 @@
   "discovery.inputHint": "Enter · Umschalt+Enter für neue Zeile",
   "discovery.moreChars": "+{count} Zeichen",
   "discovery.newConversation": "Neue Unterhaltung",
+  "discovery.noResults": "Keine relevanten Dokumente für Ihre Frage gefunden.",
   "discovery.notCited": "nicht zitiert",
   "discovery.oneSource": "1 Quelle",
   "discovery.open": "Öffnen",
