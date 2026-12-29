@@ -20,7 +20,7 @@ entity_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 CACHE_TTL = 60.0  # seconds
 
 
-def _format_custom_field_value(value: Any, data_type: str) -> Any:
+def _format_custom_field_value(value: Any, data_type: str) -> Any:  # noqa: PLR0911 - moved unchanged
     """Format a custom field value to match Paperless NGX expectations.
 
     - monetary: must be a string like "EUR123.45" or "123.45" (2 decimal places)
@@ -102,7 +102,7 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
             if value is None or (
                 isinstance(value, str) and not value.strip()
             ):
-                value = None
+                value = None  # noqa: PLW2901 - moved unchanged
 
             # Select fields use the human-readable option label.
             # Convert the label to the corresponding Paperless NGX option ID.
@@ -141,12 +141,12 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
                             selected_id = str(option_id)
                             break
 
-                if selected_id is None:
-                    value = None
+                if selected_id is None:  # noqa: SIM108 - moved unchanged
+                    value = None  # noqa: PLW2901 - moved unchanged
                 else:
-                    value = selected_id
+                    value = selected_id  # noqa: PLW2901 - moved unchanged
             else:
-                value = _format_custom_field_value(value, data_type)
+                value = _format_custom_field_value(value, data_type)  # noqa: PLW2901 - moved unchanged
 
             result.append({
                 "field": info["id"],

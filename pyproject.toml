@@ -133,7 +133,7 @@ max-statements = 60
 # Four files with a permanent exemption above carry their legacy codes on that line,
 # after the first code.
 "backend/analyzer.py" = ["C901", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "RUF005"]
-"backend/approval_queue.py" = ["C901", "PLC0415", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLW2901", "SIM105", "SIM108"]
+"backend/approval_queue.py" = ["C901", "PLC0415", "PLR0912", "PLR0913", "PLR0917", "SIM105"]
 "backend/audit_log.py" = ["PLR0913", "PLR0917"]
 "backend/auth.py" = ["PLR2004"]
 "backend/db_migrate.py" = ["E501"]
