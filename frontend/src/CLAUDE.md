@@ -19,6 +19,7 @@ General rules: root `CLAUDE.md`.
 ## Tests
 
 vitest + Testing Library (jsdom), `*.test.tsx` next to the code, for logic, not looks (no
-snapshots). Render pages with `test/render.tsx` and mock `../api`. Don't use
+snapshots). Render pages with `test/render.tsx` and mock `../api`. To type into a Mantine
+`Select`, `focus()` the input first: it ignores changes of an unfocused one. Don't use
 `MantineProvider env="test"`: it unmounts inactive tabs, while the app mounts all settings
 tabs shortly after load, so their fields are part of every save.
