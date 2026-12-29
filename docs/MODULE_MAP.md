@@ -568,7 +568,7 @@ Lines: 397. Public: none
 
 Settings service for Paperless IQ.
 
-Lines: 462. Public: `SettingsService`
+Lines: 464. Public: `SettingsService`
 
 ## `backend/similar_examples.py`
 
@@ -634,7 +634,7 @@ Lines: 337. Public: `ChromaVectorStore`
 
 Splitting document text into overlapping chunks.
 
-Lines: 110. Public: none
+Lines: 122. Public: none
 
 ## `backend/vectors/neighbours.py`
 

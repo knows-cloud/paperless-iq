@@ -70,6 +70,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-60 | Discovery reads each chunk with its neighbours (Qdrant) | Widen only selected chunks, only for the LLM context; never score merged passages. |
 | D-61 | The Discovery context is bounded in tokens, three chunks per document | Put passages into the context only through `fill_token_budget`; list as sources only what it kept. |
 | D-62 | Discovery cites passages, checked server-side | Label and check citations only in `discovery/citations.py`; the answer that is returned and stored is the checked one. |
+| D-63 | New installations chunk by sentences and lines | A new default for an index setting must not reach saved settings; `load_from_db` supplies the old value. |
 
 ---
 
@@ -756,3 +757,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The best chunk per document did not show where a statement came from. The passage as read, not the matched chunk, because the cited fact may stand in a neighbour (D-60). Checked in the backend so that the stored turns, the API and the UI agree. The limit on digits keeps years; a footnote number quoted from a document can still be taken for a citation. Whether a passage supports the sentence is not checked, and how well real models follow the labels is not measured.
 
 **Rule:** Label and check citations only in `discovery/citations.py`; the answer that is returned and stored is the checked one.
+
+---
+
+## D-63 · New installations chunk by sentences and lines
+
+**Decision:** `chunk_strategy` defaults to `sentence`, and that strategy ends a sentence at punctuation or at a line break. Line breaks stay in the chunk text. A saved settings row without the key gets `char` in `load_from_db`.
+
+**Rationale:** OCR text often has no punctuation, so whole pages counted as one sentence and were cut by characters. The strategy of an existing index is left alone because changing it only takes effect with a re-index. The effect on retrieval quality is not measured.
+
+**Rule:** A new default for a setting that shapes the index must not reach saved settings: supply the old value in `load_from_db`.
