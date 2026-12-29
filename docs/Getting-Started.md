@@ -132,7 +132,7 @@ Settings seeded from `PIQ_*` environment variables are overwritten the first tim
 
 Before Discovery can answer questions, your documents need to be embedded into the vector store.
 
-Go to **Settings → Access Control** and click **Re-index Vector Store**. This queues all documents in your archive for embedding. Progress is visible on the **Processing** page.
+Go to **Settings → Access Control** and click **Reindex all documents**. This queues all documents in your archive for embedding. Progress is visible on the **Processing** page.
 
 For large archives (thousands of documents), indexing may take a while depending on your embedding provider's speed and your `embed_concurrency` setting.
 

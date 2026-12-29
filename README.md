@@ -315,7 +315,7 @@ Add `qdrant-data` to the `volumes:` block, then start:
 docker compose up -d --build paperless-iq qdrant
 ```
 
-If you already have a ChromaDB index, go to **Settings → Access Control** and click **Migrate embeddings** (or `POST /api/vector/migrate`) to copy your existing vectors to Qdrant without re-embedding.
+If you already have a ChromaDB index, your saved settings take precedence over these variables: set the backend to Qdrant under **Settings → AI Provider → Vector Store** (turn on hybrid search in Settings too if you want it) and save. Saving copies your existing vectors to Qdrant without re-embedding, as long as the embedding model is unchanged.
 
 ---
 

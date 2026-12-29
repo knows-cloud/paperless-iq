@@ -1,6 +1,6 @@
 # Discovery — Conversational Document Search
 
-Discovery lets you ask natural-language questions about your document archive and get grounded, cited answers. It's a retrieval-augmented generation (RAG) pipeline with multi-turn conversation support, automatic query reformulation, and long-term memory.
+Discovery lets you ask natural-language questions about your document archive and get grounded, cited answers. It's a retrieval-augmented generation (RAG) pipeline with multi-turn conversation support, automatic query reformulation, and long-term memory. It needs the [ChromaDB or Qdrant vector store](Vector-Stores); it does not work with Bedrock Knowledge Base.
 
 ---
 
@@ -17,9 +17,9 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
          → (Compress if session is long)
 ```
 
-1. **Session** — each conversation is a server-side session. Open a new session to start fresh; resume an existing one to continue where you left off.
+1. **Session** — each conversation is a server-side session. **New conversation** closes it and starts fresh. The web page cannot reopen an earlier conversation: leaving or reloading the page starts a new one. API clients continue a session by sending its `session_id`.
 
-2. **Query rewrite** — every follow-up question (the conversation already has earlier turns) is first turned into a standalone search query with one LLM call, so "when does that expire?" searches for the contract you were talking about. The call sees the same recent turns and summary of older ones as the answer; it uses the **Utility model** ([[Settings#llm]]) if one is set. The first question of a conversation is searched as typed, without this call. If the call fails or its reply is unusable, the question is searched as typed. The answer is always generated for your own wording.
+2. **Query rewrite** — every follow-up question (the conversation already has earlier turns) is first turned into a standalone search query with one LLM call, so "when does that expire?" searches for the contract you were talking about. The call sees the same recent turns (each shortened) and summary of older ones as the answer; it uses the **Utility model** ([[Settings#llm]]) if one is set. The first question of a conversation is searched as typed, without this call. If the call fails or its reply is unusable, the question is searched as typed. The answer is always generated for your own wording.
 
 3. **Memory retrieval** — facts from past conversations that match the (rewritten) question are fetched from the memory store and injected into the system prompt. Only facts above a relevance threshold are included.
 
@@ -37,7 +37,7 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 The documents sent to the model are numbered, their passages lettered: `[1a]` and `[1b]` are two passages of the first source, `[2a]` one of the second. The answer cites these labels.
 
-- Each entry in the sources list is a document. It shows the passages the answer cites, as the model read them; a click on a citation jumps to the document. Deep-links open it in Paperless NGX.
+- The sources list belongs to the latest answer. Each entry is a document. It shows the passages the answer cites, as the model read them (the best one if the answer cites only the document); a click on a citation jumps to the document. Deep-links open it in Paperless NGX.
 - A document the answer does not cite is greyed out, marked "not cited" and shows its best passage.
 - A number that stands for no source is removed from the answer. A letter that stands for no passage is dropped, so the citation names the document only. Numbers in brackets with four or more digits (years) and text in code spans are left alone. A bracketed number with up to three digits that a document itself contains, quoted in an answer, is treated like a citation.
 - Whether a passage really supports the sentence that cites it is not checked.
@@ -55,7 +55,7 @@ The query rewrite also reads filters from a follow-up question: correspondent, d
 - The first question of a conversation has no filters, because it is not rewritten.
 - ChromaDB applies only correspondent and document type, see [[Vector-Stores#search-filters-in-discovery]].
 
-There is no setting for this. The server log names the filters the rewrite asked for (not their values); the [debug view](#debug-view) shows the values the store applied.
+There is no setting for this. The server log names the kinds of filters taken from a question (not their values); the [debug view](#debug-view) shows the values the store applied.
 
 ---
 
@@ -67,7 +67,7 @@ Paperless NGX admins (superuser or staff) see a **Debug view** switch on the Dis
 - the filters the vector store applied (none if the filtered search failed; the server log says why),
 - every chunk the search fetched, also those cut by the min score, the reranker or the context budget, with its dense, sparse and rerank score. `[2]` marks a chunk whose document is source 2 of the answer.
 
-The dense score is the similarity on a 0–1 scale. The sparse score is the raw keyword score and exists only with Qdrant hybrid search; a dash there means the chunk shares no term with the query. The rerank score needs a reranker. With filters, a column marks the chunks the filtered search found; the others filled up the list. If looking up the dense and sparse scores fails, the chunks are listed without them, the answer is the same as without the view, and the server log has a warning.
+The dense score is the similarity on a 0–1 scale. The sparse score is the raw keyword score and exists only with Qdrant hybrid search; a dash there means the chunk shares no term with the query. The rerank score needs a reranker. With filters, a column marks the chunks the filtered search found; the others filled up the list. If looking up the dense and sparse scores fails, the chunks are still listed, but these columns can be empty; the answer is the same as without the view, and the server log has a warning.
 
 With Qdrant hybrid search the view costs extra searches and embedding calls, so leave it off otherwise. Nothing of it is stored, and it is not written to the log.
 
@@ -79,8 +79,8 @@ API: `"debug": true` in the body of `POST /api/discover`; everyone else gets a 4
 
 Conversations are unlimited in length. The context window is managed automatically:
 
-- The most recent **8 turns** are included verbatim
-- When the window exceeds that, older turns are **compressed into a rolling prose summary** by the LLM — so history is preserved but context stays bounded
+- The most recent **8 messages** (4 questions with their answers) are included verbatim
+- When the window exceeds that, older messages are **compressed into a rolling prose summary** by the LLM — so the gist is preserved but context stays bounded. If that call fails, those messages are dropped and the previous summary is kept
 - The summary is carried forward and prepended to every subsequent call
 
 This means you can have long, branching conversations without hitting model context limits or paying for exponentially growing context.
@@ -89,13 +89,13 @@ This means you can have long, branching conversations without hitting model cont
 
 ## Long-term memory
 
-When you close a session, Paperless IQ extracts memorable facts from the full conversation. Examples of what gets stored:
+When a session is closed (**New conversation**), or has been idle for 24 hours, Paperless IQ extracts memorable facts from the conversation (its summary and recent messages) and deletes the session. Examples of what gets stored:
 
 > "Telekom contract ends 2025-08, €30/month"  
 > "Home insurance renewed automatically unless cancelled by October"  
 > "Annual tax deadline in Germany is 31 July for self-employed"
 
-**Deduplication:** each new fact is compared against existing memories by cosine similarity. If a near-duplicate already exists (distance ≤ 0.08), it updates the existing memory rather than adding a copy.
+**Deduplication:** each new fact is compared against existing memories by cosine similarity. If a near-duplicate already exists, it updates the existing memory rather than adding a copy.
 
 **Injection:** with every question, memories relevant to it (for a follow-up: to the rewritten question) are semantically retrieved and injected into the system prompt. The model starts each conversation with prior context from day one.
 
@@ -107,15 +107,17 @@ When you close a session, Paperless IQ extracts memorable facts from the full co
 
 Re-ranking improves retrieval precision by rescoring the top-K retrieved chunks as `(query, passage)` pairs, so the model sees only the most relevant passages. The reranker reads each passage below the same `Title | Correspondent | Type | Date` line as the answering model.
 
-Three methods are available:
+The methods:
 
 | Method | Description | Recommendation |
 |--------|-------------|----------------|
 | `llm` | Uses your configured chat LLM to rate passages listwise | Cheapest operationally; no extra deps. Default. |
-| `local` | `bge-reranker-v2-m3` cross-encoder runs in-process on CPU | Higher quality; adds latency; saturates CPU on busy boxes. |
+| `local` | Cross-encoder (by default `bge-reranker-v2-m3`) runs in-process on CPU | Higher quality; adds latency; saturates CPU on busy boxes. |
 | `api` | Amazon Bedrock Rerank API | Good quality; per-call AWS cost; requires Bedrock as LLM provider. |
+| `cohere_api` | A rerank server with the Cohere format (Cohere, Jina, vLLM, Infinity) | For a self-hosted or hosted reranker. |
+| `tei` | A Hugging Face Text Embeddings Inference server | Use this, not `cohere_api`, for TEI. |
 
-Re-ranking is **off by default**. Enable it in **Settings → AI Provider → Re-ranking**.
+Re-ranking is **off by default**. Enable it in **Settings → AI Provider → Similarity Search Tuning → Re-ranking**; endpoints, keys and limits are in [[Settings#re-ranking]].
 
 > **Latency warning:** `local` reranking is CPU-bound. If automation is also running (continuous inbox polling), it shares the same CPU and both paths contend. Switch to `llm` rerank if Discovery feels sluggish.
 
@@ -123,11 +125,11 @@ Re-ranking is **off by default**. Enable it in **Settings → AI Provider → Re
 
 ## Search quality tuning
 
-All search tuning settings are applied **live** — no re-index required:
+These settings are applied **live**; only hybrid search needs a re-index:
 
 | Setting | What it does |
 |---------|-------------|
-| **Overfetch multiplier** | Fetches `top_n × multiplier` candidates for the search, and for the reranker when it is on (at least **Re-rank top K**). Higher = better recall, more post-processing. |
+| **Overfetch multiplier** | In Discovery it only matters with re-ranking: the reranker scores the largest of `top_n × multiplier`, **Re-rank top K** and `4 × top_n` passages. Higher = better recall, more reranker time. Without re-ranking, Discovery fetches `4 × top_n`. |
 | **Discovery context budget** | How much document text the model gets to read, in estimated tokens (default `8000`). At most 3 matching passages per document. A local model needs a context window that holds it. |
 | **Discovery top N** | How many passages there are to choose from: `4 × N` (default `N` = 8). Raise it for questions that span many documents, or together with a larger context budget. |
 | **Min Score** | Drops results below this score. ⚠️ The meaning of the score depends on the mode — see below. |
@@ -140,8 +142,8 @@ All search tuning settings are applied **live** — no re-index required:
 | Mode | What the score is |
 |------|------------------|
 | Dense only | `(cosine + 1) / 2` — inflated: unrelated docs score ~0.5, loose matches ~0.6–0.8 |
-| Hybrid, no rerank | Shown: RRF min-max normalised per query, the top result is **always 1.0**. Min Score compares the dense `(cosine + 1) / 2` instead. |
-| Reranker on | The reranker's score overrides the above. LLM reranker: `rating/10`. Local cross-encoder: calibrated sigmoid. |
+| Hybrid, no rerank | The percentage in the sources list is the RRF score min-max normalised per search, so the top result is **always 100 %**. Min Score compares the dense `(cosine + 1) / 2` instead. |
+| Reranker on | The reranker's score overrides the above. LLM reranker: `rating/10`. Local cross-encoder: calibrated sigmoid. Bedrock and rerank servers: their relevance score, limited to 0–1 for servers. |
 
 **Practical advice:**
 - Without a reranker, in dense-only and hybrid mode, a threshold of `0.45` is quite permissive (unrelated docs naturally score ~0.5).
@@ -157,7 +159,7 @@ See [[Settings#similarity-search-tuning]] for full details.
 Discovery search quality depends on your documents being embedded with the **current embedding model**. If you change the model (or chunking settings), existing vectors become inconsistent with new ones. After any such change:
 
 1. Go to **Settings → Access Control**
-2. Click **Re-index Vector Store**
+2. Click **Reindex all documents**
 
 If you just changed metadata via the approval queue (not the embedding model), the embedding refresh mode controls when those documents get re-embedded with their updated metadata prefix — see [[Settings#embedding-refresh]].
 

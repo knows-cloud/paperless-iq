@@ -25,14 +25,14 @@ and only newly-indexed documents use the new value, until you rebuild. Until the
 get an inconsistent or silently-degraded index.
 
 After changing any setting marked 🔁 **Requires re-index**, go to
-**Processing → Re-index Vector Store**.
+**Settings → Access Control → Reindex all documents**.
 
 Settings that require a re-index: `chunk_size`, `chunk_overlap`, `chunk_strategy`,
 the **embedding model/provider**, `qdrant_hybrid_search`, `qdrant_sparse_language`
 (with hybrid search on), `qdrant_quantization`,
-HNSW build params (`*_hnsw_m`, `*_construction_ef`). Query-time params
-(`*_hnsw_ef` / `*_search_ef`, `search_min_score`, `search_overfetch_multiplier`,
-rerank settings) apply **live**.
+HNSW params (`*_hnsw_m`, `*_construction_ef`, `*_hnsw_ef`, `*_search_ef`).
+Query-time params (`search_min_score`, `search_overfetch_multiplier`, rerank
+settings) apply **live**.
 
 ### 2. The "score" is not a cosine similarity — and its meaning changes
 
@@ -134,10 +134,10 @@ then authenticates by the Personal Access Token alone, and Paperless IQ uses the
 | Backend | `vector_store_backend` | `local` | `local` = ChromaDB (in-container, zero setup). `qdrant` = external Qdrant service (better at scale, supports hybrid search + quantization). `bedrock_kb` = AWS Bedrock Knowledge Base (managed; AWS does its own retrieval). |
 | Bedrock KB ID | `bedrock_kb_id` | `null` | Required when backend is `bedrock_kb`. |
 
-**Switching backends** does not move your vectors. Use **Processing → Migrate
-embeddings** (or `POST /api/vector/migrate`) to copy existing vectors across **without
-re-embedding** — but only if the embedding model is unchanged. If the model changed, a
-full re-index is required.
+**Switching backends** between `local` and `qdrant`: saving the settings copies your
+vectors across **without re-embedding**, as long as the embedding model is unchanged. If
+the model changed, a full re-index is required. See
+[Migrating between backends](Vector-Stores#migrating-between-backends).
 
 #### Qdrant backend
 
@@ -167,7 +167,7 @@ How documents are split before embedding. 🔁 **Changing any of these requires 
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| Search ef | `chroma_hnsw_search_ef` | `100` | Query candidate-list size. Higher = better recall, more latency. **Must be ≥ `similar_docs_count × search_overfetch_multiplier`** or recall silently caps (validator-enforced). Applied **live**. |
+| Search ef | `chroma_hnsw_search_ef` | `100` | Query candidate-list size. Higher = better recall, more latency. **Must be ≥ `similar_docs_count × search_overfetch_multiplier`** or recall silently caps (validator-enforced). Fixed when the collection is created. 🔁 **Requires re-index.** |
 | M (graph connectivity) | `chroma_hnsw_m` | `16` | Links per node. Higher = better recall, more memory. 🔁 **Build-time — requires re-index.** |
 | Construction ef | `chroma_hnsw_construction_ef` | `100` | Index build quality. Higher = better recall, slower indexing. 🔁 **Build-time — requires re-index.** |
 
@@ -175,7 +175,7 @@ How documents are split before embedding. 🔁 **Changing any of these requires 
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|
-| HNSW ef | `qdrant_hnsw_ef` | `128` | Query-time candidate list. Higher = better recall, more latency. **Must be ≥ `similar_docs_count × search_overfetch_multiplier`** (validator-enforced). Applied **live**. |
+| HNSW ef | `qdrant_hnsw_ef` | `128` | Candidate list while building the index (`ef_construct`), which Qdrant also uses at query time. Higher = better recall, slower indexing and search. **Must be ≥ `similar_docs_count × search_overfetch_multiplier`** (validator-enforced). 🔁 **Requires re-index.** |
 | M | `qdrant_hnsw_m` | `16` | Graph connectivity. 🔁 **Build-time — requires re-index.** |
 | Quantization | `qdrant_quantization` | `none` | `none` = full precision. `scalar` = INT8, ~4× smaller, minimal quality loss. `binary` = ~32× smaller, noticeable quality loss. 🔁 **Requires re-index.** |
 
@@ -449,7 +449,7 @@ database. Several are deliberately kept out of the DB for security.
   a reranker it compares an inflated `(cos+1)/2`, also in hybrid mode, where the shown
   score is *relative per query*. See [the score caveat](#2-the-score-is-not-a-cosine-similarity--and-its-meaning-changes). Use a **reranker** for real relevance gating.
 - **"I changed chunk size / embedding model / hybrid / quantization and nothing changed."**
-  → Those need a **re-index** (Processing → Re-index Vector Store).
+  → Those need a **re-index** (Settings → Access Control → Reindex all documents).
 - **"Discovery hangs / is very slow."** → Likely `rerank_method = local` on a CPU box,
   especially with automation also running. Switch to `llm` rerank, or accept the latency.
 - **"My image is huge (~6 GB)."** → A CUDA torch build. Ensure the CPU-only torch path is
