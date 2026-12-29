@@ -30,6 +30,7 @@ class _Hits(_Store):
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
+        trace: list[Candidate] | None = None,
     ) -> list[Candidate]:
         return self.hits
 

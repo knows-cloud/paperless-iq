@@ -132,6 +132,10 @@ async def test_chroma_filters_by_correspondent_and_type_only(tmp_path):
     ignored = await store.query_chunks("q", 3, {"tag_ids": [5], "created_ts_gte": _ts(2025, 1, 1)})
 
     assert _ids(by_name) == [3]
+    # What the debug view reports as applied (D-65).
+    assert store.applied_filters({"tag_ids": [5], "correspondent": "Example Club"}) == {
+        "correspondent": "Example Club"
+    }
     assert sorted(_ids(ignored)) == [1, 2, 3]
 
 

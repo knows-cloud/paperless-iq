@@ -33,7 +33,8 @@ class Candidate:
     """One chunk hit from a backend search; ``score`` is normalised to [0,1].
 
     ``dense_score`` is set only where ``score`` merely ranks within one result
-    set (hybrid fusion) and ``min_score`` needs an absolute value.
+    set (hybrid fusion) and ``min_score`` needs an absolute value. For the debug
+    view (D-65) every candidate of a ``trace`` carries it.
     """
 
     document_id: int
@@ -49,6 +50,9 @@ class Candidate:
     storage_path: str = ""
     created: str = ""
     dense_score: float | None = None
+    sparse_score: float | None = None  # raw keyword score, debug view only
+    rerank_score: float | None = None  # debug view only; ``score`` holds it otherwise
+    matches_filter: bool = False  # debug view only
 
     @classmethod
     def from_payload(
@@ -302,6 +306,14 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         """Up to ``limit`` chunks nearest to ``query`` (text or vector), best first."""
         raise NotImplementedError
 
+    def applied_filters(self, entity_filter: dict[str, Any]) -> dict[str, Any]:
+        """The part of ``entity_filter`` this backend filters on."""
+        return entity_filter
+
+    async def _explain(self, text: str, candidates: list[Candidate]) -> list[Candidate]:  # noqa: ARG002 - for Qdrant
+        """``candidates`` with dense and sparse score. Here ``score`` is the dense one."""
+        return [replace(c, dense_score=c.score) for c in candidates]
+
     def _candidate_count(self, top_n: int) -> int:
         """How many chunks to fetch from the vector index before post-processing.
 
@@ -326,6 +338,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
+        trace: list[Candidate] | None = None,
     ) -> list[Candidate]:
         """The most relevant chunks, not grouped: several may share a document.
 
@@ -333,17 +346,20 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         than ``top_n_chunks``, unfiltered ones fill up the rest (D-57). With a
         reranker, ``top_n_documents`` (how many the caller is after) widens the
         candidate pool (D-59).
+
+        ``trace`` collects every candidate each search pass fetched, also those
+        cut afterwards, with its per-signal scores (D-65).
         """
         hits: list[Candidate] = []
         if entity_filter:
             try:
-                hits = await self._ranked_chunks(text, top_n_chunks, top_n_documents, entity_filter)
+                hits = await self._ranked_chunks(text, top_n_chunks, top_n_documents, entity_filter, trace)
             except Exception:
                 logger.warning("Filtered search failed; searching without filters", exc_info=True)
             if len(hits) >= top_n_chunks:
                 return hits
         seen = {(c.document_id, c.chunk_index) for c in hits}
-        rest = await self._ranked_chunks(text, top_n_chunks, top_n_documents)
+        rest = await self._ranked_chunks(text, top_n_chunks, top_n_documents, trace=trace)
         return (hits + [c for c in rest if (c.document_id, c.chunk_index) not in seen])[:top_n_chunks]
 
     async def _ranked_chunks(
@@ -352,12 +368,19 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         top_n_chunks: int,
         top_n_documents: int,
         entity_filter: dict[str, Any] | None = None,
+        trace: list[Candidate] | None = None,
     ) -> list[Candidate]:
         limit = top_n_chunks
         if self._reranker is not None:
             limit = max(self._candidate_count(top_n_documents), top_n_chunks)
         candidates = await self._search(text, limit, entity_filter=entity_filter)
         rerank_scores = await _maybe_rerank(self._reranker, text, candidates)
+        if trace is not None:
+            scored = await self._explain(text, candidates)
+            if rerank_scores is not None:
+                ranked = sorted(zip(rerank_scores, scored, strict=True), key=lambda pair: pair[0], reverse=True)
+                scored = [replace(c, rerank_score=score) for score, c in ranked]
+            trace.extend(replace(c, matches_filter=entity_filter is not None) for c in scored)
         return _assemble_chunk_results(candidates, rerank_scores, self._min_score)[:top_n_chunks]
 
     async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:

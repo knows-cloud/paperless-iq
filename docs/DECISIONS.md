@@ -778,3 +778,13 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The set should grow with use, without a second store to export from. A file beside the database survives container updates, which the former default relative to the working directory did not. A thumbs down without the right document has nothing to measure against. The turns come from the browser because the stored session is compressed and does not say which turn was rated.
 
 **Rule:** Write the cases file only through `eval/cases.append_case`; store a case only with expected documents the user confirmed.
+
+---
+
+## D-65 · Discovery's debug view comes with the answer, for Paperless admins
+
+**Decision:** `POST /api/discover` with `debug: true` also returns the searched query, the filters the store applied and every fetched chunk with its dense, sparse and rerank score (`query_chunks(trace=)`, `discovery/debug.py`). Only Paperless NGX admins (`ng_admin`, or anyone when login is off) may ask; others get a 403. It replaces the former per-chunk log lines.
+
+**Rationale:** The rewrite is an LLM call, so a second request would not show the search behind the answer on screen. The scores were only in the server log, with document titles in it. No permission flag means "admin" (`can_settings` can be granted to anyone), so the flag of Paperless is used, whether or not `sync_ng_admins` turns it into permissions. Qdrant's hybrid fusion returns no per-signal scores, so they are asked for by point ID, only when debugging.
+
+**Rule:** Scores for diagnosis go into the debug reply, not into the log. Nothing but the debug view may depend on `sparse_score`, `rerank_score` or `matches_filter` of a `Candidate`.

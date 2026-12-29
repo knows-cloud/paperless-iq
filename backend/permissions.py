@@ -51,6 +51,18 @@ def _module_disabled_detail(perm: str, config: PaperlessIQConfig) -> str:
     return ""
 
 
+async def is_admin(request: Request, session: AsyncSession = Depends(get_session)) -> bool:
+    """Dependency: is the user a Paperless NGX admin? Without auth, everyone is.
+
+    For what no permission flag grants, so ``sync_ng_admins`` does not matter.
+    """
+    if not _is_auth_required():
+        return True
+    username = getattr(request.state, "user", None)
+    row = await session.get(UserPermissionsORM, username) if username else None
+    return bool(row and row.ng_admin)
+
+
 def require_perm(*perms: str):
     """Return a FastAPI dependency that checks one or more permission flags.
 

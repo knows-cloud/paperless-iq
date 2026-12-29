@@ -102,6 +102,12 @@ Which of the retrieved chunks the Discovery answer reads (D-61).
 
 Lines: 58. Public: `cap_per_document()`, `fill_token_budget()`
 
+## `backend/discovery/debug.py`
+
+The admin's debug view of one Discovery search (D-65).
+
+Lines: 43. Public: `debug_info()`
+
 ## `backend/discovery/prompts.py`
 
 Prompts of Discovery.
@@ -112,7 +118,7 @@ Lines: 50. Public: none
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 509. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 519. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 
@@ -448,13 +454,13 @@ Lines: 47. Public: `get_page_count()`, `render_pages()`
 
 Permission checks: base access for the auth middleware and ``require_perm`` for routes.
 
-Lines: 91. Public: `require_perm()`
+Lines: 103. Public: `is_admin()`, `require_perm()`
 
 ## `backend/protocols.py`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 177. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 183. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -622,7 +628,7 @@ Lines: 21. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 494. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
+Lines: 517. Public: `Candidate`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -652,7 +658,7 @@ Lines: 47. Public: `neighbour_keys()`, `merge_passages()`
 
 Qdrant vector store.
 
-Lines: 572. Public: `QdrantVectorStore`
+Lines: 597. Public: `QdrantVectorStore`
 
 ## `backend/vectors/sparse_language.py`
 

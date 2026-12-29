@@ -95,14 +95,20 @@ class VectorStore(Protocol):
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
+        trace: list[Candidate] | None = None,
     ) -> list[Candidate]:
         """Return the top-N most relevant chunks (not grouped by document).
 
         Used by Discovery. ``entity_filter`` (``correspondent``, ``document_type``,
         ``tag_ids``: any of, ``created_ts_gte`` / ``created_ts_lte``) ranks matching
         chunks first and fills up with others. Chroma applies the first two only.
-        ``top_n_documents`` sizes the candidate pool of a reranker.
+        ``top_n_documents`` sizes the candidate pool of a reranker. ``trace``
+        collects all fetched candidates with their scores, for the debug view.
         """
+        ...
+
+    def applied_filters(self, entity_filter: dict[str, Any]) -> dict[str, Any]:
+        """The part of ``entity_filter`` this backend filters on."""
         ...
 
     async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:

@@ -222,6 +222,17 @@ async def test_without_a_reranker_the_pool_is_the_requested_chunks() -> None:
 
 
 @pytest.mark.asyncio
+async def test_trace_holds_every_candidate_with_dense_and_rerank_score() -> None:
+    store = _FakeStore([_hit(1, 0.9, "0.1"), _hit(2, 0.8, "0.7")], reranker=_Reranker(), min_score=0.5)
+    trace: list[Candidate] = []
+
+    chunks = await store.query_chunks("q", top_n_chunks=4, trace=trace)
+
+    assert [c.document_id for c in chunks] == [2]
+    assert [(c.document_id, c.dense_score, c.rerank_score) for c in trace] == [(2, 0.8, 0.7), (1, 0.9, 0.1)]
+
+
+@pytest.mark.asyncio
 async def test_min_score_bounds_the_dense_score_where_there_is_one() -> None:
     weakest_but_close = replace(_hit(1, 0.0), dense_score=0.9)
     best_but_far = replace(_hit(2, 1.0), dense_score=0.3)

@@ -26,6 +26,7 @@ from backend.app_state import get_app_state
 from backend.database import AsyncSessionLocal, get_session
 from backend.discovery.citations import label_passages, resolve_citations
 from backend.discovery.context import cap_per_document, fill_token_budget
+from backend.discovery.debug import debug_info
 from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.discovery.service import (
     _extract_memories_from_session,  # pyright: ignore[reportPrivateUsage]  # package-internal
@@ -34,6 +35,7 @@ from backend.discovery.service import (
 )
 from backend.eval.cases import CASES_FILE, CasesFileFullError, EvalCase, HistoryTurn, append_case
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
+from backend.permissions import is_admin
 from backend.provider_registry import (
     _llm_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
     _utility_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
@@ -55,6 +57,7 @@ class DiscoverBody(BaseModel):
     # Inline history fallback (Phase 1).  Used when session_id is absent.
     # Capped server-side to the last 8 entries (4 Q&A pairs).
     history: list[dict[str, str]] = []
+    debug: bool = False  # admins only: add how the search went (D-65)
 
 
 class FeedbackBody(BaseModel):
@@ -217,7 +220,9 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
     @router.post("/api/discover", tags=["search"],
                  dependencies=[Depends(require_perm("can_discover"))])
-    async def discover(body: DiscoverBody, request: Request) -> dict[str, Any]:
+    async def discover(
+        body: DiscoverBody, request: Request, admin: Annotated[bool, Depends(is_admin)]
+    ) -> dict[str, Any]:
         """RAG-powered document discovery: find relevant docs and answer the question.
 
         1. Embeds the question and finds similar documents via vector store
@@ -229,6 +234,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         # "Malformed request" ValidationException. Reject it up front instead.
         if not body.question or not body.question.strip():
             raise HTTPException(status_code=400, detail="Question must not be empty.")
+        if body.debug and not admin:
+            raise HTTPException(status_code=403, detail="The debug view is for admins only.")
 
         vs = get_app_state(request.app).vector_store
         if vs is None:
@@ -302,11 +309,12 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         # ── Search ──────────────────────────────────────────────────────────────
         top_n = body.top_n or config.discovery_top_n
+        trace: list[Candidate] | None = [] if body.debug else None
 
         async def _search(q: str) -> list[Candidate]:
             try:
                 # The store applies search_min_score; ``score`` here may only be relative.
-                return await vs.query_chunks(q, top_n * 4, filters or None, top_n_documents=top_n)
+                return await vs.query_chunks(q, top_n * 4, filters or None, top_n_documents=top_n, trace=trace)
             except Exception as exc:
                 exc_str = str(exc)
                 if "dimension" in exc_str.lower() and (
@@ -324,9 +332,9 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         chunks = await _search(search_question)
 
-        logger.info("Discovery: %d chunks", len(chunks))
-        for c in chunks[:top_n]:
-            logger.info("  chunk: doc_id=%s score=%.3f title=%r", c.document_id, c.score, c.title)
+        debug: dict[str, Any] = {}
+        if trace is not None:
+            debug["debug"] = debug_info(search_question, vs.applied_filters(filters), trace)
 
         if not chunks:
             return {
@@ -335,6 +343,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 "sources": [],
                 "question": body.question,
                 "session_id": session_id,
+                **debug,
             }
 
         # Determine the public base URL for browser-facing deeplinks.
@@ -472,6 +481,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             "sources": sources,
             "question": body.question,
             "session_id": session_id,
+            **debug,
         }
 
     # ---------------------------------------------------------------------------

@@ -55,7 +55,23 @@ The query rewrite also reads filters from a follow-up question: correspondent, d
 - The first question of a conversation has no filters, because it is not rewritten.
 - ChromaDB applies only correspondent and document type, see [[Vector-Stores#search-filters-in-discovery]].
 
-There is no setting for this. The server log names the filters applied (not their values).
+There is no setting for this. The server log names the filters the rewrite asked for (not their values); the [debug view](#debug-view) shows the values the store applied.
+
+---
+
+## Debug view
+
+Paperless NGX admins (superuser or staff) see a **Debug view** switch on the Discovery page; with login disabled it is always there. While it is on, each new answer has **Search details** below it:
+
+- the query that was searched (the rewritten one for a follow-up),
+- the filters the vector store applied,
+- every chunk the search fetched, also those cut by the min score, the reranker or the context budget, with its dense, sparse and rerank score. `[2]` marks a chunk whose document is source 2 of the answer.
+
+The dense score is the similarity on a 0–1 scale. The sparse score is the raw keyword score and exists only with Qdrant hybrid search; a dash there means the chunk shares no term with the query. The rerank score needs a reranker. With filters, a column marks the chunks the filtered search found; the others filled up the list.
+
+With Qdrant hybrid search the view costs extra searches and embedding calls, so leave it off otherwise. Nothing of it is stored, and it is not written to the log.
+
+API: `"debug": true` in the body of `POST /api/discover`; everyone else gets a 403.
 
 ---
 

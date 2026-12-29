@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import uuid
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from backend.protocols import LLMProvider, Reranker
@@ -382,15 +383,8 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         dense_scores: dict[Any, float] | None = None
         if fused_text is not None and self._min_score > 0 and self._reranker is None and res.points:
             # Fusion returns no similarities; ask for those of exactly these points.
-            exact = await self._client.query_points(
-                collection_name=self._collection,
-                query=dense,
-                using="dense",
-                query_filter=models.Filter(must=[models.HasIdCondition(has_id=[p.id for p in res.points])]),
-                limit=len(res.points),
-                with_payload=False,
-            )
-            dense_scores = {p.id: self._norm_score(p.score) for p in exact.points}
+            exact = await self._scores_of("dense", dense, [p.id for p in res.points])
+            dense_scores = {point_id: self._norm_score(score) for point_id, score in exact.items()}
 
         candidates: list[Candidate] = []
         scores = self._point_scores(res.points, fused=fused_text is not None)
@@ -404,6 +398,37 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 dense_score=None if dense_scores is None else dense_scores.get(p.id, 0.0),
             ))
         return candidates
+
+    async def _scores_of(self, using: str, vector: Any, ids: list[Any]) -> dict[Any, float]:
+        """Raw score of exactly the points ``ids`` against ``vector``, by point id."""
+        from qdrant_client import models
+
+        res = await self._client.query_points(
+            collection_name=self._collection,
+            query=vector,
+            using=using,
+            query_filter=models.Filter(must=[models.HasIdCondition(has_id=ids)]),
+            limit=len(ids),
+            with_payload=False,
+        )
+        return {p.id: p.score for p in res.points}
+
+    async def _explain(self, text: str, candidates: list[Candidate]) -> list[Candidate]:
+        """With hybrid search ``score`` only ranks: ask for both signals. A chunk
+        that shares no word with ``text`` has no sparse score."""
+        if not self._hybrid_search or not candidates:
+            return await super()._explain(text, candidates)
+        ids = [self._point_id(c.document_id, c.chunk_index) for c in candidates]
+        dense = await self._scores_of("dense", await self._embed(text, is_query=True), ids)
+        sparse = await self._scores_of("sparse", (await self._sparse_vectors([text]))[0], ids)
+        return [
+            replace(
+                c,
+                dense_score=self._norm_score(dense[point_id]) if point_id in dense else None,
+                sparse_score=sparse.get(point_id),
+            )
+            for c, point_id in zip(candidates, ids)
+        ]
 
     async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:
         """``hits`` as contiguous passages including chunk_index ± 1 (D-60).

@@ -38,6 +38,7 @@ class _Store:
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
+        trace: list[Candidate] | None = None,
     ) -> list[Candidate]:
         self.documents.append(top_n_documents)
         self.queries.append(text)
@@ -145,6 +146,7 @@ class _FullStore(_Store):
         top_n_chunks: int,
         entity_filter: dict[str, Any] | None = None,
         top_n_documents: int = 0,
+        trace: list[Candidate] | None = None,
     ) -> list[Candidate]:
         return [
             Candidate(document_id=i, chunk_index=0, title="Doc", passage="p", score=0.9)
