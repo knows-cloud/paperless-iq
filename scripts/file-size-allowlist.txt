@@ -3,7 +3,7 @@
 # is within the limit. Never raise a number or add a file (D-40).
 756 backend/approval_queue.py
 651 backend/firefly/planning.py
-1314 backend/grooming.py
+1265 backend/grooming.py
 606 backend/routers/system.py
 438 frontend/src/pages/DiscoveryPage.tsx
 735 frontend/src/pages/LibraryPage.tsx
@@ -13,6 +13,6 @@
 597 frontend/src/pages/firefly/PlanningTab.tsx
 525 frontend/src/pages/firefly/ProposalsTab.tsx
 655 frontend/src/pages/settings/AIProviderTab.tsx
-864 tests/test_grooming.py
+830 tests/test_grooming.py
 842 tests/test_property_document_analyzer.py
 649 tests/test_unit_provider_adapters.py

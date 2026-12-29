@@ -78,7 +78,7 @@ firefly/            optional Firefly III module (D-28)
 - Scheduled work is a cron job via `_cron_loop(name, get_expr, run_job)` (D-02).
 - Re-embed through `schedule_reembed()`, never inline in a route or merge (D-22).
 - Grooming entity vectors are JSON on `EntityDescriptionORM`, not a vector collection;
-  entity → document uses `query_chunks_by_vector`.
+  entity → document uses `query_chunks_by_vector` and `best_chunks_by_vector`.
 
 ## Before You Commit / Push
 

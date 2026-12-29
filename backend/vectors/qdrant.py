@@ -312,8 +312,6 @@ class QdrantVectorStore(_EmbeddingBackedStore):
 
         must: list[models.Condition] = []
         if entity_filter:
-            if "tag_id" in entity_filter:
-                must.append(match("tag_ids", int(entity_filter["tag_id"])))
             must.extend(
                 match(key, entity_filter[key])
                 for key in ("correspondent", "document_type")
@@ -404,6 +402,23 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 dense_score=None if dense_scores is None else dense_scores.get(p.id, 0.0),
             ))
         return candidates
+
+    async def _best_chunks(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:
+        if not await self._collection_present():
+            return []
+        from backend.vectors import qdrant_cohort  # imports qdrant_client, like the lazy imports here
+
+        using = "dense" if self._hybrid_search else None
+        hits = await qdrant_cohort.best_chunks(self._client, self._collection, using, vector, document_ids)
+        return [
+            Candidate.from_payload(
+                payload,
+                document_id=payload.get("document_id", 0),
+                passage=payload.get("passage", ""),
+                score=self._norm_score(similarity),
+            )
+            for payload, similarity in hits
+        ]
 
     async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:
         """``hits`` as contiguous passages including chunk_index ± 1 (D-60).

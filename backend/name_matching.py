@@ -83,6 +83,19 @@ def _is_short_form(a: str, b: str) -> bool:
     return len("".join(short)) >= _MIN_SHORT_FORM_CHARS and len(short) < len(full) and full[: len(short)] == short
 
 
+def is_whole_word_of(name: str, full_name: str) -> bool:
+    """True if ``name`` appears in ``full_name`` as whole words ("Office" in "Office for X").
+
+    Ignores case and diacritics; umlauts may be written out. Parts of compounds do not count.
+    """
+    for fold in (normalise_name, _spell_out):
+        words = [word for word in _SEPARATORS.split(fold(name)) if word]
+        full = [word for word in _SEPARATORS.split(fold(full_name)) if word]
+        if words and any(full[i : i + len(words)] == words for i in range(len(full))):
+            return True
+    return False
+
+
 def same_ignoring_case(name: str, candidates: Sequence[str]) -> str | None:
     """The first candidate that differs from ``name`` at most in case."""
     folded = name.casefold()

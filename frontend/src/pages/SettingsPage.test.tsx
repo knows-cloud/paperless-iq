@@ -106,6 +106,21 @@ describe("SettingsPage save merge", () => {
     expect(sent.batch_size).toBe(25);
   });
 
+  it("saves a remove percentile of 0, which switches the rule off", async () => {
+    await loadPage();
+    openTab("grooming");
+    const field = screen.getByLabelText<HTMLInputElement>(
+      i18n.t("grooming.settings.scan.removePercentile.label"),
+      { exact: false, selector: "input" },
+    );
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "0" } });
+    fireEvent.blur(field);
+
+    expect(field.value).toBe("0");
+    expect((await save()).grooming_remove_percentile).toBe(0);
+  });
+
   it("lets React state win over a diverging form field", async () => {
     await loadPage();
     // Written past React on purpose, so form and state disagree.
