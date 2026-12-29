@@ -6,6 +6,7 @@ import {
 } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { api } from "../api";
+import { AnswerFeedback } from "../components/AnswerFeedback";
 import { useTranslation } from "react-i18next";
 import { MarkdownText, Source } from "../components/MarkdownText";
 import { SourceCard } from "../components/SourceCard";
@@ -276,6 +277,7 @@ export default function DiscoveryPage() {
                       {msg.sources && msg.sources.length > 0 && (
                         <SourcePills sources={msg.sources} onSelect={scrollToSource} />
                       )}
+                      {!msg.loading && !msg.error && <AnswerFeedback turns={messages.slice(0, i + 1)} />}
                     </Box>
                   )}
                 </Box>
