@@ -31,7 +31,7 @@ class ChromaVectorStore(_EmbeddingBackedStore):
     embedding model context limits.
     """
 
-    # Tags keep the absolute threshold on Chroma (D-64).
+    # Tags keep the absolute threshold on Chroma (D-66).
     ranks_tag_cohorts = False
 
     def __init__(

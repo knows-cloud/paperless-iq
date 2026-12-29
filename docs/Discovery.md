@@ -147,13 +147,27 @@ If you just changed metadata via the approval queue (not the embedding model), t
 
 ---
 
+## Rating answers
+
+Every answer on the Discovery page has thumbs below it. A rating becomes a case in the [cases file](#cases-file), so the set you measure retrieval with grows as you use Discovery.
+
+- **👍** saves the question with the documents the answer cites as the expected ones. An answer without citations has no 👍.
+- **👎** asks which document holds the answer: pick one of the answer's sources, or search Paperless by words in the document. Only picking one saves anything; a 👎 alone is not recorded.
+- For a follow-up question, the earlier turns are saved too (the last 8 messages; questions without an answer are left out). A long conversation also has a summary of older turns, which is not part of the case.
+
+The file is stored on the server, next to the database (`/data/eval/discovery_cases.jsonl` in the container). It holds your questions and parts of the answers, so treat it like your documents. Everyone who may use Discovery can add to it. There is no page to view or undo a rating; edit the file to remove a case. The same case is stored once, and ratings stop being saved when the file reaches 5 MB.
+
+API: `POST /api/discover/feedback` with `question`, `expected_doc_ids` and optionally `history`. The document IDs are checked against Paperless.
+
+---
+
 ## Measuring retrieval quality
 
 For developers and operators: a command line harness that scores Discovery on your own archive, so a change to search or prompts can be compared before and after.
 
 ### Cases file
 
-One JSON object per line, in `data/eval/discovery_cases.jsonl` (ignored by git — it holds your own questions; keep it out of commits and issues). Synthetic example:
+One JSON object per line, in `eval/discovery_cases.jsonl` next to the database: `/data/eval/` in the container, `data/eval/` in a source checkout (ignored by git — it holds your own questions; keep it out of commits and issues). [Rating answers](#rating-answers) fills it, and you can edit it by hand. Synthetic example:
 
 ```json
 {"question": "When does the household insurance contract end?", "expected_doc_ids": [101], "expected_phrase": "ends on 31 December"}
@@ -172,13 +186,12 @@ One JSON object per line, in `data/eval/discovery_cases.jsonl` (ignored by git �
 The harness uses the settings, the providers and the vector index of the installation, so run it where those are, normally inside the container:
 
 ```bash
-docker compose exec paperless-iq mkdir -p /data/eval
-docker compose cp discovery_cases.jsonl paperless-iq:/data/eval/
-docker compose exec paperless-iq python -m backend.eval retrieval \
-  --cases /data/eval/discovery_cases.jsonl --out /data/eval/results
+docker compose exec paperless-iq python -m backend.eval retrieval --out /data/eval/results
 ```
 
-In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (defaults: `data/eval/discovery_cases.jsonl` and `data/eval/results/`). `--top-n` defaults to the [Discovery top N](#search-quality-tuning) setting, which the web page uses.
+It reads the cases file above; `--cases` names another one. To bring your own file: `docker compose cp discovery_cases.jsonl paperless-iq:/data/eval/` (this replaces the collected cases).
+
+In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (results go to `data/eval/results/`). `--top-n` defaults to the [Discovery top N](#search-quality-tuning) setting, which the web page uses.
 
 - Each case costs at least one LLM call (two with `history`, for the query rewrite), plus embeddings and possibly reranking.
 - Correspondent, type and tag [filters](#search-filters) of follow-up cases need the entity names from Paperless, read with `PAPERLESS_URL` and `PAPERLESS_TOKEN` (set in the container). Without them the run warns and uses date filters only.

@@ -141,7 +141,7 @@ class VectorStore(Protocol):
 
     @property
     def ranks_tag_cohorts(self) -> bool:
-        """Whether the grooming scan applies the cohort rule to tags (D-64)."""
+        """Whether the grooming scan applies the cohort rule to tags (D-66)."""
         ...
 
     async def count(self) -> int:

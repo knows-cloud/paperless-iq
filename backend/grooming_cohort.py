@@ -1,4 +1,4 @@
-"""Which assigned documents the grooming scan flags for an entity (D-64). Pure functions."""
+"""Which assigned documents the grooming scan flags for an entity (D-66). Pure functions."""
 
 from __future__ import annotations
 

@@ -70,7 +70,7 @@ Lines: 63. Public: `current_metadata_section()`
 
 SQLAlchemy 2.x async engine setup for Paperless IQ.
 
-Lines: 46. Public: `Base`, `get_session()`
+Lines: 49. Public: `Base`, `get_session()`
 
 ## `backend/db_migrate.py`
 
@@ -112,7 +112,7 @@ Lines: 50. Public: none
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 465. Public: `DiscoverBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 509. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 
@@ -142,13 +142,19 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 196. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+Lines: 197. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+
+## `backend/eval/cases.py`
+
+The cases file of the retrieval eval: its format, reader and writer.
+
+Lines: 65. Public: `HistoryTurn`, `EvalCase`, `CasesFileFullError`, `append_case()`, `load_cases()`
 
 ## `backend/eval/retrieval.py`
 
 Discovery retrieval evaluation: send cases through ``POST /api/discover`` and score them (D-43).
 
-Lines: 230. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
+Lines: 198. Public: `CaseResult`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
 
 ## `backend/eval/suggestions.py`
 
@@ -350,7 +356,7 @@ Lines: 1265. Public: `classify_tag_entity()`, `classify_single_valued_entity()`,
 
 ## `backend/grooming_cohort.py`
 
-Which assigned documents the grooming scan flags for an entity (D-64). Pure functions.
+Which assigned documents the grooming scan flags for an entity (D-66). Pure functions.
 
 Lines: 67. Public: `compute_cohort_percentiles()`, `cohort_outliers()`, `cohort_mismatches()`
 
@@ -656,7 +662,7 @@ Lines: 587. Public: `QdrantVectorStore`
 
 ## `backend/vectors/qdrant_cohort.py`
 
-Exact best chunk per document on Qdrant, for the grooming scan (D-64).
+Exact best chunk per document on Qdrant, for the grooming scan (D-66).
 
 Lines: 44. Public: `best_chunks()`
 

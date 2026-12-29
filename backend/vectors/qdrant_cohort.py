@@ -1,4 +1,4 @@
-"""Exact best chunk per document on Qdrant, for the grooming scan (D-64)."""
+"""Exact best chunk per document on Qdrant, for the grooming scan (D-66)."""
 
 from __future__ import annotations
 

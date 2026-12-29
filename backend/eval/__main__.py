@@ -15,7 +15,8 @@ from pathlib import Path
 import httpx
 
 from backend.eval import suggestions
-from backend.eval.retrieval import format_table, load_cases, run_cases, summarize
+from backend.eval.cases import CASES_FILE, load_cases
+from backend.eval.retrieval import format_table, run_cases, summarize
 from backend.keystore import get_machine_key
 from backend.protocols import LLMProvider, VectorStore
 from backend.provider_registry import (
@@ -172,7 +173,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend.eval", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     retrieval = commands.add_parser("retrieval", help="evaluate Discovery retrieval")
-    retrieval.add_argument("--cases", type=Path, default=Path("data/eval/discovery_cases.jsonl"))
+    retrieval.add_argument("--cases", type=Path, default=CASES_FILE)
     retrieval.add_argument("--out", type=Path, default=Path("data/eval/results"))
     retrieval.add_argument(
         "--top-n", type=int, choices=range(1, 51), metavar="1..50", help="default: the discovery_top_n setting"

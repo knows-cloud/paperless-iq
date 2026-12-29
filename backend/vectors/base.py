@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 # The head of a document carries sender and subject; only these chunks look for similar ones (D-45).
 _QUERY_HEAD_CHUNKS = 3
-# Documents per backend request when the grooming scan scores a cohort (D-64).
+# Documents per backend request when the grooming scan scores a cohort (D-66).
 _SCORE_BATCH_DOCS = 200
 
 PAPERLESS_URL = os.getenv("PAPERLESS_URL", "http://localhost:8000")
@@ -291,7 +291,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     _chunk_size: int
     _chunk_overlap: int
     _chunk_strategy: str
-    # Whether the grooming scan compares the documents of a tag with each other (D-64).
+    # Whether the grooming scan compares the documents of a tag with each other (D-66).
     ranks_tag_cohorts: bool = True
 
     async def _best_chunks(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:

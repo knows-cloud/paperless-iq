@@ -166,7 +166,7 @@ def classify_tag_entity(
 
     ``doc_scores`` is the best chunk score per document: the unfiltered
     entity-vector query plus every assigned document that has chunks.
-    ``rank_cohort`` enables the cohort-outlier rule (D-64).
+    ``rank_cohort`` enables the cohort-outlier rule (D-66).
     Hysteresis is implicit: scores in the dead band between ``remove_threshold``
     and ``add_threshold`` produce no action.
     """
@@ -1003,7 +1003,7 @@ class GroomingService:
                             }
                         sender = correspondent_names.get(data["correspondent_ids"].get(doc_id))
                         if sender and is_whole_word_of(row.name_snapshot, sender):
-                            continue  # the tag is part of the sender's name (D-64)
+                            continue  # the tag is part of the sender's name (D-66)
                     c = {
                         **a,
                         "entity_type": entity_type,

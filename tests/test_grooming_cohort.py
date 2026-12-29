@@ -1,4 +1,4 @@
-"""Which assigned documents the grooming scan flags (D-64).
+"""Which assigned documents the grooming scan flags (D-66).
 
 All scores are synthetic: the entity vector is ``[1, 0]`` and each chunk vector
 is built so that its ``(cos + 1) / 2`` score is exactly the wanted number.
