@@ -23,8 +23,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.background import spawn
+from backend.grooming_cohort import cohort_mismatches
 from backend.models import PaperlessIQConfig
-from backend.name_matching import name_similarity, resolve_to_existing
+from backend.name_matching import is_whole_word_of, name_similarity, resolve_to_existing
 from backend.orm_models import (
     AuditLogORM,
     DocumentTrackingORM,
@@ -59,10 +60,6 @@ _scan_status: dict[str, Any] = {
     "last_run_at": None,
     "last_summary": None,
 }
-
-# Cohort-percentile remove rule needs enough documents to make a "bottom N%"
-# meaningful — tiny cohorts would always flag their weakest member.
-_MIN_COHORT_FOR_PERCENTILE = 10
 
 # Best-passage excerpt length stored in evidence_json (queue card truncates
 # to 150 chars for display and expands to this).
@@ -154,40 +151,22 @@ def _transitive_clusters(pairs: list[tuple[int, int]]) -> list[list[int]]:
 
 # ── Scan classification (pure functions — unit-tested over fixture scores) ──
 
-def compute_cohort_percentiles(cohort_scores: dict[int, float]) -> dict[int, float]:
-    """Percentile rank (0–100, 0 = weakest) per document within its cohort.
-
-    Documents missing from the filtered query are scored 0.0 by the caller, so
-    they land at the bottom. Returns {} for cohorts too small for the bottom-N%
-    rule to be meaningful.
-    """
-    n = len(cohort_scores)
-    if n < _MIN_COHORT_FOR_PERCENTILE:
-        return {}
-    ordered = sorted(cohort_scores.items(), key=lambda kv: kv[1])
-    return {
-        doc_id: 100.0 * i / (n - 1)
-        for i, (doc_id, _) in enumerate(ordered)
-    }
-
-
 def classify_tag_entity(
     *,
     doc_scores: dict[int, float],
     supporting_chunks: dict[int, int],
     assigned_doc_ids: set[int],
-    cohort_percentiles: dict[int, float],
+    rank_cohort: bool,
     add_threshold: float,
     remove_threshold: float,
     remove_percentile: int,
     min_supporting_chunks: int,
-    top_k: int,
 ) -> list[dict]:
     """Classify add/remove candidates for one tag entity (GROOMING_PLAN §5).
 
-    ``doc_scores`` is the best chunk score per document from the unfiltered
-    entity-vector query; ``cohort_percentiles`` comes from the filtered cohort
-    query ({} when the backend can't filter or the cohort is too small).
+    ``doc_scores`` is the best chunk score per document: the unfiltered
+    entity-vector query plus every assigned document that has chunks.
+    ``rank_cohort`` enables the cohort-outlier rule (D-64).
     Hysteresis is implicit: scores in the dead band between ``remove_threshold``
     and ``add_threshold`` produce no action.
     """
@@ -202,27 +181,15 @@ def classify_tag_entity(
                 "cohort_percentile": None, "distance": score - add_threshold,
             })
 
-    # Absence from the top-k is only evidence when the query was deep enough
-    # to have plausibly covered the entity's whole document set.
-    absence_is_evidence = top_k >= 3 * max(len(assigned_doc_ids), 1)
-    for doc_id in sorted(assigned_doc_ids):
-        score = doc_scores.get(doc_id)
-        pct = cohort_percentiles.get(doc_id)
-        reason = None
-        if score is not None and score < remove_threshold:
-            reason = "low_score"
-        elif score is None and absence_is_evidence:
-            reason = "absent"
-            score = 0.0
-        elif pct is not None and pct <= remove_percentile:
-            reason = "cohort_bottom"
-            score = score if score is not None else 0.0
-        if reason:
-            actions.append({
-                "document_id": doc_id, "action": "remove", "score": round(score or 0.0, 4),
-                "cohort_percentile": round(pct, 1) if pct is not None else None,
-                "distance": remove_threshold - (score or 0.0), "reason": reason,
-            })
+    for doc_id, score, percentile, reason in cohort_mismatches(
+        doc_scores, assigned_doc_ids, rank_cohort=rank_cohort,
+        remove_threshold=remove_threshold, remove_percentile=remove_percentile,
+    ):
+        actions.append({
+            "document_id": doc_id, "action": "remove", "score": round(score, 4),
+            "cohort_percentile": percentile,
+            "distance": remove_threshold - score, "reason": reason,
+        })
     return actions
 
 
@@ -234,12 +201,11 @@ def classify_single_valued_entity(
     assigned_doc_ids: set[int],
     incumbent_by_doc: dict[int, int | None],
     competitor_best: dict[int, tuple[int, float]],
-    cohort_percentiles: dict[int, float],
+    rank_cohort: bool,
     add_threshold: float,
     remove_threshold: float,
     remove_percentile: int,
     min_supporting_chunks: int,
-    top_k: int,
 ) -> list[dict]:
     """Classify add/replace/review candidates for one correspondent or
     document_type entity (GROOMING_PLAN §5).
@@ -265,30 +231,17 @@ def classify_single_valued_entity(
                 "cohort_percentile": None, "distance": score - add_threshold,
             })
 
-    # replace / review — mismatch rules (a)/(b)/(c) on the incumbent
-    absence_is_evidence = top_k >= 3 * max(len(assigned_doc_ids), 1)
-    for doc_id in sorted(assigned_doc_ids):
-        score = doc_scores.get(doc_id)
-        pct = cohort_percentiles.get(doc_id)
-        mismatch = None
-        if score is not None and score < remove_threshold:
-            mismatch = "low_score"
-        elif score is None and absence_is_evidence:
-            mismatch = "absent"
-            score = 0.0
-        elif pct is not None and pct <= remove_percentile:
-            mismatch = "cohort_bottom"
-            score = score if score is not None else 0.0
-        if not mismatch:
-            continue
-
-        incumbent_score = score or 0.0
+    # replace / review — the incumbent does not fit
+    for doc_id, incumbent_score, percentile, mismatch in cohort_mismatches(
+        doc_scores, assigned_doc_ids, rank_cohort=rank_cohort,
+        remove_threshold=remove_threshold, remove_percentile=remove_percentile,
+    ):
         competitor = competitor_best.get(doc_id)
         if competitor is not None and competitor[1] >= add_threshold and competitor[1] > incumbent_score:
             actions.append({
                 "document_id": doc_id, "action": "replace",
                 "score": round(incumbent_score, 4),
-                "cohort_percentile": round(pct, 1) if pct is not None else None,
+                "cohort_percentile": percentile,
                 "distance": competitor[1] - incumbent_score,
                 "reason": mismatch,
                 "replacement_entity_id": competitor[0],
@@ -298,7 +251,7 @@ def classify_single_valued_entity(
             actions.append({
                 "document_id": doc_id, "action": "review",
                 "score": round(incumbent_score, 4),
-                "cohort_percentile": round(pct, 1) if pct is not None else None,
+                "cohort_percentile": percentile,
                 "distance": remove_threshold - incumbent_score,
                 "reason": mismatch,
             })
@@ -519,7 +472,10 @@ class GroomingService:
         docs: list[dict] = []
         try:
             async for page in self._pc.document_pages(params):
-                docs.extend({"id": item["id"], "title": item.get("title", "")} for item in page)
+                docs.extend(
+                    {"id": item["id"], "title": item.get("title", ""), "correspondent": item.get("correspondent")}
+                    for item in page
+                )
                 if len(docs) >= limit:
                     break
         except httpx.HTTPStatusError as exc:
@@ -881,6 +837,7 @@ class GroomingService:
         min_chunks = self._config.grooming_min_supporting_chunks
         embedding_model = self._config.embedding_model
         inbox_tag_id = self._config.inbox_tag_id
+        correspondent_names: dict[int, str] | None = None  # loaded for the first tag removal
 
         dismissed = await self._load_dismissed_keys(entity_types)
 
@@ -971,26 +928,12 @@ class GroomingService:
                 assigned_ids = {d["id"] for d in assigned}
                 titles.update({d["id"]: d["title"] for d in assigned})
 
-                # Cohort scoring — filtered query where the backend supports it
-                cohort_percentiles: dict[int, float] = {}
+                # Every assigned document gets its real score: the unfiltered top-k
+                # above misses most of them. No chunks → no score → never flagged.
                 if assigned_ids:
-                    entity_filter = (
-                        {"tag_id": row.entity_id} if entity_type == "tag"
-                        else {entity_type: row.name_snapshot}
-                    )
-                    cohort_top_n = max(top_k, min(2000, 5 * len(assigned_ids)))
-                    try:
-                        cohort_results = await self._vs.query_chunks_by_vector(
-                            vector, cohort_top_n, entity_filter=entity_filter
-                        )
-                        cohort_scores = {doc_id: 0.0 for doc_id in assigned_ids}
-                        for r in cohort_results:
-                            d = r.document_id
-                            if d in cohort_scores and r.score > cohort_scores[d]:
-                                cohort_scores[d] = r.score
-                        cohort_percentiles = compute_cohort_percentiles(cohort_scores)
-                    except NotImplementedError:
-                        pass  # Chroma tag cohorts — absolute rules only
+                    for hit in await self._vs.best_chunks_by_vector(vector, sorted(assigned_ids)):
+                        doc_scores[hit.document_id] = hit.score
+                        passages[hit.document_id] = hit.passage[:_EVIDENCE_PASSAGE_CHARS]
 
                 per_entity[row.entity_id] = {
                     "row": row,
@@ -999,7 +942,7 @@ class GroomingService:
                     "passages": passages,
                     "titles": titles,
                     "assigned_ids": assigned_ids,
-                    "cohort_percentiles": cohort_percentiles,
+                    "correspondent_ids": {d["id"]: d.get("correspondent") for d in assigned},
                     "payload_incumbent": payload_incumbent,
                 }
                 stats["entities_scanned"] += 1
@@ -1027,12 +970,11 @@ class GroomingService:
                     "doc_scores": data["doc_scores"],
                     "supporting_chunks": data["supporting"],
                     "assigned_doc_ids": data["assigned_ids"],
-                    "cohort_percentiles": data["cohort_percentiles"],
+                    "rank_cohort": entity_type != "tag" or self._vs.ranks_tag_cohorts,
                     "add_threshold": add_threshold,
                     "remove_threshold": remove_threshold,
                     "remove_percentile": remove_percentile,
                     "min_supporting_chunks": min_chunks,
-                    "top_k": top_k,
                 }
                 if entity_type == "tag":
                     actions = classify_tag_entity(**kwargs)
@@ -1053,6 +995,15 @@ class GroomingService:
 
                 for a in actions:
                     doc_id = a["document_id"]
+                    if entity_type == "tag" and a["action"] == "remove":
+                        if correspondent_names is None:
+                            correspondent_names = {
+                                e["id"]: e["name"]
+                                for e in await self._fetch_paperless_entities("correspondent")
+                            }
+                        sender = correspondent_names.get(data["correspondent_ids"].get(doc_id))
+                        if sender and is_whole_word_of(row.name_snapshot, sender):
+                            continue  # the tag is part of the sender's name (D-64)
                     c = {
                         **a,
                         "entity_type": entity_type,

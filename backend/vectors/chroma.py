@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from typing import Any
 
 import chromadb
@@ -29,6 +30,9 @@ class ChromaVectorStore(_EmbeddingBackedStore):
     document. This ensures full document content is searchable regardless of
     embedding model context limits.
     """
+
+    # Tags keep the absolute threshold on Chroma (D-64).
+    ranks_tag_cohorts = False
 
     def __init__(
         self,
@@ -159,6 +163,38 @@ class ChromaVectorStore(_EmbeddingBackedStore):
                 ),
             )
 
+    async def _best_chunks(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:
+        """Compares with the stored embeddings: a filtered HNSW query can miss documents."""
+        loop = asyncio.get_running_loop()
+
+        def _score() -> list[Candidate]:
+            got: Any = self._collection.get(
+                where={"document_id": {"$in": document_ids}},  # pyright: ignore[reportArgumentType]  # list is invariant
+                include=["embeddings", "documents", "metadatas"],
+            )
+            if not got["ids"]:
+                return []
+            matrix = got["embeddings"]  # one row per chunk (numpy array)
+            norms = (matrix * matrix).sum(axis=1) ** 0.5 * math.hypot(*vector)
+            norms[norms == 0] = 1.0
+            scores = (1.0 + matrix @ vector / norms) / 2.0  # same scale as _search
+            best: dict[int, int] = {}  # document → row of its best chunk
+            for row, meta in enumerate(got["metadatas"]):
+                doc_id = meta["document_id"]
+                if doc_id not in best or scores[row] > scores[best[doc_id]]:
+                    best[doc_id] = row
+            return [
+                Candidate.from_payload(
+                    got["metadatas"][row],
+                    document_id=doc_id,
+                    passage=got["documents"][row],
+                    score=float(scores[row]),
+                )
+                for doc_id, row in best.items()
+            ]
+
+        return await loop.run_in_executor(None, _score)
+
     async def _search(
         self,
         query: str | list[float],
@@ -172,15 +208,11 @@ class ChromaVectorStore(_EmbeddingBackedStore):
 
         Chroma can filter on the scalar ``correspondent`` / ``document_type``
         fields but not on tag ids (they live in ``tag_ids_json``, a JSON
-        string) — a ``tag_id`` filter raises NotImplementedError so the caller
-        falls back to absolute-threshold rules. ``exclude_tag_id`` is applied
-        after the search for the same reason. The other filter keys (``tag_ids``,
-        ``created_ts_gte`` / ``created_ts_lte``) are ignored.
+        string), so ``exclude_tag_id`` is applied after the search. The other filter keys
+        (``tag_ids``, ``created_ts_gte`` / ``created_ts_lte``) are ignored.
         """
         clauses: list[dict[str, Any]] = []
         if entity_filter:
-            if "tag_id" in entity_filter:
-                raise NotImplementedError("Chroma cannot filter chunks by tag id")
             clauses = [
                 {k: v} for k, v in entity_filter.items()
                 if k in ("correspondent", "document_type")

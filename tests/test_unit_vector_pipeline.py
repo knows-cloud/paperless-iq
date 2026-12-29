@@ -93,8 +93,8 @@ async def test_reranker_sees_the_header_but_results_keep_the_bare_passage() -> N
 async def test_query_chunks_by_vector_is_raw() -> None:
     hits = [_hit(1, 0.1, "0.9"), _hit(1, 0.05)]
     store = _FakeStore(hits, reranker=_Reranker(), min_score=0.5)
-    assert await store.query_chunks_by_vector([1.0], 3, {"tag_id": 4}) == hits
-    assert store.calls == [([1.0], 3, None, {"tag_id": 4})]
+    assert await store.query_chunks_by_vector([1.0], 3) == hits
+    assert store.calls == [([1.0], 3, None, None)]
 
 
 @pytest.mark.asyncio
