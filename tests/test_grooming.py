@@ -33,8 +33,8 @@ from backend.grooming import (
     _transitive_clusters,
     classify_single_valued_entity,
     classify_tag_entity,
-    compute_cohort_percentiles,
 )
+from backend.grooming_cohort import compute_cohort_percentiles
 from backend.name_matching import name_similarity, normalise_name
 from backend.paperless_client import PaperlessNGXClient
 from backend.vectors import Candidate
@@ -102,12 +102,11 @@ def test_cohort_percentiles_bottom_is_zero_top_is_hundred() -> None:
 # ---------------------------------------------------------------------------
 
 _TAG_DEFAULTS = dict(
-    cohort_percentiles={},
+    rank_cohort=True,
     add_threshold=0.80,
     remove_threshold=0.35,
     remove_percentile=10,
     min_supporting_chunks=2,
-    top_k=100,
 )
 
 
@@ -168,42 +167,14 @@ def test_tag_remove_rule_a_low_score() -> None:
     assert actions[0]["reason"] == "low_score"
 
 
-def test_tag_remove_rule_b_absence_needs_deep_topk() -> None:
-    # Doc 7 carries the tag but is absent from results.
-    # top_k=100 ≥ 3×1 assigned → absence is evidence.
+def test_tag_without_a_score_is_never_flagged() -> None:
     actions = classify_tag_entity(
         doc_scores={},
         supporting_chunks={},
         assigned_doc_ids={7},
         **_TAG_DEFAULTS,
     )
-    assert [a["action"] for a in actions] == ["remove"]
-    assert actions[0]["reason"] == "absent"
-
-    # Shallow top_k: absence is "unknown", not evidence.
-    shallow = {**_TAG_DEFAULTS, "top_k": 2}
-    actions = classify_tag_entity(
-        doc_scores={},
-        supporting_chunks={},
-        assigned_doc_ids={7},
-        **shallow,
-    )
     assert actions == []
-
-
-def test_tag_remove_rule_c_cohort_bottom_despite_ok_score() -> None:
-    # Score 0.5 clears the absolute remove threshold, but the doc sits in the
-    # bottom 10% of its cohort → flagged via the percentile path (D-18 mitigation).
-    kwargs = {**_TAG_DEFAULTS, "cohort_percentiles": {7: 5.0}}
-    actions = classify_tag_entity(
-        doc_scores={7: 0.5},
-        supporting_chunks={},
-        assigned_doc_ids={7},
-        **kwargs,
-    )
-    assert [a["action"] for a in actions] == ["remove"]
-    assert actions[0]["reason"] == "cohort_bottom"
-    assert actions[0]["cohort_percentile"] == 5.0
 
 
 # ---------------------------------------------------------------------------
@@ -211,12 +182,11 @@ def test_tag_remove_rule_c_cohort_bottom_despite_ok_score() -> None:
 # ---------------------------------------------------------------------------
 
 _SV_DEFAULTS = dict(
-    cohort_percentiles={},
+    rank_cohort=True,
     add_threshold=0.80,
     remove_threshold=0.35,
     remove_percentile=10,
     min_supporting_chunks=2,
-    top_k=100,
 )
 
 
@@ -312,30 +282,26 @@ def test_is_dismissed_blocks_exact_action_and_replace_review_pair() -> None:
 # ---------------------------------------------------------------------------
 
 class FakeVectorStore:
-    """query_chunks_by_vector over canned per-entity results.
+    """Vector queries over canned per-entity results.
 
     Entity vectors are encoded as ``[float(entity_id)]`` so the store can look
-    up the right result set; ``entity_filter`` filters on chunk metadata the
-    same way Qdrant would (Chroma's tag_id limitation is emulated via the
-    ``supports_tag_filter`` flag).
+    up the right result set.
     """
 
-    def __init__(self, results_by_entity: dict[int, list[Candidate]], supports_tag_filter: bool = True) -> None:
-        self._results = results_by_entity
-        self._supports_tag_filter = supports_tag_filter
+    ranks_tag_cohorts = True
 
-    async def query_chunks_by_vector(self, vector, top_n_chunks, entity_filter=None):
-        results = list(self._results.get(int(vector[0]), []))
-        if entity_filter:
-            if "tag_id" in entity_filter:
-                if not self._supports_tag_filter:
-                    raise NotImplementedError("no tag filter")
-                tid = entity_filter["tag_id"]
-                results = [r for r in results if tid in json.loads(r.tag_ids_json)]
-            for key in ("correspondent", "document_type"):
-                if key in entity_filter:
-                    results = [r for r in results if getattr(r, key) == entity_filter[key]]
-        return results[:top_n_chunks]
+    def __init__(self, results_by_entity: dict[int, list[Candidate]]) -> None:
+        self._results = results_by_entity
+
+    async def query_chunks_by_vector(self, vector, top_n_chunks):
+        return list(self._results.get(int(vector[0]), []))[:top_n_chunks]
+
+    async def best_chunks_by_vector(self, vector, document_ids):
+        best: dict[int, Candidate] = {}
+        for hit in sorted(self._results.get(int(vector[0]), []), key=lambda r: -r.score):
+            if hit.document_id in document_ids:
+                best.setdefault(hit.document_id, hit)
+        return list(best.values())
 
 
 def _chunk(doc_id: int, score: float, *, title: str = "", tag_ids: list[int] | None = None,

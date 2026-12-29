@@ -132,20 +132,19 @@ class VectorStore(Protocol):
         score is below it."""
         ...
 
-    async def query_chunks_by_vector(
-        self,
-        vector: list[float],
-        top_n_chunks: int,
-        entity_filter: dict | None = None,
-    ) -> list[Candidate]:
-        """Like query_chunks() but takes a precomputed vector — no embed call.
+    async def query_chunks_by_vector(self, vector: list[float], top_n_chunks: int) -> list[Candidate]:
+        """Like query_chunks() but takes a precomputed vector — no embed call,
+        no rerank and no min score (grooming scan; Bedrock KB cannot do it)."""
+        ...
 
-        No rerank and no min score. ``entity_filter`` restricts results to chunks
-        carrying a given entity (cohort scoring for the grooming scan), e.g.
-        ``{"correspondent": "Telekom"}`` or ``{"tag_id": 12}``. Backends that
-        cannot express a given filter raise ``NotImplementedError`` for that
-        filter (Chroma cannot filter on tag_id; Bedrock KB supports no vector
-        queries at all)."""
+    async def best_chunks_by_vector(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:
+        """The best chunk of each of these documents, scored like
+        query_chunks_by_vector(). Exact; documents without chunks are missing."""
+        ...
+
+    @property
+    def ranks_tag_cohorts(self) -> bool:
+        """Whether the grooming scan applies the cohort rule to tags (D-66)."""
         ...
 
     async def count(self) -> int:

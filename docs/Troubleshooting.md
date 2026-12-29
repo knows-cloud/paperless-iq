@@ -147,6 +147,7 @@ Common issues:
 - Lower `grooming_add_threshold` (default 0.80) — require higher similarity before suggesting an addition
 - Lower `grooming_scan_top_k` (default 100) — fewer candidates per entity
 - Lower `grooming_max_suggestions_per_scan` (default 50) — hard cap per run
+- Lower `grooming_remove_percentile` (default 10) — fewer removals of weak fits; 0 switches that rule off
 - Use **Dry run** first to preview scores before running a real scan
 
 **Too few:**

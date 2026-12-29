@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 # The head of a document carries sender and subject; only these chunks look for similar ones (D-45).
 _QUERY_HEAD_CHUNKS = 3
+# Documents per backend request when the grooming scan scores a cohort (D-66).
+_SCORE_BATCH_DOCS = 200
 
 PAPERLESS_URL = os.getenv("PAPERLESS_URL", "http://localhost:8000")
 
@@ -282,7 +284,7 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     """Shared embedding and retrieval pipeline for stores that embed via an
     ``LLMProvider``.
 
-    Subclasses implement ``_search`` (fetch candidates) and the writes, and set
+    Subclasses implement ``_search`` (fetch candidates), ``_best_chunks`` and the writes, and set
     ``_llm``, ``_embed_concurrency``, ``_embed_batch_size``, ``_embed_sem``,
     ``_reranker``, ``_rerank_top_k``, ``_min_score``,
     ``_overfetch_multiplier``, ``_chunk_size``, ``_chunk_overlap`` and
@@ -301,6 +303,12 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
     _chunk_size: int
     _chunk_overlap: int
     _chunk_strategy: str
+    # Whether the grooming scan compares the documents of a tag with each other (D-66).
+    ranks_tag_cohorts: bool = True
+
+    async def _best_chunks(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:
+        """The best chunk of each of these documents, by exact search."""
+        raise NotImplementedError
 
     async def _search(
         self,
@@ -405,15 +413,17 @@ class _EmbeddingBackedStore:  # pyright: ignore[reportUnusedClass]  # used by si
         adds the neighbouring text (D-60)."""
         return hits
 
-    async def query_chunks_by_vector(
-        self,
-        vector: list[float],
-        top_n_chunks: int,
-        entity_filter: dict[str, Any] | None = None,
-    ) -> list[Candidate]:
+    async def query_chunks_by_vector(self, vector: list[float], top_n_chunks: int) -> list[Candidate]:
         """Vector-input chunk query for the grooming scan — no embed, no rerank,
         no min score (scan thresholds need raw cosine-derived scores)."""
-        return await self._search(vector, top_n_chunks, entity_filter=entity_filter)
+        return await self._search(vector, top_n_chunks)
+
+    async def best_chunks_by_vector(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:
+        """The best chunk of each of these documents, scored like ``query_chunks_by_vector``."""
+        best: list[Candidate] = []
+        for start in range(0, len(document_ids), _SCORE_BATCH_DOCS):
+            best += await self._best_chunks(vector, document_ids[start : start + _SCORE_BATCH_DOCS])
+        return best
 
     async def query_similar_metadata(
         self,

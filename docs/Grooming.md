@@ -75,11 +75,18 @@ The mismatch scan checks your document archive for:
 
 ### How the scan decides
 
-For each entity, its description vector is used to find the most similar document chunks (`grooming_scan_top_k`, default 100). Documents are scored by how closely their content matches the entity's description.
+A document's score is how closely its best passage matches the entity's description. To find documents to **add**, the scan looks at the most similar chunks of the whole archive (`grooming_scan_top_k`, default 100). Documents that already carry the entity are all scored, however many there are. A document that is not indexed has no score and is never flagged.
 
 **Add suggestion:** a document scores above `grooming_add_threshold` (default 0.80) and is supported by at least `grooming_min_supporting_chunks` chunks (default 2), but doesn't already have the entity.
 
-**Remove suggestion:** a document currently has the entity but scores below `grooming_remove_threshold` (default 0.35), or falls in the bottom `grooming_remove_percentile`% of its entity's cohort.
+**Remove suggestion:** a document currently has the entity and either
+
+- scores below `grooming_remove_threshold` (default 0.35), or
+- is in the bottom `grooming_remove_percentile`% (default 10) of its *cohort* — all documents with this entity — **and** scores clearly below the rest of it. If all documents of a tag fit about equally well, nothing is suggested. This needs at least 10 documents; a percentile of `0` switches the rule off.
+
+For correspondents and document types the same test leads to a **replace** or **needs decision** suggestion.
+
+A tag is never suggested for removal when its name is a whole word of the document's correspondent (tag `Office`, correspondent `Office for Social Affairs`). Parts of compound words do not count.
 
 **Hysteresis:** the add and remove thresholds must be separated (the validator enforces `add > remove`). The gap between them is a "don't touch" zone that prevents the same document from flip-flopping between add and remove suggestions.
 
@@ -107,8 +114,8 @@ When you reject a grooming suggestion, the dismissal is recorded permanently —
 
 The mismatch scan requires vector similarity queries:
 
-- **Qdrant backend:** full support, including cohort-percentile scoring for tag removal
-- **ChromaDB backend:** full support for correspondent and document type cohort scoring; tag cohort scoring falls back to the absolute-threshold rule only
+- **Qdrant backend:** full support, including the cohort rule for tag removal
+- **ChromaDB backend:** full support for correspondents and document types; tags are only removed below the absolute threshold
 - **Bedrock KB backend:** the scan is disabled on Bedrock KB (no filterable vector queries)
 
 For the most complete scan results, use the Qdrant backend.

@@ -18,6 +18,7 @@ from backend.vectors.base import (
 )
 from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, _chunk  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.vectors.neighbours import merge_passages, neighbour_keys
+from backend.vectors.qdrant_scores import scores_of
 
 if TYPE_CHECKING:
     from qdrant_client import models
@@ -313,8 +314,6 @@ class QdrantVectorStore(_EmbeddingBackedStore):
 
         must: list[models.Condition] = []
         if entity_filter:
-            if "tag_id" in entity_filter:
-                must.append(match("tag_ids", int(entity_filter["tag_id"])))
             must.extend(
                 match(key, entity_filter[key])
                 for key in ("correspondent", "document_type")
@@ -383,7 +382,7 @@ class QdrantVectorStore(_EmbeddingBackedStore):
         dense_scores: dict[Any, float] | None = None
         if fused_text is not None and self._min_score > 0 and self._reranker is None and res.points:
             # Fusion returns no similarities; ask for those of exactly these points.
-            exact = await self._scores_of("dense", dense, [p.id for p in res.points])
+            exact = await scores_of(self._client, self._collection, "dense", dense, [p.id for p in res.points])
             dense_scores = {point_id: self._norm_score(score) for point_id, score in exact.items()}
 
         candidates: list[Candidate] = []
@@ -399,28 +398,15 @@ class QdrantVectorStore(_EmbeddingBackedStore):
             ))
         return candidates
 
-    async def _scores_of(self, using: str, vector: Any, ids: list[Any]) -> dict[Any, float]:
-        """Raw score of exactly the points ``ids`` against ``vector``, by point id."""
-        from qdrant_client import models
-
-        res = await self._client.query_points(
-            collection_name=self._collection,
-            query=vector,
-            using=using,
-            query_filter=models.Filter(must=[models.HasIdCondition(has_id=ids)]),
-            limit=len(ids),
-            with_payload=False,
-        )
-        return {p.id: p.score for p in res.points}
-
     async def _explain(self, text: str, candidates: list[Candidate]) -> list[Candidate]:
         """With hybrid search ``score`` only ranks: ask for both signals. A chunk
         that shares no word with ``text`` has no sparse score."""
         if not self._hybrid_search or not candidates:
             return await super()._explain(text, candidates)
         ids = [self._point_id(c.document_id, c.chunk_index) for c in candidates]
-        dense = await self._scores_of("dense", await self._embed(text, is_query=True), ids)
-        sparse = await self._scores_of("sparse", (await self._sparse_vectors([text]))[0], ids)
+        client, col = self._client, self._collection
+        dense = await scores_of(client, col, "dense", await self._embed(text, is_query=True), ids)
+        sparse = await scores_of(client, col, "sparse", (await self._sparse_vectors([text]))[0], ids)
         return [
             replace(
                 c,
@@ -428,6 +414,23 @@ class QdrantVectorStore(_EmbeddingBackedStore):
                 sparse_score=sparse.get(point_id),
             )
             for c, point_id in zip(candidates, ids)
+        ]
+
+    async def _best_chunks(self, vector: list[float], document_ids: list[int]) -> list[Candidate]:
+        if not await self._collection_present():
+            return []
+        from backend.vectors import qdrant_cohort  # imports qdrant_client, like the lazy imports here
+
+        using = "dense" if self._hybrid_search else None
+        hits = await qdrant_cohort.best_chunks(self._client, self._collection, using, vector, document_ids)
+        return [
+            Candidate.from_payload(
+                payload,
+                document_id=payload.get("document_id", 0),
+                passage=payload.get("passage", ""),
+                score=self._norm_score(similarity),
+            )
+            for payload, similarity in hits
         ]
 
     async def with_neighbours(self, hits: list[Candidate]) -> list[Candidate]:

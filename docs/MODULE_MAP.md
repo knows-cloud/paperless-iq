@@ -358,7 +358,13 @@ Lines: 41. Public: `mount_frontend()`
 
 Library grooming service — dedup, descriptions, entity embedding, scan.
 
-Lines: 1314. Public: `compute_cohort_percentiles()`, `classify_tag_entity()`, `classify_single_valued_entity()`, `GroomingService`
+Lines: 1265. Public: `classify_tag_entity()`, `classify_single_valued_entity()`, `GroomingService`
+
+## `backend/grooming_cohort.py`
+
+Which assigned documents the grooming scan flags for an entity (D-66). Pure functions.
+
+Lines: 67. Public: `compute_cohort_percentiles()`, `cohort_outliers()`, `cohort_mismatches()`
 
 ## `backend/inbox_monitor.py`
 
@@ -412,7 +418,7 @@ Lines: 491. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, 
 
 The one way to compare entity names, for the creation policy and grooming (D-49).
 
-Lines: 113. Public: `normalise_name()`, `name_similarity()`, `same_ignoring_case()`, `resolve_to_existing()`
+Lines: 126. Public: `normalise_name()`, `name_similarity()`, `is_whole_word_of()`, `same_ignoring_case()`, `resolve_to_existing()`
 
 ## `backend/ollama_queue.py`
 
@@ -460,7 +466,7 @@ Lines: 103. Public: `is_admin()`, `require_perm()`
 
 Protocol definitions for LLM providers and vector stores.
 
-Lines: 180. Public: `LLMProvider`, `Reranker`, `VectorStore`
+Lines: 179. Public: `LLMProvider`, `Reranker`, `VectorStore`
 
 ## `backend/provider_registry.py`
 
@@ -628,7 +634,7 @@ Lines: 22. Public: none
 
 Helpers shared by the vector store backends.
 
-Lines: 534. Public: `Candidate`, `SearchTrace`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
+Lines: 544. Public: `Candidate`, `SearchTrace`, `SimilarDocument`, `location_date_meta()`, `format_passage_header()`
 
 ## `backend/vectors/bedrock_kb.py`
 
@@ -640,7 +646,7 @@ Lines: 75. Public: `BedrockKnowledgeBaseStore`
 
 Local ChromaDB vector store.
 
-Lines: 337. Public: `ChromaVectorStore`
+Lines: 369. Public: `ChromaVectorStore`
 
 ## `backend/vectors/chunking.py`
 
@@ -658,7 +664,19 @@ Lines: 47. Public: `neighbour_keys()`, `merge_passages()`
 
 Qdrant vector store.
 
-Lines: 597. Public: `QdrantVectorStore`
+Lines: 600. Public: `QdrantVectorStore`
+
+## `backend/vectors/qdrant_cohort.py`
+
+Exact best chunk per document on Qdrant, for the grooming scan (D-66).
+
+Lines: 44. Public: `best_chunks()`
+
+## `backend/vectors/qdrant_scores.py`
+
+Score of given Qdrant points against one vector, for searches that return no such score.
+
+Lines: 25. Public: `scores_of()`
 
 ## `backend/vectors/sparse_language.py`
 
