@@ -18,6 +18,9 @@ DATABASE_URL = os.getenv(
     "sqlite+aiosqlite:///./data/paperless_iq.db",
 )
 
+# Where the installation keeps its files: beside the SQLite database (/data in the container).
+DATA_DIR = Path(DATABASE_URL.split("///")[-1]).parent if "sqlite" in DATABASE_URL else Path("/data")
+
 # Ensure the SQLite parent directory exists before creating the engine
 if "sqlite" in DATABASE_URL:
     _db_path = DATABASE_URL.split("///")[-1]

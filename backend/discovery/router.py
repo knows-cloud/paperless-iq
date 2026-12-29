@@ -14,8 +14,9 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import uuid4
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 from sqlalchemy import update as sa_update
@@ -31,6 +32,7 @@ from backend.discovery.service import (
     rewrite_question,
     search_filter,
 )
+from backend.eval.cases import CASES_FILE, CasesFileFullError, EvalCase, HistoryTurn, append_case
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
 from backend.provider_registry import (
     _llm_provider,  # pyright: ignore[reportPrivateUsage]  # package-internal
@@ -53,6 +55,16 @@ class DiscoverBody(BaseModel):
     # Inline history fallback (Phase 1).  Used when session_id is absent.
     # Capped server-side to the last 8 entries (4 Q&A pairs).
     history: list[dict[str, str]] = []
+
+
+class FeedbackBody(BaseModel):
+    """A rated answer: the question and the documents that hold its answer."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    question: str = Field(min_length=1, max_length=4000)
+    expected_doc_ids: list[PositiveInt] = Field(min_length=1, max_length=20)
+    history: list[HistoryTurn] = Field([], max_length=_DISCOVER_VERBATIM_WINDOW)
 
 
 class MemoryUpdateBody(BaseModel):
@@ -461,5 +473,37 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             "question": body.question,
             "session_id": session_id,
         }
+
+    # ---------------------------------------------------------------------------
+    # Answer feedback → retrieval eval cases (D-64)
+    # ---------------------------------------------------------------------------
+
+    @router.post("/api/discover/feedback", tags=["search"],
+                 dependencies=[Depends(require_perm("can_discover"))])
+    async def add_feedback(body: FeedbackBody, request: Request) -> dict[str, bool]:
+        """Append the rated answer to the cases file of the retrieval eval."""
+        paperless = get_app_state(request.app).paperless_client
+        if paperless is None:
+            raise HTTPException(status_code=503, detail="Paperless NGX not configured.")
+        doc_ids = list(dict.fromkeys(body.expected_doc_ids))
+        for doc_id in doc_ids:  # a wrong ID would count as a miss in every later eval run
+            try:
+                await paperless.get_document(doc_id)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
+                    raise HTTPException(status_code=422, detail=f"Document {doc_id} does not exist.") from exc
+                raise HTTPException(status_code=502, detail="Paperless NGX request failed") from exc
+            except httpx.HTTPError as exc:
+                raise HTTPException(status_code=502, detail="Paperless NGX request failed") from exc
+
+        case = EvalCase(question=body.question, expected_doc_ids=doc_ids, history=body.history)
+        try:
+            append_case(CASES_FILE, case)
+        except CasesFileFullError as exc:
+            raise HTTPException(status_code=507, detail="The eval cases file is full.") from exc
+        except OSError as exc:
+            logger.exception("Discovery: could not write the eval cases file")
+            raise HTTPException(status_code=500, detail="Could not write the eval cases file.") from exc
+        return {"saved": True}
 
     return router

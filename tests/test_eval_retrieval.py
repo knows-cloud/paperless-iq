@@ -14,7 +14,8 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import backend.eval.__main__ as cli
-from backend.eval.retrieval import CaseResult, _cites_expected, load_cases, summarize
+from backend.eval.cases import load_cases
+from backend.eval.retrieval import CaseResult, _cites_expected, summarize
 from backend.orm_models import ConversationSessionORM
 from backend.vectors import ChromaVectorStore
 

@@ -8,38 +8,20 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Sequence
-from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 import httpx
 from fastapi import FastAPI
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
+from pydantic import BaseModel
 
 from backend.app_state import get_app_state
 from backend.discovery.router import make_router
+from backend.eval.cases import EvalCase
 from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import LLMProvider, VectorStore
 from backend.provider_registry import ProviderRegistry
 
 logger = logging.getLogger(__name__)
-
-
-class HistoryTurn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    role: Literal["user", "assistant"]
-    content: str
-
-
-class EvalCase(BaseModel):
-    """One line of the cases file."""
-
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    question: str = Field(min_length=1)
-    expected_doc_ids: list[PositiveInt] = Field(min_length=1)
-    expected_phrase: str | None = Field(default=None, min_length=1)
-    history: list[HistoryTurn] = []
 
 
 class CaseResult(BaseModel):
@@ -51,20 +33,6 @@ class CaseResult(BaseModel):
     correct_citation: bool = False
     answer: str = ""
     error: str | None = None
-
-
-def load_cases(path: Path) -> list[EvalCase]:
-    cases: list[EvalCase] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            cases.append(EvalCase.model_validate_json(line))
-        except ValidationError as exc:
-            raise ValueError(f"{path}:{number}: {exc}") from exc
-    if not cases:
-        raise ValueError(f"{path}: no cases")
-    return cases
 
 
 class _RecordingProvider:

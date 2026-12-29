@@ -8,6 +8,7 @@ General rules: root `CLAUDE.md`.
   expiry uses the latter), `context.py` picks the passages of an answer (D-61), `citations.py`
   labels them and checks the answer's citations (D-62), `prompts.py` the prompts.
 - Every route depends on `require_perm("can_discover")`.
+- `POST /api/discover/feedback` writes retrieval eval cases through `eval/cases.py` (D-64).
 - CRUD routes take `Depends(get_session)`. `discover` and `delete_discover_session` use
   `AsyncSessionLocal()`, a known exception to D-05; don't copy it.
 - `sources` is built in citation order: `[1a]` in the answer is passage `a` of `sources[0]`.

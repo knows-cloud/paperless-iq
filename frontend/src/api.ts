@@ -523,6 +523,16 @@ export const api = {
       "/discover", { method: "POST", body: JSON.stringify({ question, session_id: sessionId, history }) }
     ),
 
+  /** Adds a rated answer to the retrieval eval set. */
+  addDiscoveryFeedback: (
+    question: string,
+    expectedDocIds: number[],
+    history: Array<{ role: string; content: string }>,
+  ) =>
+    request<{ saved: boolean }>(
+      "/discover/feedback", { method: "POST", body: JSON.stringify({ question, expected_doc_ids: expectedDocIds, history }) }
+    ),
+
   analyze: (documentId: number, overrides?: Record<string, unknown>) =>
     request<MetadataSuggestionResponse>("/analyze", { method: "POST", body: JSON.stringify({ document_id: documentId, ...overrides }) }),
 
