@@ -9,6 +9,7 @@ import { api } from "../api";
 import { useTranslation } from "react-i18next";
 import { MarkdownText, Source } from "../components/MarkdownText";
 import { SourceCard } from "../components/SourceCard";
+import { SourcePills } from "../components/SourcePills";
 
 interface Message {
   role: "user" | "assistant";
@@ -273,33 +274,7 @@ export default function DiscoveryPage() {
 
                       {/* Source reference pills below the bubble */}
                       {msg.sources && msg.sources.length > 0 && (
-                        <Group gap={4} mt={4} pl={2}>
-                          <Text size="xs" c="dimmed">
-                            {msg.sources.length === 1
-                              ? t("discovery.oneSource")
-                              : t("discovery.sourceCount", { count: String(msg.sources.length) })} →
-                          </Text>
-                          {msg.sources.map((src, j) => (
-                            <Box
-                              key={j}
-                              component="button"
-                              type="button"
-                              title={`${src.title || `#${src.document_id}`} (ID ${src.document_id})${src.cited ? "" : ` – ${t("discovery.notCited")}`}`}
-                              onClick={() => scrollToSource(j + 1)}
-                              style={{
-                                display: "inline-flex", alignItems: "center", justifyContent: "center",
-                                width: 18, height: 18, borderRadius: "50%",
-                                background: src.cited ? "var(--mantine-color-teal-6)" : "var(--mantine-color-gray-5)",
-                                color: "white",
-                                fontSize: "0.6rem", fontWeight: 700,
-                                border: "none", cursor: "pointer",
-                                lineHeight: 1,
-                              }}
-                            >
-                              {j + 1}
-                            </Box>
-                          ))}
-                        </Group>
+                        <SourcePills sources={msg.sources} onSelect={scrollToSource} />
                       )}
                     </Box>
                   )}

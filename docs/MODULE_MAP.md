@@ -142,13 +142,19 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 196. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+Lines: 197. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+
+## `backend/eval/cases.py`
+
+The cases file of the retrieval eval: its format and its reader.
+
+Lines: 40. Public: `HistoryTurn`, `EvalCase`, `load_cases()`
 
 ## `backend/eval/retrieval.py`
 
 Discovery retrieval evaluation: send cases through ``POST /api/discover`` and score them (D-43).
 
-Lines: 230. Public: `HistoryTurn`, `EvalCase`, `CaseResult`, `load_cases()`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
+Lines: 198. Public: `CaseResult`, `run_cases()`, `cutoffs()`, `summarize()`, `format_table()`
 
 ## `backend/eval/suggestions.py`
 

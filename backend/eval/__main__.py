@@ -15,7 +15,8 @@ from pathlib import Path
 import httpx
 
 from backend.eval import suggestions
-from backend.eval.retrieval import format_table, load_cases, run_cases, summarize
+from backend.eval.cases import load_cases
+from backend.eval.retrieval import format_table, run_cases, summarize
 from backend.keystore import get_machine_key
 from backend.protocols import LLMProvider, VectorStore
 from backend.provider_registry import (
