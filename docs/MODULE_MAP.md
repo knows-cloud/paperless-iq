@@ -40,7 +40,7 @@ Lines: 70. Public: `AppState`, `get_app_state()`
 
 Approval queue service for Paperless IQ.
 
-Lines: 756. Public: `creation_policy_map()`, `ApprovalQueueService`
+Lines: 590. Public: `creation_policy_map()`, `ApprovalQueueService`
 
 ## `backend/audit_log.py`
 
@@ -65,6 +65,12 @@ Lines: 25. Public: `spawn()`
 The "Current metadata already on this document" prompt section.
 
 Lines: 63. Public: `current_metadata_section()`
+
+## `backend/custom_field_values.py`
+
+Convert custom field names and values into the Paperless NGX patch format.
+
+Lines: 183. Public: `resolve_custom_fields()`
 
 ## `backend/database.py`
 

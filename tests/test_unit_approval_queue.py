@@ -30,6 +30,7 @@ from backend.approval_queue import (
     _may_create,
     creation_policy_map,
 )
+from backend.custom_field_values import resolve_custom_fields
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import Base
 from backend.paperless_client import PaperlessNGXClient
@@ -419,9 +420,7 @@ _SELECT_FIELD_DEFS = [
 
 
 @pytest.mark.asyncio
-async def test_resolve_custom_fields_select_label_and_id_matching(
-    session: AsyncSession,
-) -> None:
+async def test_resolve_custom_fields_select_label_and_id_matching() -> None:
     """A registered label, a differently-cased label, and a raw option ID must
     all resolve to the same Paperless NGX option ID; an unmatched value
     resolves to null rather than being silently dropped.
@@ -431,34 +430,32 @@ async def test_resolve_custom_fields_select_label_and_id_matching(
     resolver matched case-sensitively — so the dropdown showed no value while
     approval still wrote the wrong (or a stale) option ID underneath it.
     """
-    svc = ApprovalQueueService(session, None)
     client = _custom_fields_client(_SELECT_FIELD_DEFS)
 
-    exact_label = await svc._resolve_custom_fields(client, {"Priority": "Urgent"})
+    exact_label = await resolve_custom_fields(client, {"Priority": "Urgent"})
     assert exact_label == [{"field": 7, "value": "opt-1"}]
 
-    cased_label = await svc._resolve_custom_fields(client, {"Priority": "urgent"})
+    cased_label = await resolve_custom_fields(client, {"Priority": "urgent"})
     assert cased_label == [{"field": 7, "value": "opt-1"}]
 
-    raw_option_id = await svc._resolve_custom_fields(client, {"Priority": "opt-2"})
+    raw_option_id = await resolve_custom_fields(client, {"Priority": "opt-2"})
     assert raw_option_id == [{"field": 7, "value": "opt-2"}]
 
-    unmatched = await svc._resolve_custom_fields(client, {"Priority": "bogus"})
+    unmatched = await resolve_custom_fields(client, {"Priority": "bogus"})
     assert unmatched == [{"field": 7, "value": None}]
 
 
 @pytest.mark.asyncio
 async def test_resolve_custom_fields_does_not_log_document_value(
-    session: AsyncSession, caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """An unresolved select value must not be logged — it is document-derived
     and can contain PII (account numbers, tax IDs, patient references).
     """
-    svc = ApprovalQueueService(session, None)
     client = _custom_fields_client(_SELECT_FIELD_DEFS)
 
     secret_value = "patient-ref-12345"
     with caplog.at_level("WARNING"):
-        await svc._resolve_custom_fields(client, {"Priority": secret_value})
+        await resolve_custom_fields(client, {"Priority": secret_value})
 
     assert secret_value not in caplog.text
