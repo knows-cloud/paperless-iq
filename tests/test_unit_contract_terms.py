@@ -293,6 +293,65 @@ def test_an_open_ended_contract_without_a_date_has_no_end() -> None:
     assert terms[fields.CONTRACT_END] == ABSENT
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Frist von drei Monaten oder eines Monats",
+        "Frist von drei Monaten bzw. eines Monats",
+        "Frist von drei Monaten, nach Ablauf der Mindestlaufzeit eines Monats",
+        "Frist von sechs Monaten, für Verbraucher eines Monats",
+        "3 Monate, danach monatlich",
+        "3 Monate, danach 1 Kalendermonat",
+        "3 Monate, danach ein Quartal",
+    ],
+)
+def test_a_second_period_in_the_quote_is_uncertain(text: str) -> None:
+    assert map_notice_period(text) is None
+    assert _decide(text, notice=(text, text))[fields.NOTICE_PERIOD] == UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "31.12.2027 oder am 30.06.28",
+        "31.12.2027 bzw. 3l.12.2028",
+        "31.12.2027 oder 30.06. des Folgejahres",
+    ],
+)
+def test_a_second_date_in_the_quote_is_uncertain(text: str) -> None:
+    assert map_end_date(text) is None
+    assert _decide(text, end=(text, text))[fields.CONTRACT_END] == UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    ("text", "cut"),
+    [
+        ("Der Vertrag wird nicht auf unbestimmte Zeit geschlossen", "auf unbestimmte Zeit"),
+        ("Der Vertrag ist nicht mehr unbefristet", "unbefristet"),
+        ("Es wird kein Vertrag auf unbestimmte Zeit geschlossen", "auf unbestimmte Zeit"),
+        ("Dies ist keine unbefristet laufende Police", "unbefristet"),
+        ("Unbefristet ist der Vertrag nicht.", "Unbefristet"),
+    ],
+)
+def test_a_negated_open_end_is_uncertain(text: str, cut: str) -> None:
+    assert map_renewal(text) is None
+    for quote in (text, cut):
+        terms = _decide(text, end=("", text), renewal=("unbefristet", quote))
+        assert terms[fields.RENEWAL] == terms[fields.CONTRACT_END] == UNCERTAIN
+
+
+@pytest.mark.parametrize("word", ["nach Ablauf der Mindestlaufzeit", "sonst", "ansonsten", "dann"])
+def test_a_later_period_after_the_quote_is_uncertain(word: str) -> None:
+    text = f"Die Kündigungsfrist beträgt 3 Monate, {word} 1 Monat."
+    assert _decide(text, notice=("3 Monate", "3 Monate"))[fields.NOTICE_PERIOD] == UNCERTAIN
+
+
+def test_a_start_date_does_not_give_an_open_ended_contract_an_end() -> None:
+    text = "Das Mietverhältnis beginnt am 01.09.2027 und ist unbefristet."
+    terms = _decide(text, end=("", text), renewal=("unbefristet", text))
+    assert terms[fields.CONTRACT_END] == ABSENT
+
+
 def test_the_contract_number_is_returned_as_printed() -> None:
     terms = _decide("Nr. AB-12345", number=("ab-12345", "nr. ab-12345"))
     assert terms[fields.CONTRACT_NUMBER] == Term("value", "AB-12345")

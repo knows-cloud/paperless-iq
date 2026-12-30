@@ -82,7 +82,7 @@ Lines: 30. Public: none
 
 The certainty gate: what the model read becomes a value only if the text proves it (D-67).
 
-Lines: 306. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
+Lines: 338. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
 
 ## `backend/current_metadata.py`
 

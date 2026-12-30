@@ -38,16 +38,19 @@ A value counts only if all of these hold:
 4. value and quote map to the same single option;
 5. the sentence around the quote does not say otherwise. For Vertragsende and `endet
    automatisch` the whole sentence must map to the same value. For periods this is checked when
-   the sentence offers an alternative ("oder", "bzw.", "danach", "3 bis 6", …).
+   the sentence offers an alternative ("oder", "bzw.", "danach", "sonst 1 Monat", "3 bis 6", …).
+   For `unbefristet` the sentence must not negate it ("nicht mehr unbefristet").
 
 Per field:
 
 - **Periods** map only if they are equal: "drei Monate" → `3 Monate`, "ein Jahr" → `12 Monate`,
   "zwei Wochen" → `14 Tage`. "6 Wochen", "4 Wochen", "30 Tage", two periods or a range are
-  uncertain. So is a point in time such as "zum 15. eines Monats".
-- **Vertragsende** needs one stated, complete date (day, month, four-digit year). A start date
-  is not an end. A date before today is uncertain and is never rolled forward by the renewal
-  period; a duration ("24 Monate Mindestlaufzeit") is never turned into a date. An open-ended
+  uncertain, also when the second one is "danach monatlich" or "ein Quartal". So is a point in
+  time such as "zum 15. eines Monats".
+- **Vertragsende** needs one stated, complete date (day, month, four-digit year). Anything else
+  date-like next to it (a two-digit year, a year on its own, a month name, "oder") makes it
+  uncertain. A start date is not an end. A date before today is uncertain and is never rolled
+  forward by the renewal period; a duration ("24 Monate Mindestlaufzeit") is never turned into a date. An open-ended
   contract (`unbefristet`) that was not cancelled has no end date: absent if none is stated,
   uncertain if one is.
 - **Verlängerung** is `endet automatisch` only for wording that says so; "läuft automatisch

@@ -64,13 +64,21 @@ _TWO_NUMBERS = re.compile(
     rf"(?:(?<!\w){_NUMBER}\s*(?:bis|oder|-|\u2013|/)\s*(?:zu )?{_NUMBER}|\d\s+\d{{1,3}})\s*-?\s*{_UNIT}"
 )
 # "zum Ende eines Monats", "zum 15. eines Monats": when a notice takes effect, not how long it
-# is. "eines Monats" is a length only on its own or after one of the words excluded here.
+# is. Everywhere else "eines Monats" is a length.
 _TARGET = re.compile(
-    r"(?<!\w)(?!(?:innerhalb|binnen|von|dauer|laufzeit|\w*frist)\b)\S+ "
-    r"(?:eines|des|jedes) (?:jeden |laufenden )?\w*(?:monats|jahres)\b"
+    r"\b(?:zum|zur|am|vor) (?:[^\s,;]+ ){1,2}(?:eines|des|jedes) "
+    r"(?:jeden |laufenden |jeweiligen )?\w*(?:monats|jahres|quartals)\b"
 )
-# A unit that no period accounts for, e.g. "fünfundvierzig Tage" or "10 Werktage".
-_STRAY_UNIT = re.compile(rf"(?<!\w)(?:(?:werk|arbeits|bank)tag(?:e[ns]?|s)?|{_NOUN})(?!\w)")
+# A unit that no period accounts for, e.g. "fünfundvierzig Tage", "10 Werktage", "ein Quartal".
+_STRAY_UNIT = re.compile(
+    r"(?<!\w)(?:(?:(?:werk|arbeits|bank)tag|kalendermonat|(?:viertel|halb)jahr|quartal)(?:e[ns]?|s)?"
+    rf"|{_NOUN})(?!\w)"
+)
+# A second period without a number, "danach monatlich". Renewal reads these as options instead.
+_ADVERB = re.compile(
+    r"\b(?:(?:taeg|woechent|monat|(?:viertel|halb)?jaehr)lich(?:e[nmrs]?)?"
+    r"|(?:tage|wochen|monats|quartals|jahres)weise)\b"
+)
 # Unit by its first two letters -> (base unit, factor): 1 Jahr = 12 months, 2 Wochen = 14 days.
 _BASE = {"ta": ("days", 1), "ka": ("days", 1), "wo": ("days", 7), "mo": ("months", 1), "ja": ("months", 12)}
 
@@ -87,10 +95,16 @@ _RENEWAL = {
     ("months", 24): fields.RENEWAL_24_MONTHS,
     ("months", 1): fields.RENEWAL_MONTHLY,
 }
+_OPEN_ENDED = r"\b(?:unbefristet|unbestimmte (?:zeit|dauer|laufzeit))\b"
+# The negation can stand words before ("nicht mehr unbefristet") or end the clause after it.
+_NEGATED_OPEN_END = re.compile(
+    rf"\b(?:nicht|kein\w*|nie|weder)\b[^,;.]*{_OPEN_ENDED}"
+    rf"|{_OPEN_ENDED}[^,;.]*\b(?:nicht|keineswegs)(?=\s*(?:[,;.!]|$))"
+)
 _RENEWAL_WORDS = {
     fields.RENEWAL_MONTHLY: r"\bmonatlich\b(?! kuendbar)",
     fields.RENEWAL_12_MONTHS: r"\bjaehrlich\b",
-    fields.RENEWAL_OPEN_ENDED: r"(?<!nicht )\b(?:unbefristet\b|unbestimmte (?:zeit|dauer|laufzeit)\b)",
+    fields.RENEWAL_OPEN_ENDED: _OPEN_ENDED,
     fields.RENEWAL_ENDS: (
         r"\bendet\b(?:(?!verlaenger|nicht|kein|\bund\b)[^,;]){0,60}?\bautomatisch\b"
         r"|\blaeuft\b(?:(?!verlaenger|nicht|kein|\bund\b)[^,;]){0,60}?\bautomatisch aus\b"
@@ -128,6 +142,13 @@ _DATE = re.compile(
     rf"|(?P<day>\d{{1,2}})(?:\.(?P<month>\d{{1,2}})\.|\.? (?P<name>{'|'.join(_MONTHS)}) )(?P<year>\d{{4}}))"
     r"(?!\w|[.,/]\d)"
 )
+# Left after the readable dates: a second or unread one ("30.06.28", "3l.12.2028", "2028"),
+# or a word that announces one.
+_UNREAD_DATE = re.compile(
+    r"(?<![\w.])(?=[oli .]{0,3}\d)[\doli]{1,2} ?\. ?[\doli]{1,2} ?\."
+    r"|\d{1,2}[/-]\d{1,2}[/-]\d{2}|\d{1,2}/\d{4}|(?<![\w/-])(?:19|20)\d\d(?![\w/-])"
+    rf"|\b(?:{'|'.join(_MONTHS)}|folgejahr\w*|folgemonat\w*|oder|bzw|beziehungsweise|alternativ|wahlweise)\b"
+)
 _STARTS = re.compile(r"\b(?:ab|seit|vom|von|\w*beginnt?)\b[\s:]*(?:(?:dem|den|am) )?$")
 _RANGE = re.compile(r"\s*(?:bis|-|\u2013|\u2014)\s*(?:zum )?")
 # Sentence ends (not "30. Juni" or "bzw."), blank lines and "Label:" lines. Other line breaks
@@ -139,6 +160,8 @@ _SEGMENT_END = re.compile(
 # A sentence with one of these may name a second period besides the quoted one.
 _ALTERNATIVE = re.compile(
     r"\b(?:oder|bzw|beziehungsweise|danach|anschliessend|alternativ|je nach|ab dem|im ersten|spaeter)\b"
+    # Only right before a period: "sonst verlängert es sich jährlich" offers no second one.
+    rf"|\b(?:sonst|ansonsten|dann|nach ablauf(?: [^\s,;]+){{0,3}}?) (?:nur )?{_NUMBER}\s*-?\s*{_UNIT}"
     rf"|{_TWO_NUMBERS.pattern}|{_NOUN}\s*(?:bis|-|\u2013|/)\s*(?:zu )?{_NUMBER}(?!\w)"
 )
 
@@ -166,15 +189,18 @@ def _only(found: set[str | None]) -> str | None:
 
 def map_notice_period(text: str) -> str | None:
     """The notice option the text states; None unless it is exactly one."""
-    periods = _periods(_fold(text))
-    return None if periods is None else _only({_NOTICE.get(period) for period in periods})
+    folded = _fold(text)
+    periods = _periods(folded)
+    if periods is None or _ADVERB.search(folded):
+        return None
+    return _only({_NOTICE.get(period) for period in periods})
 
 
 def map_renewal(text: str) -> str | None:
     """The renewal option the text states; None unless it is exactly one."""
     folded = _fold(text)
     periods = _periods(folded)
-    if periods is None:
+    if periods is None or _NEGATED_OPEN_END.search(folded):
         return None
     found = {_RENEWAL.get(period) for period in periods}
     found |= {option for option, words in _RENEWAL_WORDS.items() if re.search(words, folded)}
@@ -206,7 +232,7 @@ def map_end_date(text: str) -> str | None:
         except ValueError:
             return None
         found.add(day.isoformat())
-    return _only(found)
+    return None if _UNREAD_DATE.search(_DATE.sub(" ", folded)) else _only(found)
 
 
 def _passages(needle: str, text: str) -> list[str]:
@@ -227,7 +253,7 @@ def _passages(needle: str, text: str) -> list[str]:
                 around.append(segment)
             offset += len(segment) + 1
         passages.append(" ".join(around))
-    return passages
+    return list(dict.fromkeys(passages))
 
 
 def _gate(answer: Answer, text: str, derive: Callable[[Answer, list[str]], str | None]) -> Term:
@@ -255,6 +281,9 @@ def _stated(
         if not value or mapping(answer.quote) != value:
             return None
         strict = whole_sentence or value == fields.RENEWAL_ENDS
+        # A quote cut out of "nicht auf unbestimmte Zeit" says the opposite.
+        if value == fields.RENEWAL_OPEN_ENDED and any(_NEGATED_OPEN_END.search(_fold(p)) for p in passages):
+            return None
         if any(mapping(p) != value for p in passages if strict or _ALTERNATIVE.search(_fold(p))):
             return None
         return value
@@ -298,7 +327,10 @@ def decide(answers: dict[str, Answer], text: str, *, cancellation_confirmed: boo
     end = terms[fields.CONTRACT_END]
     open_ended = terms[fields.RENEWAL].value == fields.RENEWAL_OPEN_ENDED and not cancellation_confirmed
     stated = answers[fields.CONTRACT_END]
-    if open_ended and not any(c.isdigit() for c in stated.value + stated.quote):
+    quote = _fold(stated.quote)
+    # The start date of "beginnt am ... und ist unbefristet" states no end.
+    quote = _DATE.sub(lambda m: "" if _STARTS.search(quote[: m.start()]) else m[0], quote)
+    if open_ended and not any(c.isdigit() for c in stated.value + quote):
         terms[fields.CONTRACT_END] = ABSENT  # "unbefristet" quoted as the end is not an unclear date
     # A past end is never rolled forward; an open-ended contract has no end unless cancelled.
     elif end.value and (date.fromisoformat(end.value) < today or open_ended):
