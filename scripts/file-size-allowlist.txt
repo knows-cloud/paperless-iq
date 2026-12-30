@@ -7,7 +7,7 @@
 438 frontend/src/pages/DiscoveryPage.tsx
 735 frontend/src/pages/LibraryPage.tsx
 563 frontend/src/pages/QueuePage.tsx
-773 frontend/src/pages/SettingsPage.tsx
+734 frontend/src/pages/SettingsPage.tsx
 412 frontend/src/pages/firefly/AutomationTab.tsx
 597 frontend/src/pages/firefly/PlanningTab.tsx
 525 frontend/src/pages/firefly/ProposalsTab.tsx
