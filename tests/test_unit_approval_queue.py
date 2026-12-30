@@ -459,3 +459,89 @@ async def test_resolve_custom_fields_does_not_log_document_value(
         await resolve_custom_fields(client, {"Priority": secret_value})
 
     assert secret_value not in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# 11. an approval keeps the custom fields the suggestion does not name
+# ---------------------------------------------------------------------------
+
+_STORED_FIELDS = [{"field": 1, "value": "old"}, {"field": 7, "value": "opt-2"}]
+
+
+def _document_client(
+    document: httpx.Response, requests: list[httpx.Request]
+) -> PaperlessNGXClient:
+    """A client with the fields "Reference" (1) and "Priority" (7); records every request."""
+    defs = [{"id": 1, "name": "Reference", "data_type": "string"}, *_SELECT_FIELD_DEFS]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "PATCH":
+            return httpx.Response(200, json={})
+        if "/api/documents/" in request.url.path:
+            return document
+        return httpx.Response(200, json={"results": defs, "next": None})
+
+    return _client(handler, f"http://paperless.test/{uuid4()}")
+
+
+async def _enqueue_fields_only(svc: ApprovalQueueService, custom_fields: dict[str, Any]) -> Any:
+    return await svc.enqueue(_make_suggestion(
+        title="", tags=[], correspondent=None, document_type=None, custom_fields=custom_fields,
+    ))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("suggested", "written"), [("new", "new"), (None, None), ("", None)])
+async def test_approve_keeps_custom_fields_the_suggestion_does_not_name(
+    session: AsyncSession, suggested: str | None, written: str | None
+) -> None:
+    """Paperless deletes unlisted fields; an explicit empty value still clears its field."""
+    requests: list[httpx.Request] = []
+    document = httpx.Response(200, json={"custom_fields": _STORED_FIELDS})
+    svc = ApprovalQueueService(session, _document_client(document, requests))
+    enqueued = await _enqueue_fields_only(svc, {"Reference": suggested})
+
+    await svc.approve(enqueued.id)
+
+    [sent] = [json.loads(r.content) for r in requests if r.method == "PATCH"]
+    assert sent["custom_fields"] == [
+        {"field": 1, "value": written},
+        {"field": 7, "value": "opt-2"},
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("document", [
+    httpx.Response(500),
+    httpx.Response(200, text="<html>login</html>"),
+    httpx.Response(200, json={}),
+    httpx.Response(200, json={"custom_fields": None}),
+    httpx.Response(200, json=[]),
+])
+async def test_approve_writes_nothing_when_the_document_cannot_be_read(
+    session: AsyncSession, document: httpx.Response
+) -> None:
+    """Not even a missing field definition is created before the read succeeds."""
+    requests: list[httpx.Request] = []
+    svc = ApprovalQueueService(session, _document_client(document, requests))
+    enqueued = await _enqueue_fields_only(svc, {"Reference": "new", "Brand new": "new"})
+
+    with pytest.raises(ValueError, match="was not updated"):
+        await svc.approve(enqueued.id, create_missing=True)
+
+    assert [r.method for r in requests if r.method != "GET"] == []
+    [pending], _ = await svc.list(status="pending", page=1, page_size=10)
+    assert pending.id == enqueued.id
+
+
+@pytest.mark.asyncio
+async def test_approve_without_custom_fields_does_not_read_the_document(
+    session: AsyncSession,
+) -> None:
+    requests: list[httpx.Request] = []
+    svc = ApprovalQueueService(session, _document_client(httpx.Response(500), requests))
+
+    await svc._patch_paperless(42, {"title": "T", "custom_fields": {}})
+
+    assert [r.method for r in requests] == ["PATCH"]

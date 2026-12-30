@@ -40,7 +40,7 @@ Lines: 70. Public: `AppState`, `get_app_state()`
 
 Approval queue service for Paperless IQ.
 
-Lines: 590. Public: `creation_policy_map()`, `ApprovalQueueService`
+Lines: 589. Public: `creation_policy_map()`, `ApprovalQueueService`
 
 ## `backend/audit_log.py`
 
@@ -70,7 +70,7 @@ Lines: 63. Public: `current_metadata_section()`
 
 Convert custom field names and values into the Paperless NGX patch format.
 
-Lines: 183. Public: `resolve_custom_fields()`
+Lines: 212. Public: `merge_with_document_fields()`, `resolve_custom_fields()`
 
 ## `backend/database.py`
 

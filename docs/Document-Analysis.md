@@ -81,7 +81,7 @@ The **Queue** page lists every pending suggestion. For each document you can:
 - **Approve** — writes the suggestion back to Paperless NGX via its API and records an audit entry
 - **Reject** — dismisses the suggestion without touching Paperless
 
-**Custom fields:** if a suggestion has custom fields, approving it (also in bulk or with auto-apply) removes the document's custom fields that the suggestion does not name, and clears those with an empty value. Check the card against the document before you approve.
+**Custom fields:** approving a suggestion (also in bulk or with auto-apply) writes the custom fields it names and keeps the document's other ones. A named field with an empty value is cleared, so check the card against the document before you approve. If Paperless IQ cannot read the document to get its current fields, the approval fails and the document is not updated.
 
 **Confidence:** a field rated `medium` or `low` is marked, as is a value the model did not rate. Where the model quoted the document, hover, focus or tap the mark to read the quote (for `high` fields the mark is called *Source*). The mark disappears once you change the value. A suggestion without any rating (grooming, or analysed before ratings existed) says so once. **Only uncertain** hides the documents whose suggestions are rated `high` in every field.
 

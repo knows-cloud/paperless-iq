@@ -60,6 +60,35 @@ def _format_custom_field_value(value: Any, data_type: str) -> Any:  # noqa: PLR0
     return value
 
 
+async def merge_with_document_fields(
+    pc: PaperlessNGXClient,
+    document_id: int,
+    custom_fields: dict[str, Any],
+    create_missing: bool = False,
+) -> list[dict[str, Any]]:
+    """``custom_fields`` ({name: value}) laid over the document's custom fields, by field ID.
+
+    Paperless treats ``custom_fields`` in a PATCH as the complete list and deletes the
+    others, so every write has to send this. Empty if no name resolves to a field.
+
+    The document is read first: if that fails, ``ValueError`` is raised before any missing
+    field definition is created.
+    """
+    try:
+        document = await pc.get_document(document_id)
+        current = {entry["field"]: entry["value"] for entry in document["custom_fields"]}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        logger.error("Could not read the custom fields of document %d: %r", document_id, exc)
+        raise ValueError(
+            f"Could not read document {document_id} from Paperless NGX; it was not updated."
+        ) from exc
+    updates = await resolve_custom_fields(pc, custom_fields, create_missing)
+    if not updates:
+        return []
+    values = current | {entry["field"]: entry["value"] for entry in updates}
+    return [{"field": field, "value": value} for field, value in values.items()]
+
+
 async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from approval_queue
     pc: PaperlessNGXClient,
     custom_fields: dict[str, Any],

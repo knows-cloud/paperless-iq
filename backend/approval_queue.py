@@ -23,7 +23,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.custom_field_values import CACHE_TTL, entity_cache, resolve_custom_fields
+from backend.custom_field_values import CACHE_TTL, entity_cache, merge_with_document_fields
 from backend.models import MetadataSuggestion, PaperlessIQConfig, iso_date
 from backend.orm_models import AuditLogORM, SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
@@ -452,6 +452,13 @@ class ApprovalQueueService:
         if payload.get("title"):
             patch["title"] = payload["title"]
 
+        # First, so that a failed document read stops the approval before anything is created.
+        if payload.get("custom_fields"):
+            may_create = _may_create(create_missing, "custom_fields")
+            cf_list = await merge_with_document_fields(pc, document_id, payload["custom_fields"], may_create)
+            if cf_list:
+                patch["custom_fields"] = cf_list
+
         # Tags — resolve names to IDs, optionally merge with existing.
         # Use `is not None` (not truthiness) so an empty list still sets tags=[],
         # which removes all tags from the document as intended.
@@ -494,14 +501,6 @@ class ApprovalQueueService:
 
         if payload.get("created"):
             patch["created"] = payload["created"]
-
-        if payload.get("custom_fields"):
-            cf_list = await resolve_custom_fields(
-                pc, payload["custom_fields"],
-                _may_create(create_missing, "custom_fields"),
-            )
-            if cf_list:
-                patch["custom_fields"] = cf_list
 
         # Document content (OCR text) — written back from full-document analysis
         # when the approver opted in. Empty/None is ignored (never wipes content).

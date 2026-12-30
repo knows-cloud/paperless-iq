@@ -46,7 +46,7 @@
   "queue.bulkConfirm": "{count} freigeben",
   "queue.bulkDetail": "Vorschläge, die in jedem Feld als sicher bewertet sind: {count}. Freigegeben werden nur die auf dieser Seite gezeigten Dokumente, jeweils mit dem geöffneten Tab. Das schreibt nach Paperless-NGX.",
   "queue.bulkFailed": "Fehlgeschlagene Freigaben: {count}.",
-  "queue.bulkIncludeRest": "Auch die übrigen freigeben: {count} (unsicher, bearbeitet, ändert den Dokumenttext, entfernt alle Tags oder hat benutzerdefinierte Felder, wobei die Freigabe andere benutzerdefinierte Felder entfernen kann)",
+  "queue.bulkIncludeRest": "Auch die übrigen freigeben: {count} (unsicher, bearbeitet, ändert den Dokumenttext, entfernt alle Tags oder hat benutzerdefinierte Felder, wobei die Freigabe Werte überschreiben oder leeren kann)",
   "queue.confidenceLow": "Unsicher",
   "queue.confidenceMedium": "Mäßig sicher",
   "queue.confidenceNone": "Nicht bewertet",

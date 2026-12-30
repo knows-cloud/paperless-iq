@@ -46,7 +46,7 @@
   "queue.bulkConfirm": "Approve {count}",
   "queue.bulkDetail": "Suggestions rated high in every field: {count}. Only documents shown on this page are approved, each with the open tab. This writes to Paperless-NGX.",
   "queue.bulkFailed": "Approvals that failed: {count}.",
-  "queue.bulkIncludeRest": "Also approve the others: {count} (uncertain, edited, changing the document text, removing all tags, or with custom fields, where approving can remove other custom fields)",
+  "queue.bulkIncludeRest": "Also approve the others: {count} (uncertain, edited, changing the document text, removing all tags, or with custom fields, where approving can overwrite or clear values)",
   "queue.confidenceLow": "Low confidence",
   "queue.confidenceMedium": "Medium confidence",
   "queue.confidenceNone": "Not rated",

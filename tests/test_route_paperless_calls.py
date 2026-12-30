@@ -203,9 +203,11 @@ async def test_reindex_and_approval_deliver_storage_path_and_date(
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path.startswith("/api/documents/"):
-            doc = {"content": "text", "title": "Stored", "storage_path": 4, "created": "2024-01-31"}
+            doc = {"content": "text", "title": "Stored", "storage_path": 4, "created": "2024-01-31",
+                   "custom_fields": [{"field": 3, "value": "kept"}]}
             return httpx.Response(200, json=doc)
-        return _page([{"id": 4, "name": "Archive"}] if path == "/api/storage_paths/" else [])
+        names = {"/api/storage_paths/": (4, "Archive"), "/api/custom_fields/": (3, "Reference")}
+        return _page([{"id": names[path][0], "name": names[path][1]}] if path in names else [])
 
     schedule = AsyncMock()
     monkeypatch.setattr(indexing, "schedule_reembed", schedule)
@@ -225,6 +227,8 @@ async def test_reindex_and_approval_deliver_storage_path_and_date(
         ("Archive", "2024-01-31"),
         ("Archive", "2024-01-31"),
     ]
+    # The suggestion names no custom field, so the approved document keeps this one.
+    assert [meta["custom_fields"] for meta in metas] == [{"Reference": "kept"}] * 2
 
 
 @pytest.mark.asyncio
