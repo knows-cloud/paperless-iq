@@ -52,12 +52,17 @@ def append_case(path: Path, case: EvalCase) -> None:
 
 
 def load_cases(path: Path) -> list[EvalCase]:
-    cases: list[EvalCase] = []
+    return load_jsonl(path, EvalCase)
+
+
+def load_jsonl[Case: BaseModel](path: Path, model: type[Case]) -> list[Case]:
+    """One ``model`` per non-empty line; a file without cases is an error."""
+    cases: list[Case] = []
     for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), start=1):
         if not line.strip():
             continue
         try:
-            cases.append(EvalCase.model_validate_json(line))
+            cases.append(model.model_validate_json(line))
         except ValidationError as exc:
             raise ValueError(f"{path}:{number}: {exc}") from exc
     if not cases:

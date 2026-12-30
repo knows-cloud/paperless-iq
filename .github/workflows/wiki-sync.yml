@@ -27,6 +27,7 @@ on:
       - "docs/Automation.md"
       - "docs/Grooming.md"
       - "docs/Firefly.md"
+      - "docs/Contracts.md"
       - "docs/LLM-Providers.md"
       - "docs/Vector-Stores.md"
       - "docs/SETTINGS.md"
@@ -72,6 +73,7 @@ jobs:
           Automation|Automation
           Grooming|Grooming
           Firefly|Firefly
+          Contracts|Contracts
           LLM-Providers|LLM-Providers
           Vector-Stores|Vector-Stores
           SETTINGS|Settings
@@ -94,6 +96,7 @@ jobs:
             '- [[Automation]]' \
             '- [[Grooming]]' \
             '- [[Firefly]]' \
+            '- [[Contracts]]' \
             '' \
             '### Reference' \
             '- [[LLM-Providers]]' \

@@ -60,6 +60,30 @@ Start fire-and-forget coroutines without losing the task or its errors.
 
 Lines: 25. Public: `spawn()`
 
+## `backend/contracts/__init__.py`
+
+Contracts (optional, D-28): contract terms read from a document, certainty decided by code.
+
+Lines: 1. Public: none
+
+## `backend/contracts/extraction.py`
+
+One LLM call that reads the contract terms of one document.
+
+Lines: 97. Public: `extract_terms()`
+
+## `backend/contracts/fields.py`
+
+Names and option labels of the contract custom fields, exactly as in Paperless-NGX.
+
+Lines: 30. Public: none
+
+## `backend/contracts/terms.py`
+
+The certainty gate: what the model read becomes a value only if the text proves it (D-67).
+
+Lines: 374. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
+
 ## `backend/current_metadata.py`
 
 The "Current metadata already on this document" prompt section.
@@ -154,13 +178,19 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 197. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `main()`
+Lines: 225. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `run_contracts()`, `main()`
 
 ## `backend/eval/cases.py`
 
 The cases file of the retrieval eval: its format, reader and writer.
 
-Lines: 65. Public: `HistoryTurn`, `EvalCase`, `CasesFileFullError`, `append_case()`, `load_cases()`
+Lines: 70. Public: `HistoryTurn`, `EvalCase`, `CasesFileFullError`, `append_case()`, `load_cases()`, `load_jsonl()`
+
+## `backend/eval/contracts.py`
+
+Contract term evaluation: extract the terms of invented documents and compare (D-67).
+
+Lines: 118. Public: `ContractCase`, `CaseResult`, `load_contract_cases()`, `run_cases()`, `wrong_values()`, `summarize()`, `format_table()`
 
 ## `backend/eval/retrieval.py`
 
@@ -394,7 +424,7 @@ Lines: 91. Public: `get_machine_key()`
 
 The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
 
-Lines: 192. Public: `build_output_schema()`, `build_suggestion()`, `add_field_notes()`
+Lines: 193. Public: `build_output_schema()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
 
 ## `backend/main.py`
 
