@@ -113,7 +113,6 @@ async def test_a_value_approved_as_suggested_is_recorded(factory, source: str) -
     "applied",
     [
         SUGGESTED | {fields.CONTRACT_END: "2098-01-01"},  # changed
-        SUGGESTED | {fields.CONTRACT_END: None},  # cleared
         {k: v for k, v in SUGGESTED.items() if k != fields.CONTRACT_END},  # removed
     ],
 )
@@ -123,6 +122,15 @@ async def test_an_edited_value_loses_its_record(factory, applied: dict[str, Any]
     await _approve(factory, edits={"custom_fields": applied})
 
     assert set(await _records(factory)) == {fields.STATUS}
+
+
+@pytest.mark.parametrize("empty", [None, "", " "])
+async def test_a_value_emptied_in_review_keeps_its_record(factory, empty: str | None) -> None:
+    await _approve(factory)
+
+    await _approve(factory, edits={"custom_fields": SUGGESTED | {fields.CONTRACT_END: empty}})
+
+    assert (await _records(factory))[fields.CONTRACT_END] == ("2099-12-31", "human")
 
 
 async def test_a_value_added_in_review_is_not_recorded(factory) -> None:

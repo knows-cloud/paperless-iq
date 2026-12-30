@@ -73,16 +73,22 @@ async def record_approved(
     """Call once the approval wrote to Paperless (no commit).
 
     ``row`` carries the applied values, ``sent`` what Paperless was given. A value applied as
-    suggested and sent is recorded as PIQ's. One that was edited, added, emptied or removed in
-    review is a human's: its record goes. An applied value that was not sent left Paperless as
-    it was, so its record stays. One sent as null has none.
+    suggested and sent is recorded as PIQ's. One that was changed, added or removed in review is
+    a human's: its record goes. One emptied in review keeps its record, which marks the empty
+    field as cleared by a human. An applied value that was not sent left Paperless as it was, so
+    its record stays. A value sent as null (option missing) has none.
     """
     if not _settings_svc.config.contracts_enabled:
         return
     document_id = row.document_id
     before, after, given = _managed(suggested), _managed(row.custom_fields), _managed(sent)
     skipped = after.keys() - {_MANAGED.get(name.casefold()) for name in sent}
-    if not (touched := (before.keys() | after.keys()) - skipped):
+    emptied = {
+        _MANAGED.get(name.casefold())
+        for name, value in (row.custom_fields or {}).items()
+        if value is None or not str(value).strip()
+    }
+    if not (touched := (before.keys() | after.keys()) - skipped - emptied):
         return
     await session.execute(delete(ContractFieldWriteORM).where(
         ContractFieldWriteORM.document_id == document_id,

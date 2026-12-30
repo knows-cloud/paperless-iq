@@ -480,6 +480,24 @@ async def test_a_skipped_field_keeps_its_earlier_record(monkeypatch, broken: str
 
 
 @pytest.mark.asyncio
+async def test_a_value_emptied_in_review_is_not_suggested_again(monkeypatch) -> None:
+    monkeypatch.setattr(_settings_svc, "_config", _config())
+    paperless = _Paperless(_document(1, POLICY))
+    await _approve_analysis(paperless)
+    client = PaperlessNGXClient("http://paperless.test", "t", transport=httpx.MockTransport(paperless.handle))
+    suggestion = await _enricher(paperless, _Provider(REPLIES))(_suggestion(custom_fields={}))
+
+    async with AsyncSessionLocal() as session:
+        queue = ApprovalQueueService(session, client)
+        edited = suggestion.custom_fields | {fields.CONTRACT_END: None}
+        await queue.approve((await queue.enqueue(suggestion)).id, edits={"custom_fields": edited})
+    again = await _enricher(paperless, _Provider(REPLIES))(_suggestion(custom_fields={}))
+
+    assert fields.CONTRACT_END in suggestion.custom_fields
+    assert fields.CONTRACT_END not in again.custom_fields
+
+
+@pytest.mark.asyncio
 async def test_a_value_sent_as_null_loses_its_record(monkeypatch) -> None:
     """The option is gone by the time of the approval: Paperless is emptied, not by a human."""
     monkeypatch.setattr(_settings_svc, "_config", _config())
