@@ -433,6 +433,12 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 | `PIQ_SCHEDULE_CRON` | — | Cron expression for batch runs |
 | `PIQ_AUDIT_RETENTION_DAYS` | `90` | Days before audit entries are pruned |
 
+#### Contracts
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PIQ_CONTRACTS_ENABLED` | `false` | Enable the [contracts module](docs/Contracts.md) |
+
 #### Firefly III
 
 | Variable | Default | Purpose |

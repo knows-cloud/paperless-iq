@@ -14,24 +14,15 @@ import { AccessControlTab } from "./settings/AccessControlTab";
 import { GroomingTab } from "./settings/GroomingTab";
 import { FireflyTab, type FireflyFormState } from "./settings/FireflyTab";
 import { INITIAL_FIREFLY_FORM, applyFireflyForm, fireflyFormFromSettings } from "./settings/fireflyForm";
+import { ContractsTab, type ContractsFormState } from "./settings/ContractsTab";
+import { useContractsSetup } from "./settings/useContractsSetup";
 import { METADATA_FIELDS, LLM_MODEL_DEFAULTS, EMBED_MODEL_DEFAULTS } from "./settings/constants";
 
-type SettingsTab = "connection" | "aiProvider" | "promptsFields" | "metadataRules" | "automation" | "appearance" | "memories" | "accessControl" | "grooming" | "firefly";
+const SETTINGS_TABS = ["connection", "aiProvider", "promptsFields", "metadataRules", "automation", "appearance", "memories", "accessControl", "grooming", "firefly", "contracts"] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export default function SettingsPage() {
   const { t } = useTranslation();
-  const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
-    { id: "connection",    label: t("settings.tabs.connection") },
-    { id: "aiProvider",    label: t("settings.tabs.aiProvider") },
-    { id: "promptsFields", label: t("settings.tabs.promptsFields") },
-    { id: "metadataRules", label: t("settings.tabs.metadataRules") },
-    { id: "automation",    label: t("settings.tabs.automation") },
-    { id: "appearance",    label: t("settings.tabs.appearance") },
-    { id: "memories",      label: t("settings.tabs.memories") },
-    { id: "accessControl", label: t("settings.tabs.accessControl") },
-    { id: "grooming",      label: t("settings.tabs.grooming") },
-    { id: "firefly",       label: t("settings.tabs.firefly") },
-  ];
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({ queryKey: ["settings"], queryFn: api.getSettings });
   const tags = useQuery({ queryKey: ["tags"], queryFn: api.getTags, retry: false });
@@ -129,6 +120,10 @@ export default function SettingsPage() {
   const setFirefly = (patch: Partial<FireflyFormState>) => setFireflyState(prev => ({ ...prev, ...patch }));
   const [fireflyTestResult, setFireflyTestResult] = useState<FireflyTestResult | null>(null);
 
+  // Contracts tab
+  const [contracts, setContracts] = useState<ContractsFormState>({ enabled: false, documentTypeIds: [] });
+  const contractsSetup = useContractsSetup(settingsTab === "contracts");
+
   const s = data as Record<string, unknown> | undefined;
 
   // ── Initialise state from server data ──────────────────────────────────────
@@ -201,6 +196,7 @@ export default function SettingsPage() {
     setGroomingResuggestAfterDays(Number(s.grooming_resuggest_after_days ?? 0));
 
     setFireflyState(fireflyFormFromSettings(s));
+    setContracts({ enabled: Boolean(s.contracts_enabled), documentTypeIds: (s.contract_document_type_ids as number[]) ?? [] });
   }, [s]);
 
   // ── Load memories when Memories tab opens ──────────────────────────────────
@@ -461,7 +457,9 @@ export default function SettingsPage() {
     values.grooming_scan_cron              = groomingScanCron.trim() || null;
     values.grooming_resuggest_after_days   = groomingResuggestAfterDays;
 
-    // Firefly III — always from React state
+    // Contracts and Firefly III — always from React state
+    values.contracts_enabled = contracts.enabled;
+    values.contract_document_type_ids = contracts.documentTypeIds;
     const payload = applyFireflyForm(values, firefly);
 
     setMsg("");
@@ -544,9 +542,7 @@ export default function SettingsPage() {
 
         <Tabs variant="pills" value={settingsTab} onChange={v => setSettingsTab(v as SettingsTab)}>
           <Tabs.List mb="md">
-            {SETTINGS_TABS.map(tab => (
-              <Tabs.Tab key={tab.id} value={tab.id}>{tab.label}</Tabs.Tab>
-            ))}
+            {SETTINGS_TABS.map(id => <Tabs.Tab key={id} value={id}>{t(`settings.tabs.${id}`)}</Tabs.Tab>)}
           </Tabs.List>
 
           <Tabs.Panel value="connection" keepMounted={false}>
@@ -726,6 +722,10 @@ export default function SettingsPage() {
               testing={fireflyTestMutation.isPending}
               onTest={() => fireflyTestMutation.mutate()}
             />
+          </Tabs.Panel>
+
+          <Tabs.Panel value="contracts" keepMounted={false}>
+            <ContractsTab value={contracts} onChange={setContracts} setup={contractsSetup} />
           </Tabs.Panel>
         </Tabs>
       </Stack>

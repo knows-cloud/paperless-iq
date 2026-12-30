@@ -77,6 +77,19 @@ not the settings database (see [Environment variables](#environment-variables-no
 
 ---
 
+## Contracts
+
+Optional module (off by default) for contract terms. At this stage it has only the settings
+and the field setup; the extraction is not part of the document analysis yet (see
+[Contracts](Contracts.md)).
+
+| Setting | Key | Default | Notes & caveats |
+|---------|-----|---------|-----------------|
+| Enable module | `contracts_enabled` | `false` | The field setup on the tab works either way. `PIQ_CONTRACTS_ENABLED` sets it on first start. |
+| Document types that are contracts | `contract_document_type_ids` | `[]` | Stored as Paperless IDs, so renaming a type keeps it selected. **Empty = no document counts as a contract.** Usual choices: contract, contract change, insurance policy, premium invoice, cancellation. |
+
+---
+
 ## Firefly III
 
 Optional module (off by default) that talks to a Firefly III instance through its REST API.

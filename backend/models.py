@@ -285,6 +285,11 @@ class PaperlessIQConfig(BaseModel):
     grooming_scan_cron: str | None = None
     grooming_resuggest_after_days: int = 0
 
+    # ── Contracts module (optional, off by default) ───────────────────────────
+    contracts_enabled: bool = False
+    # Document types that count as contracts; IDs survive a rename. Empty = none.
+    contract_document_type_ids: list[int] = []
+
     # ── Firefly III module (optional, off by default) ─────────────────────────
     # Talks only to the Firefly III REST API. firefly_token is a Personal Access
     # Token (Fernet-encrypted at rest; never returned to the UI). Firefly tokens

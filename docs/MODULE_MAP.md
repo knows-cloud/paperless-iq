@@ -78,6 +78,18 @@ Names and option labels of the contract custom fields, exactly as in Paperless-N
 
 Lines: 30. Public: none
 
+## `backend/contracts/router.py`
+
+HTTP routes of the contracts module (D-28).
+
+Lines: 65. Public: `make_router()`
+
+## `backend/contracts/setup.py`
+
+Check which custom fields and tag the contracts module needs, and create the missing ones.
+
+Lines: 117. Public: `FieldSetup`, `SetupStatus`, `check_setup()`, `create_missing()`
+
 ## `backend/contracts/terms.py`
 
 The certainty gate: what the model read becomes a value only if the text proves it (D-67).
@@ -430,7 +442,7 @@ Lines: 193. Public: `build_output_schema()`, `build_suggestion()`, `comparable()
 
 FastAPI application entry point for Paperless IQ.
 
-Lines: 393. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
+Lines: 395. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
 
 ## `backend/manual_analysis.py`
 
@@ -448,7 +460,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 491. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 496. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/name_matching.py`
 
@@ -622,7 +634,7 @@ Lines: 397. Public: none
 
 Settings service for Paperless IQ.
 
-Lines: 464. Public: `SettingsService`
+Lines: 466. Public: `SettingsService`
 
 ## `backend/similar_examples.py`
 

@@ -16,6 +16,9 @@ vi.mock("../api", () => ({
     updateSettings: vi.fn(),
     getTags: vi.fn(),
     getCustomFields: vi.fn(),
+    getDocumentTypes: vi.fn(),
+    getContractSetup: vi.fn(),
+    createContractSetup: vi.fn(),
   },
 }));
 
@@ -30,6 +33,17 @@ const SERVER = {
   a_setting_without_any_input: "keep me",
   llm_credentials: "__REDACTED__",
   webhook_secret: "__REDACTED__",
+  contracts_enabled: true,
+  contract_document_type_ids: [3],
+};
+
+const SETUP = {
+  fields: [
+    { name: "Vertragsende", state: "wrong_type" as const, expected_types: ["date"], missing_options: [] },
+    { name: "Vertragsnummer", state: "missing" as const, expected_types: ["string"], missing_options: [] },
+  ],
+  tag_name: "Fristen prüfen",
+  tag_exists: false,
 };
 
 beforeEach(() => {
@@ -37,6 +51,9 @@ beforeEach(() => {
   vi.mocked(api.updateSettings).mockResolvedValue({});
   vi.mocked(api.getTags).mockResolvedValue([]);
   vi.mocked(api.getCustomFields).mockResolvedValue([]);
+  vi.mocked(api.getDocumentTypes).mockResolvedValue([{ id: 3, name: "Contract" }]);
+  vi.mocked(api.getContractSetup).mockResolvedValue(SETUP);
+  vi.mocked(api.createContractSetup).mockResolvedValue(SETUP);
 });
 
 const openTab = (id: string) =>
@@ -128,5 +145,40 @@ describe("SettingsPage save merge", () => {
     const sent = await save();
 
     expect(sent.paperless_iq_internal_url).toBe("https://internal.example.com");
+  });
+});
+
+describe("Contracts tab", () => {
+  const enableSwitch = () =>
+    screen.getByRole<HTMLInputElement>("switch", { name: new RegExp(i18n.t("contracts.settings.enabled.label")) });
+
+  it("keeps the contract settings when another tab is saved, without querying Paperless", async () => {
+    await loadPage();
+    const sent = await save();
+
+    expect(sent).toMatchObject({ contracts_enabled: true, contract_document_type_ids: [3] });
+    expect(api.getContractSetup).not.toHaveBeenCalled();
+    expect(api.getDocumentTypes).not.toHaveBeenCalled();
+  });
+
+  it("keeps an edit after switching to another tab", async () => {
+    await loadPage();
+    openTab("contracts");
+    fireEvent.click(enableSwitch());
+    openTab("connection");
+
+    expect((await save()).contracts_enabled).toBe(false);
+  });
+
+  it("shows the setup state and creates what is missing", async () => {
+    await loadPage();
+    openTab("contracts");
+    await screen.findByText("Vertragsnummer");
+    expect(screen.getByText(i18n.t("contracts.setup.wrongTypeHint", { types: "date" }))).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("contracts.setup.createBtn") }));
+
+    await waitFor(() => expect(api.createContractSetup).toHaveBeenCalledOnce());
+    expect(api.updateSettings).not.toHaveBeenCalled();
   });
 });

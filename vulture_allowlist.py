@@ -28,6 +28,14 @@ _.tag_ids_json
 
 # Setting that only the frontend reads.
 _.vision_max_pages_warning
+# Contract settings; no backend code reads them until the analysis uses the module.
+_.contracts_enabled
+_.contract_document_type_ids
+
+# Fields of the GET /api/contracts/setup reply that only the frontend reads.
+_.expected_types
+_.missing_options
+_.tag_name
 
 # --- Not called by backend/ ------------------------------------------------------------
 # Real findings, kept until someone decides to wire them up or remove them.
