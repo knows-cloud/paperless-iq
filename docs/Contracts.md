@@ -97,7 +97,7 @@ Dates are compared as dates, select values by their label.
 
 A value is remembered when its suggestion is applied to Paperless unchanged, by auto-apply or by
 your approval. A field the approval could not write, because Paperless did not offer the field
-or the select option, is not remembered as written. If you change, add or remove a contract field
+or the select option, keeps what was remembered before. Otherwise, if you change, add or remove a contract field
 in the review queue, what was remembered for it is dropped. So a value you only empty in the
 review queue, before Paperless ever held it from Paperless IQ, counts as free and can be suggested
 again. Nothing is remembered while the module is off.

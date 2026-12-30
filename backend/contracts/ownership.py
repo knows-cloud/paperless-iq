@@ -73,9 +73,9 @@ async def record_approved(
     """Call once the approval wrote to Paperless (no commit).
 
     ``row`` carries the applied values, ``sent`` what Paperless was given. A value applied as
-    suggested and sent is recorded as PIQ's. One that was edited, added or
-    removed in review is a human's: its record goes. One that was skipped (not in ``sent``)
-    left Paperless as it was, so its record stays. One sent as null has none.
+    suggested and sent is recorded as PIQ's. One that was edited, added, emptied or removed in
+    review is a human's: its record goes. An applied value that was not sent left Paperless as
+    it was, so its record stays. One sent as null has none.
     """
     if not _settings_svc.config.contracts_enabled:
         return
