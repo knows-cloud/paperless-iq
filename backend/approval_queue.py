@@ -23,6 +23,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.custom_field_values import CACHE_TTL, entity_cache, resolve_custom_fields
 from backend.models import MetadataSuggestion, PaperlessIQConfig, iso_date
 from backend.orm_models import AuditLogORM, SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
@@ -63,50 +64,6 @@ def _may_create(create_missing: CreateMissing, entity_type: str) -> bool:
     if isinstance(create_missing, bool):
         return create_missing
     return bool(create_missing.get(entity_type, False))
-
-# Simple TTL cache for entity name→ID lookups (avoids re-fetching on every approve)
-_entity_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-_CACHE_TTL = 60.0  # seconds
-
-
-def _format_custom_field_value(value: Any, data_type: str) -> Any:
-    """Format a custom field value to match Paperless NGX expectations.
-
-    - monetary: must be a string like "EUR123.45" or "123.45" (2 decimal places)
-    - integer: must be an int
-    - float: must be a float
-    - boolean: must be a bool
-    - date: must be a string in YYYY-MM-DD format
-    - string/url: passed as-is
-    """
-    if value is None:
-        return value
-
-    if data_type == "monetary":
-        try:
-            num = float(str(value).replace(",", ".").strip())
-            return f"{num:.2f}"
-        except (ValueError, TypeError):
-            return str(value)
-
-    if data_type == "integer":
-        try:
-            return int(float(str(value)))
-        except (ValueError, TypeError):
-            return value
-
-    if data_type == "float":
-        try:
-            return float(str(value))
-        except (ValueError, TypeError):
-            return value
-
-    if data_type == "boolean":
-        if isinstance(value, bool):
-            return value
-        return str(value).lower() in ("true", "1", "yes", "on")
-
-    return value
 
 
 # ---------------------------------------------------------------------------
@@ -539,7 +496,7 @@ class ApprovalQueueService:
             patch["created"] = payload["created"]
 
         if payload.get("custom_fields"):
-            cf_list = await self._resolve_custom_fields(
+            cf_list = await resolve_custom_fields(
                 pc, payload["custom_fields"],
                 _may_create(create_missing, "custom_fields"),
             )
@@ -597,8 +554,8 @@ class ApprovalQueueService:
         """
         cache_key = f"{pc.base_url}:{entity_type}"
         now = time.monotonic()
-        cached = _entity_cache.get(cache_key)
-        if cached and (now - cached[0]) < _CACHE_TTL:
+        cached = entity_cache.get(cache_key)
+        if cached and (now - cached[0]) < CACHE_TTL:
             name_to_id = cached[1]
         else:
             name_to_id = {}
@@ -611,7 +568,7 @@ class ApprovalQueueService:
                     "Paperless returned %d for the %s list.",
                     exc.response.status_code, entity_type,
                 )
-            _entity_cache[cache_key] = (now, name_to_id)
+            entity_cache[cache_key] = (now, name_to_id)
 
         ids: list[int] = []
         for name in names:
@@ -625,132 +582,9 @@ class ApprovalQueueService:
                         ids.append(new_id)
                         logger.info("Created %s %r with ID %d", entity_type, name, new_id)
                         # Invalidate cache so next resolve picks up the new entity
-                        _entity_cache.pop(cache_key, None)
+                        entity_cache.pop(cache_key, None)
                 except Exception:
                     logger.warning("Failed to create %s %r", entity_type, name, exc_info=True)
             else:
                 logger.warning("Could not resolve %s name %r to an ID; skipping.", entity_type, name)
         return ids
-
-    async def _resolve_custom_fields(
-        self,
-        pc: PaperlessNGXClient,
-        custom_fields: dict[str, Any],
-        create_missing: bool = False,
-    ) -> list[dict[str, Any]]:
-        """Convert a {name: value} dict to Paperless NGX [{field: id, value: val}] format.
-
-        When create_missing is True, creates custom field definitions that don't exist yet.
-        New fields are created as 'string' type by default.
-        """
-        cache_key = f"{pc.base_url}:custom_fields_defs"
-        now = time.monotonic()
-        cached = _entity_cache.get(cache_key)
-        if cached and (now - cached[0]) < _CACHE_TTL:
-            name_to_info = cached[1]
-        else:
-            name_to_info: dict[str, dict[str, Any]] = {}
-            try:
-                async for page in pc.entity_pages("custom_fields"):
-                    for item in page:
-                        name_to_info[item.get("name", "").lower()] = {
-                            "id": item["id"],
-                            "data_type": item.get("data_type", "string"),
-                            "extra_data": item.get("extra_data") or {},
-                        }
-            except httpx.HTTPStatusError as exc:
-                logger.warning(
-                    "Paperless returned %d for the custom field list.",
-                    exc.response.status_code,
-                )
-            _entity_cache[cache_key] = (now, name_to_info)
-
-        result: list[dict[str, Any]] = []
-        for name, value in custom_fields.items():
-            info = name_to_info.get(name.lower())
-            if info is not None:
-                data_type = info["data_type"]
-
-                # Empty value is treated as null.
-                if value is None or (
-                    isinstance(value, str) and not value.strip()
-                ):
-                    value = None
-
-                # Select fields use the human-readable option label.
-                # Convert the label to the corresponding Paperless NGX option ID.
-                elif data_type == "select":
-                    options = (
-                        (info.get("extra_data") or {})
-                        .get("select_options", [])
-                    )
-
-                    selected_id: str | None = None
-                    normalized_value = str(value).strip()
-
-                    # First, resolve an explicit option ID.
-                    for option in options:
-                        option_id = option.get("id")
-                        if (
-                            option_id is not None
-                            and str(option_id) == normalized_value
-                        ):
-                            selected_id = str(option_id)
-                            break
-
-                    # If no ID matched, resolve by option label.
-                    if selected_id is None:
-                        normalized_label = normalized_value.lower()
-                        for option in options:
-                            option_id = option.get("id")
-                            option_label = option.get("label")
-
-                            if (
-                                option_id is not None
-                                and option_label is not None
-                                and str(option_label).strip().lower()
-                                == normalized_label
-                            ):
-                                selected_id = str(option_id)
-                                break
-
-                    if selected_id is None:
-                        value = None
-                    else:
-                        value = selected_id
-                else:
-                    value = _format_custom_field_value(value, data_type)
-
-                result.append({
-                    "field": info["id"],
-                    "value": value,
-                })
-
-            elif create_missing:
-                try:
-                    created = await pc.create_entity(
-                        "custom_fields", {"name": name, "data_type": "string"}
-                    )
-                    new_id = created.get("id")
-                    if new_id:
-                        result.append({
-                            "field": new_id,
-                            "value": value,
-                        })
-                        logger.info(
-                            "Created custom field %r with ID %d",
-                            name,
-                            new_id,
-                        )
-                except Exception:
-                    logger.warning(
-                        "Failed to create custom field %r",
-                        name,
-                        exc_info=True,
-                    )
-            else:
-                logger.warning(
-                    "Could not resolve custom field %r to an ID; skipping.",
-                    name,
-                )
-        return result

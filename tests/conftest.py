@@ -52,19 +52,19 @@ def _isolate_process_state():
     Without this a ``PUT /api/settings`` stays in ``backend.main._settings_svc``
     and the outcome of later tests depends on the order they run in.
     """
-    from backend import approval_queue, keystore
+    from backend import custom_field_values, keystore
     from backend.main import _settings_svc, app
 
     config = _settings_svc._config
     app_state = dict(app.state._state)
-    entity_cache = dict(approval_queue._entity_cache)
+    entity_cache = dict(custom_field_values.entity_cache)
     machine_key = keystore._CACHE
     yield
     _settings_svc._config = config
     app.state._state.clear()
     app.state._state.update(app_state)
-    approval_queue._entity_cache.clear()
-    approval_queue._entity_cache.update(entity_cache)
+    custom_field_values.entity_cache.clear()
+    custom_field_values.entity_cache.update(entity_cache)
     keystore._CACHE = machine_key
 
 
