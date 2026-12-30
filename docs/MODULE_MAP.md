@@ -70,7 +70,7 @@ Lines: 1. Public: none
 
 Adds the contract fields to the suggestion of a contract-like document (D-68).
 
-Lines: 296. Public: `ContractEnricher`
+Lines: 297. Public: `ContractEnricher`
 
 ## `backend/contracts/extraction.py`
 
@@ -83,6 +83,12 @@ Lines: 104. Public: `extract_terms()`
 Names and option labels of the contract custom fields, exactly as in Paperless-NGX.
 
 Lines: 30. Public: none
+
+## `backend/contracts/ownership.py`
+
+Which contract values PIQ may overwrite: only the ones it wrote itself (D-69).
+
+Lines: 95. Public: `may_write()`, `written()`, `record_approved()`
 
 ## `backend/contracts/router.py`
 
@@ -136,7 +142,7 @@ Lines: 49. Public: `Base`, `get_session()`
 
 Programmatic Alembic migration runner used at application startup.
 
-Lines: 173. Public: `run_migrations()`
+Lines: 176. Public: `run_migrations()`
 
 ## `backend/default_prompt.py`
 
@@ -496,7 +502,7 @@ Lines: 219. Public: `Priority`, `OllamaQueue`
 
 SQLAlchemy ORM models for Paperless IQ.
 
-Lines: 455. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
+Lines: 467. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `ContractFieldWriteORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
 
 ## `backend/paperless_client.py`
 
@@ -664,7 +670,7 @@ Lines: 99. Public: `one_line()`, `entity_shortlists()`, `custom_values()`, `simi
 
 Record what a user's approve or reject teaches (D-50, D-23).
 
-Lines: 111. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
+Lines: 118. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
 
 ## `backend/suggestion_rows.py`
 

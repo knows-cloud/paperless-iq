@@ -71,13 +71,39 @@ any other field, and nothing else writes them.
   uncertain and no newer document states the term.
 - **No Vertragsnummer:** the document is its own contract. If the correspondent has another
   contract document, it is unclear which contract is meant: nothing is filled in.
-- A value already on the document is left alone, whoever wrote it.
+- A value on the document is replaced only if Paperless IQ wrote it
+  ([below](#which-values-paperless-iq-may-overwrite)).
 - Filled values are rated `high`, with the quote if it comes from the analyzed document.
 - A field or select option missing in Paperless is skipped with a warning in the log. If
   reading the terms fails, the suggestion has no contract values; the log says why.
 
 What was read is kept per document (table `contract_documents`) and read again when the text
 changes.
+
+## Which values Paperless IQ may overwrite
+
+Paperless IQ may update a value it wrote itself, never one a human set. It remembers per document
+and field what it wrote (table `contract_field_writes`) and compares that with what Paperless
+holds now:
+
+| Value in Paperless | Written by Paperless IQ before | What happens |
+|---|---|---|
+| empty | no | free: may be filled |
+| empty | yes | you cleared it: stays empty |
+| the value it wrote | yes | may be updated |
+| anything else | yes or no | yours: left alone |
+
+Dates are compared as dates, select values by their label.
+
+A value is remembered when its suggestion is applied to Paperless unchanged, by auto-apply or by
+your approval. If you change, add or remove a contract field in the review queue, that field is
+not remembered any more. So a value you only empty in the review queue, before Paperless ever held
+it from Paperless IQ, counts as free and can be suggested again. Nothing is remembered while the
+module is off.
+
+- Values that were on a document before this was introduced count as yours.
+- Paperless IQ never empties a field. A value it wrote stays if a later analysis finds none.
+- The Vertragsnummer field still names the contract, also when Paperless IQ wrote it.
 
 ## When is a value certain?
 

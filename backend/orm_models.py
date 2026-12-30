@@ -294,6 +294,18 @@ class ContractDocumentORM(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class ContractFieldWriteORM(Base):
+    """The value PIQ last wrote to one contract field of a document (D-69)."""
+
+    __tablename__ = "contract_field_writes"
+
+    document_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    field_name: Mapped[str] = mapped_column(String(128), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False)  # a select field: the label, not the option ID
+    source: Mapped[str] = mapped_column(String(200), nullable=False)  # as audit_log.change_source
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
 # ── Firefly III module (D-28) ────────────────────────────────────────────────
 
 

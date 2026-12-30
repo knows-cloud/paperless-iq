@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.contracts import fields, store
+from backend.contracts import fields, ownership, store
 from backend.contracts.extraction import extract_terms
 from backend.contracts.selection import ContractDocument, contract_values, normalise_number
 from backend.contracts.terms import UNCERTAIN, Term
@@ -169,7 +169,7 @@ class ContractEnricher:
                 analyzed = replace(analyzed, terms=unclear)
 
         values, review = contract_values(analyzed, others, today=today)
-        return self._add(suggestion, document, definitions, values, review=review)
+        return await self._add(suggestion, document, definitions, values, review=review)
 
     async def _has_other_contract_document(
         self, analyzed: ContractDocument, config: PaperlessIQConfig
@@ -255,7 +255,7 @@ class ContractEnricher:
         await store.save(read, text_hash=_text_hash(content))
         return read
 
-    def _add(
+    async def _add(
         self,
         suggestion: MetadataSuggestion,
         document: Mapping[str, Any],
@@ -268,13 +268,14 @@ class ContractEnricher:
         confidence: dict[str, str] = json.loads(suggestion.confidence_json or "{}")
         evidence: dict[str, str] = json.loads(suggestion.evidence_json or "{}")
         missing: list[str] = []
+        written = await ownership.written(suggestion.document_id)
         for name, (value, quote) in values.items():
             definition = definitions.get(name.casefold())
             if definition is None or not _accepts(definition, value):
                 missing.append(name)
                 continue
-            if _field_value(document, definition["id"]):
-                continue  # set by a human
+            if not ownership.may_write(definition, _field_value(document, definition["id"]), written.get(name)):
+                continue  # a human's (D-69)
             key = definition["name"]
             custom[key] = value
             confidence[f"cf:{key}"] = "high"  # it passed the certainty gate

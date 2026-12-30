@@ -15,6 +15,7 @@ import pytest_asyncio
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from backend.approval_queue import ApprovalQueueService
 from backend.contracts import fields, store
 from backend.contracts.enrich import ContractEnricher
 from backend.contracts.selection import ContractDocument
@@ -24,6 +25,7 @@ from backend.manual_analysis import ManualAnalysisService
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.orm_models import Base
 from backend.paperless_client import PaperlessNGXClient
+from backend.settings_service import _settings_svc
 
 CONTRACT_TYPE, OTHER_TYPE, CORRESPONDENT = 5, 6, 3
 FIELD_IDS = {name: i for i, name in enumerate(fields.FIELDS, 1)}
@@ -82,7 +84,10 @@ class _Paperless:
         self.documents = {d["id"]: d for d in documents}
         self.searched: list[str] = []
         select = {
-            name: {"data_type": "select", "extra_data": {"select_options": [{"label": x} for x in labels]}}
+            name: {
+                "data_type": "select",
+                "extra_data": {"select_options": [{"id": f"id-{x}", "label": x} for x in labels]},
+            }
             for name, labels in (options or {}).items()
         }
         definitions = [
@@ -107,6 +112,8 @@ class _Paperless:
             found = [d for d in self.documents.values() if d["correspondent"] == correspondent]
             return httpx.Response(200, json={"results": found, "next": None})
         if parts[0] == "documents":
+            if request.method == "PATCH":
+                self.documents[int(parts[1])] |= json.loads(request.content)
             document = self.documents.get(int(parts[1]))
             return httpx.Response(200, json=document) if document else httpx.Response(404)
         return httpx.Response(200, json={"results": self.entities[parts[0]], "next": None})
@@ -193,6 +200,41 @@ async def test_a_value_on_the_document_is_left_alone() -> None:
 
     assert fields.CONTRACT_END not in result.custom_fields
     assert fields.CONTRACT_NUMBER in result.custom_fields
+
+
+@pytest.mark.asyncio
+async def test_reanalysis_replaces_its_own_value_but_not_a_humans(monkeypatch) -> None:
+    monkeypatch.setattr(_settings_svc, "_config", _config())
+    paperless = _Paperless(_document(1, POLICY), options={fields.STATUS: ["Aktiv", "inaktiv"]})
+    client = PaperlessNGXClient("http://paperless.test", "t", transport=httpx.MockTransport(paperless.handle))
+    provider = _Provider(dict(REPLIES))
+    enrich = _enricher(paperless, provider)
+
+    async with AsyncSessionLocal() as session:
+        queue = ApprovalQueueService(session, client)
+        first = await queue.enqueue(await enrich(_suggestion(custom_fields={})))
+        await queue.approve(first.id, change_source="automation")
+    held = {e["field"]: e["value"] for e in paperless.documents[1]["custom_fields"]}
+    assert held[FIELD_IDS[fields.STATUS]] == "id-Aktiv"
+
+    provider.replies[POLICY] = _reply(
+        vertragsende=_answer("31.12.2099", "endet am 31.12.2099"), vertragsnummer=_answer("AB-1")
+    )
+    again = await enrich(_suggestion(custom_fields={}))
+
+    assert again.custom_fields == {
+        fields.CONTRACT_END: "2099-12-31",
+        fields.CONTRACT_NUMBER: "AB-1",
+        fields.STATUS: "aktiv",
+    }
+
+    by_id = {e["field"]: e for e in paperless.documents[1]["custom_fields"]}
+    by_id[FIELD_IDS[fields.CONTRACT_END]]["value"] = "2040-01-01"  # changed by hand
+    by_id[FIELD_IDS[fields.STATUS]]["value"] = None  # cleared by hand
+
+    after = await enrich(_suggestion(custom_fields={}))
+
+    assert after.custom_fields == {fields.CONTRACT_NUMBER: "AB-1"}
 
 
 @pytest.mark.asyncio

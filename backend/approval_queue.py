@@ -257,7 +257,7 @@ class ApprovalQueueService:
         self._session.add(approval_event)
 
         row.status = "approved"
-        record_approval(self._session, row, original, change_source)
+        await record_approval(self._session, row, original, change_source)
 
         # Supersede the other pending suggestions for this document: approving one
         # resolves the document, so the rest are rejected (one card → one decision).
