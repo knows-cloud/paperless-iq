@@ -88,7 +88,7 @@ Lines: 30. Public: none
 
 Which contract values PIQ may overwrite: only the ones it wrote itself (D-69).
 
-Lines: 100. Public: `may_write()`, `written()`, `record_approved()`
+Lines: 106. Public: `may_write()`, `written()`, `record_approved()`
 
 ## `backend/contracts/router.py`
 
