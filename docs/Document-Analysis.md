@@ -24,6 +24,8 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 
+With the [contracts module](Contracts.md#what-happens-when-a-document-is-analyzed) on, one more step follows: the model's values for the five contract fields are dropped, and contract documents get them from a separate extraction.
+
 7. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on, it is applied immediately to Paperless and no manual review is needed.
 
 ---

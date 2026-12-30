@@ -1,9 +1,7 @@
 # Contracts
 
-An optional module (off by default) that reads contract terms from the text of one document.
-At this stage you can set it up and measure the extraction: **the extraction is not wired into
-the analysis and writes no value to any document.** Its only caller is the evaluation command
-below.
+An optional module (off by default) that reads contract terms from documents. When a
+contract document is analyzed, the terms become part of its suggestion.
 
 ## Setup
 
@@ -40,6 +38,42 @@ Names and options are the ones used for the custom fields in Paperless-NGX.
 | Vertragsstatus | select | `aktiv`, `inaktiv` |
 
 The tag for a document with an uncertain field is `Fristen prüfen`.
+
+## What happens when a document is analyzed
+
+This applies to every analysis (manual, vision, inbox, scheduled, re-analysis) while the module
+is on. The contract fields are part of the normal suggestion: review and auto-apply work as for
+any other field, and nothing else writes them.
+
+- The general analysis no longer decides the five fields, for any document. A field the
+  suggestion does not name keeps its value in Paperless.
+- A document counts as a contract document if its suggested document type, or without a
+  suggestion its current one, is selected in the settings. Other documents cost no extra LLM
+  call. A vision analysis reads the transcript, all others the text in Paperless.
+- A **contract** is the correspondent plus the Vertragsnummer (spaces, punctuation and case do
+  not matter). Its documents are the ones analyzed before and the ones in Paperless with the
+  same number in the field. Documents not read yet are read then, one LLM call each.
+- The terms go on one **target** document: the newest one (by document date, then ID) that is
+  not a cancellation and states a certain end date or that the contract is open-ended.
+  - Vertragsende comes from the target only. Kündigungsfrist, Verlängerung and Vertragsnummer
+    come from the newest document of the contract that states them.
+  - Vertragsstatus is `aktiv` while the contract is open-ended or ends today or later. If a
+    cancellation confirmation of the contract is known, it stays empty and the target gets the
+    tag.
+  - Any other document of the contract gets no contract values. Analyzing one document never
+    changes another, so after a newer contract document the older one keeps what it has.
+- **Uncertain** fields stay empty and the document gets the tag `Fristen prüfen`. A document
+  that is not the target gets the tag only if its end date, notice period or renewal is
+  uncertain and no newer document states the term.
+- **No Vertragsnummer:** the document is its own contract. If the correspondent has another
+  contract document, it is unclear which contract is meant: nothing is filled in.
+- A value already on the document is left alone, whoever wrote it.
+- Filled values are rated `high`, with the quote if it comes from the analyzed document.
+- A field or select option missing in Paperless is skipped with a warning in the log. If
+  reading the terms fails, the suggestion has no contract values; the log says why.
+
+What was read is kept per document (table `contract_documents`) and read again when the text
+changes.
 
 ## When is a value certain?
 

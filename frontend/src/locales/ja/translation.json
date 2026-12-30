@@ -1222,7 +1222,7 @@
   "firefly.automation.budgetsStatus.no_group": "予算ルールはまだありません。",
   "firefly.automation.budgetsStatus.inactive": "ルールグループ「PIQ – budgets」は Firefly で無効です。",
   "firefly.automation.budgetsStatus.failed": "予算ルールを適用できませんでした。",
-  "contracts.settings.description": "契約終了日や解約予告期間などの契約条件を扱う任意のモジュールです。抽出はまだ文書解析に組み込まれていません。",
+  "contracts.settings.description": "契約終了日や解約予告期間などの契約条件を扱うオプションモジュールです。有効にすると、契約書類の分析時にこれらが提案に追加されます。",
   "contracts.settings.documentTypes.description": "通常は、契約書、契約変更、保険証券、保険料請求書、解約通知です。何も選択しない場合、どの文書も契約とみなされません。",
   "contracts.settings.documentTypes.label": "契約とみなす文書タイプ",
   "contracts.settings.documentTypes.loadFailed": "Paperless から文書タイプを読み込めませんでした。",

@@ -61,7 +61,9 @@ def _revision_from_009(inspector: Inspector, tables: set[str]) -> str:
     columns = {c["name"] for c in inspector.get_columns("suggestions")}
     if "created" not in columns:
         return "010"
-    return "012" if "confidence_json" in columns else "011"
+    if "confidence_json" not in columns:
+        return "011"
+    return "013" if "contract_documents" in tables else "012"
 
 
 def _run_migrations_sync() -> None:
@@ -103,6 +105,7 @@ def _run_migrations_sync() -> None:
                 #   010 — suggestion_feedback
                 #   011 — suggestions.created column
                 #   012 — suggestions.confidence_json column
+                #   013 — contract_documents
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables

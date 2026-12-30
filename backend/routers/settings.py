@@ -16,6 +16,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
 from backend.app_state import get_app_state
+from backend.contracts.enrich import ContractEnricher
 from backend.manual_analysis import ManualAnalysisService
 from backend.memory_store import make_memory_store
 from backend.ollama_queue import OllamaQueue, Priority
@@ -204,7 +205,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                     logger.warning("Could not rebuild vector store after settings change.", exc_info=True)
                     vs = get_app_state(request.app).vector_store
                 get_app_state(request.app).manual_analysis_svc = ManualAnalysisService(
-                    new_config, providers, paperless_client, vector_store=vs
+                    new_config, providers, paperless_client, vector_store=vs,
+                    enricher=ContractEnricher(lambda: _settings_svc.config, providers, paperless_client),
                 )
                 logger.info("ManualAnalysisService re-created after settings update.")
         except Exception:

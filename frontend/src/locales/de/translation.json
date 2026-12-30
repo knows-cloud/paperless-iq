@@ -1222,7 +1222,7 @@
   "firefly.automation.budgetsStatus.no_group": "Noch keine Budgetregeln.",
   "firefly.automation.budgetsStatus.inactive": "Die Regelgruppe „PIQ – budgets“ ist in Firefly inaktiv.",
   "firefly.automation.budgetsStatus.failed": "Budgetregeln konnten nicht angewendet werden.",
-  "contracts.settings.description": "Optionales Modul für Vertragsfristen wie Vertragsende und Kündigungsfrist. Die Extraktion ist noch nicht Teil der Dokumentanalyse.",
+  "contracts.settings.description": "Optionales Modul für Vertragsfristen wie Vertragsende und Kündigungsfrist. Ist es aktiv, ergänzt die Analyse eines Vertragsdokuments diese im Vorschlag.",
   "contracts.settings.documentTypes.description": "Üblich sind: Vertrag, Vertragsänderung, Versicherungspolice, Beitragsrechnung, Kündigung. Ohne Auswahl gilt kein Dokument als Vertrag.",
   "contracts.settings.documentTypes.label": "Dokumenttypen, die Verträge sind",
   "contracts.settings.documentTypes.loadFailed": "Die Dokumenttypen konnten nicht aus Paperless geladen werden.",

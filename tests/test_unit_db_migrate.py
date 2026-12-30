@@ -74,8 +74,8 @@ def _table_names(db_path) -> set[str]:
         con.close()
 
 
-# Head of the migration chain (001 → … → 012).
-_HEAD_REVISION = "012"
+# Head of the migration chain (001 → … → 013).
+_HEAD_REVISION = "013"
 
 
 def test_fresh_db_migrates_to_head(temp_db):
@@ -132,7 +132,7 @@ def test_empty_alembic_version_is_restamped(temp_db):
     assert _current_revision(temp_db) == _HEAD_REVISION
 
 
-@pytest.mark.parametrize("revision", ["010", "011"])
+@pytest.mark.parametrize("revision", ["010", "011", "012"])
 def test_unstamped_schema_still_gets_the_newer_columns(temp_db, revision):
     _run_migrations()
     _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), revision))
@@ -151,3 +151,27 @@ def test_unstamped_schema_still_gets_the_newer_columns(temp_db, revision):
         con.close()
     assert columns.count("created") == 1
     assert columns.count("confidence_json") == 1
+    assert "contract_documents" in _table_names(temp_db)
+
+
+def test_existing_database_gets_the_contract_table_and_keeps_its_rows(temp_db):
+    _run_migrations()
+    _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), "012"))
+    assert "contract_documents" not in _table_names(temp_db)
+    con = sqlite3.connect(temp_db)
+    con.execute(
+        "INSERT INTO document_tracking (document_id, first_seen_at, embedding_stored) "
+        "VALUES (4242, '2024-01-01 00:00:00', 0)"
+    )
+    con.commit()
+    con.close()
+
+    _run_migrations()
+
+    assert _current_revision(temp_db) == _HEAD_REVISION
+    assert "contract_documents" in _table_names(temp_db)
+    con = sqlite3.connect(temp_db)
+    try:
+        assert con.execute("SELECT document_id FROM document_tracking").fetchall() == [(4242,)]
+    finally:
+        con.close()

@@ -1,0 +1,301 @@
+"""The contract fields a document's suggestion gets on analysis (D-68). Invented data only."""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import httpx
+import pytest
+import pytest_asyncio
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from backend.contracts import fields
+from backend.contracts.enrich import ContractEnricher
+from backend.database import AsyncSessionLocal
+from backend.manual_analysis import ManualAnalysisService
+from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
+from backend.orm_models import Base
+from backend.paperless_client import PaperlessNGXClient
+
+CONTRACT_TYPE, OTHER_TYPE, CORRESPONDENT = 5, 6, 3
+FIELD_IDS = {name: i for i, name in enumerate(fields.FIELDS, 1)}
+NUMBER_ID = FIELD_IDS[fields.CONTRACT_NUMBER]
+POLICY = "Versicherungsschein. Vertragsnummer AB-1. Der Vertrag endet am 31.12.2099."
+INVOICE = "Beitragsrechnung zu Vertragsnummer ab 1. Kündigungsfrist: 3 Monate."
+
+
+def _answer(value: str = "", quote: str = "") -> dict[str, str]:
+    return {"value": value, "confidence": "high", "quote": quote or value}
+
+
+def _reply(*, cancelled: bool = False, **answers: dict[str, str]) -> str:
+    keys = ("vertragsende", "kuendigungsfrist", "verlaengerung", "vertragsnummer", "vertragsstatus")
+    return json.dumps(
+        {key: answers.get(key, _answer()) for key in keys} | {"cancellation_confirmation": cancelled}
+    )
+
+
+REPLIES = {
+    POLICY: _reply(
+        vertragsende=_answer("31.12.2099", "endet am 31.12.2099"), vertragsnummer=_answer("AB-1")
+    ),
+    INVOICE: _reply(
+        kuendigungsfrist=_answer("3 Monate", "Kündigungsfrist: 3 Monate"),
+        vertragsnummer=_answer("ab 1"),
+    ),
+}
+
+
+class _Provider:
+    def __init__(self, replies: dict[str, str]) -> None:
+        self.replies = replies
+        self.read: list[str] = []
+
+    async def complete(self, prompt: str, *_: Any, **__: Any) -> str:
+        text = next(text for text in self.replies if prompt.endswith(text))
+        self.read.append(text)
+        return self.replies[text]
+
+
+def _document(document_id: int, content: str, **kwargs: Any) -> dict[str, Any]:
+    return {
+        "id": document_id, "content": content, "correspondent": CORRESPONDENT,
+        "document_type": CONTRACT_TYPE, "created": "2029-01-01", "tags": [], "custom_fields": [],
+    } | kwargs
+
+
+class _Paperless:
+    def __init__(self, *documents: dict[str, Any], field_names: tuple[str, ...] = fields.FIELDS) -> None:
+        self.documents = {d["id"]: d for d in documents}
+        definitions = [
+            {"id": FIELD_IDS[name], "name": name, "data_type": "string", "extra_data": None}
+            for name in field_names
+        ]
+        self.entities = {
+            "custom_fields": definitions,
+            "document_types": [{"id": CONTRACT_TYPE, "name": "Vertrag"}, {"id": OTHER_TYPE, "name": "Brief"}],
+            "correspondents": [{"id": CORRESPONDENT, "name": "Example Insurance"}],
+            "tags": [],
+            "storage_paths": [],
+        }
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        parts = request.url.path.strip("/").split("/")[1:]
+        if parts == ["documents"]:
+            correspondent = int(request.url.params["correspondent__id"])
+            found = [d for d in self.documents.values() if d["correspondent"] == correspondent]
+            return httpx.Response(200, json={"results": found, "next": None})
+        if parts[0] == "documents":
+            document = self.documents.get(int(parts[1]))
+            return httpx.Response(200, json=document) if document else httpx.Response(404)
+        return httpx.Response(200, json={"results": self.entities[parts[0]], "next": None})
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _database(tmp_path, _no_real_database):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'piq.db'}")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    AsyncSessionLocal.configure(bind=engine)
+    yield
+    await engine.dispose()
+
+
+def _config(**kwargs: Any) -> PaperlessIQConfig:
+    return PaperlessIQConfig(
+        llm_provider="ollama", llm_model="m",
+        **{"contracts_enabled": True, "contract_document_type_ids": [CONTRACT_TYPE]} | kwargs,
+    )
+
+
+def _enricher(
+    paperless: _Paperless, provider: Any, config: PaperlessIQConfig | None = None
+) -> ContractEnricher:
+    client = PaperlessNGXClient("http://paperless.test", "t", transport=httpx.MockTransport(paperless.handle))
+    return ContractEnricher(lambda: config or _config(), {"ollama": provider}, client)
+
+
+def _suggestion(document_id: int = 1, **kwargs: Any) -> MetadataSuggestion:
+    """As the general analysis leaves it: with a guess at a contract field."""
+    values: dict[str, Any] = {
+        "tags": ["Versicherung"],
+        "custom_fields": {fields.CONTRACT_END: "2001-01-01", "Betrag": "1.00"},
+        "confidence_json": json.dumps({"title": "low", f"cf:{fields.CONTRACT_END}": "high"}),
+        "evidence_json": json.dumps({f"cf:{fields.CONTRACT_END}": "guess"}),
+    } | kwargs
+    return MetadataSuggestion(
+        id=uuid4(), document_id=document_id, status="pending", created_at="2029-01-01T00:00:00Z",
+        llm_provider="ollama", llm_model="m", analysis_mode="ocr", prompt_used="", raw_llm_response="",
+        **values,
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_contract_gets_its_fields_with_rating_and_quote() -> None:
+    result = await _enricher(_Paperless(_document(1, POLICY)), _Provider(REPLIES))(_suggestion())
+
+    assert result.custom_fields == {
+        "Betrag": "1.00",
+        fields.CONTRACT_END: "2099-12-31",
+        fields.CONTRACT_NUMBER: "AB-1",
+        fields.STATUS: "aktiv",
+    }
+    assert result.tags == ["Versicherung"]
+    assert json.loads(result.confidence_json or "") == {
+        "title": "low",
+        f"cf:{fields.CONTRACT_END}": "high",
+        f"cf:{fields.CONTRACT_NUMBER}": "high",
+        f"cf:{fields.STATUS}": "high",
+    }
+    assert json.loads(result.evidence_json or "") == {
+        f"cf:{fields.CONTRACT_END}": "endet am 31.12.2099",
+        f"cf:{fields.CONTRACT_NUMBER}": "AB-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_an_uncertain_field_gets_the_tag_and_no_value() -> None:
+    unsure = _reply(vertragsende={"value": "31.12.2099", "confidence": "low", "quote": "31.12.2099"})
+
+    result = await _enricher(_Paperless(_document(1, POLICY)), _Provider({POLICY: unsure}))(_suggestion())
+
+    assert result.custom_fields == {"Betrag": "1.00"}
+    assert result.tags == ["Versicherung", fields.REVIEW_TAG]
+
+
+@pytest.mark.asyncio
+async def test_a_value_on_the_document_is_left_alone() -> None:
+    held = [{"field": FIELD_IDS[fields.CONTRACT_END], "value": "2040-01-01"}]
+    paperless = _Paperless(_document(1, POLICY, custom_fields=held))
+
+    result = await _enricher(paperless, _Provider(REPLIES))(_suggestion())
+
+    assert fields.CONTRACT_END not in result.custom_fields
+    assert fields.CONTRACT_NUMBER in result.custom_fields
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("suggested", [None, "Brief", "A new type"])
+async def test_other_document_types_cost_no_llm_call(suggested: str | None) -> None:
+    provider = _Provider(REPLIES)
+    current = OTHER_TYPE if suggested is None else CONTRACT_TYPE
+    paperless = _Paperless(_document(1, POLICY, document_type=current))
+
+    result = await _enricher(paperless, provider)(_suggestion(document_type=suggested))
+
+    assert provider.read == []
+    assert result.custom_fields == {"Betrag": "1.00"}
+
+
+@pytest.mark.asyncio
+async def test_module_off_leaves_the_suggestion_as_it_is() -> None:
+    provider, suggestion = _Provider(REPLIES), _suggestion()
+    enricher = _enricher(_Paperless(_document(1, POLICY)), provider, _config(contracts_enabled=False))
+
+    assert await enricher(suggestion) is suggestion
+    assert provider.read == []
+
+
+@pytest.mark.asyncio
+async def test_a_failure_returns_the_suggestion_without_contract_values(caplog) -> None:
+    provider = _Provider({POLICY: "no JSON"})
+
+    result = await _enricher(_Paperless(_document(1, POLICY)), provider)(_suggestion())
+
+    assert result.custom_fields == {"Betrag": "1.00"}
+    assert result.tags == ["Versicherung"]
+    assert "Contract fields failed for document 1" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_field_missing_in_paperless_is_skipped_with_one_warning(caplog) -> None:
+    paperless = _Paperless(_document(1, POLICY), field_names=(fields.CONTRACT_NUMBER,))
+
+    with caplog.at_level(logging.WARNING):
+        result = await _enricher(paperless, _Provider(REPLIES))(_suggestion())
+
+    assert result.custom_fields == {"Betrag": "1.00", fields.CONTRACT_NUMBER: "AB-1"}
+    assert [r for r in caplog.records if "missing in Paperless" in r.message].__len__() == 1
+
+
+@pytest.mark.asyncio
+async def test_terms_are_collected_across_the_documents_of_a_contract() -> None:
+    number = [{"field": NUMBER_ID, "value": "AB-1"}]
+    paperless = _Paperless(
+        _document(1, POLICY), _document(2, INVOICE, created="2029-06-01", custom_fields=number)
+    )
+    provider = _Provider(REPLIES)
+    enricher = _enricher(paperless, provider)
+
+    policy = await enricher(_suggestion(1))
+    invoice = await enricher(_suggestion(2))
+
+    assert policy.custom_fields[fields.NOTICE_PERIOD] == "3 Monate"
+    assert f"cf:{fields.NOTICE_PERIOD}" not in json.loads(policy.evidence_json or "")
+    assert invoice.custom_fields == {"Betrag": "1.00"}
+    # The invoice was read once for the policy and once when analyzed itself; the policy was
+    # only read when analyzed: for the invoice its stored result is used.
+    assert provider.read == [POLICY, INVOICE, INVOICE]
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_or_moved_document_no_longer_counts() -> None:
+    paperless = _Paperless(_document(1, POLICY), _document(2, INVOICE))
+    enricher = _enricher(paperless, _Provider(REPLIES))
+    await enricher(_suggestion(2))
+
+    paperless.documents[2]["correspondent"] = None
+    moved = await enricher(_suggestion(1))
+    del paperless.documents[2]
+    deleted = await enricher(_suggestion(1))
+
+    assert fields.NOTICE_PERIOD not in moved.custom_fields
+    assert fields.NOTICE_PERIOD not in deleted.custom_fields
+    assert fields.CONTRACT_END in deleted.custom_fields
+
+
+@pytest.mark.asyncio
+async def test_without_a_number_a_second_contract_document_makes_the_terms_unclear() -> None:
+    text = "Der Vertrag endet am 31.12.2099."
+    provider = _Provider({text: _reply(vertragsende=_answer("31.12.2099", "endet am 31.12.2099"))})
+    paperless = _Paperless(_document(1, text))
+
+    alone = await _enricher(paperless, provider)(_suggestion())
+    paperless.documents[2] = _document(2, "Nachtrag")
+    ambiguous = await _enricher(paperless, provider)(_suggestion())
+
+    assert alone.custom_fields[fields.CONTRACT_END] == "2099-12-31"
+    assert ambiguous.custom_fields == {"Betrag": "1.00"}
+    assert fields.REVIEW_TAG in ambiguous.tags
+
+
+@pytest.mark.asyncio
+async def test_service_enriches_both_analysis_modes(monkeypatch) -> None:
+    async def analyze(_self: Any, document_id: int) -> MetadataSuggestion:
+        return _suggestion(document_id)
+
+    async def analyze_vision(_self: Any, document_id: int, **kwargs: Any) -> VisionAnalysisResult:
+        text = "transcript" if kwargs["include_content"] else None
+        return VisionAnalysisResult(
+            suggestion=_suggestion(document_id, extracted_content=text),
+            extracted_content=text,
+            page_count=1,
+        )
+
+    monkeypatch.setattr("backend.manual_analysis.DocumentAnalyzer.analyze", analyze)
+    monkeypatch.setattr("backend.manual_analysis.DocumentAnalyzer.analyze_vision", analyze_vision)
+    enricher = AsyncMock(side_effect=lambda suggestion, _: suggestion)
+    service = ManualAnalysisService(
+        _config(), {"ollama": AsyncMock()}, AsyncMock(), enricher=enricher
+    )
+
+    await service.analyze(1)
+    result = await service.analyze_vision(1, include_content=False)
+
+    assert [c.args[1] for c in enricher.await_args_list] == [None, "transcript"]
+    assert result.extracted_content is None
+    assert result.suggestion.extracted_content is None

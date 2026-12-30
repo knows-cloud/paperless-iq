@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from backend.app_state import get_app_state
 from backend.auth import _is_auth_required, require_auth
 from backend.background import spawn
+from backend.contracts.enrich import ContractEnricher
 from backend.contracts.router import make_router as _make_contracts_router
 from backend.discovery.router import make_router as _make_discovery_router
 from backend.firefly.router import make_router as _make_firefly_router
@@ -197,7 +198,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
         try:
             get_app_state(app).manual_analysis_svc = ManualAnalysisService(
-                config, providers, paperless_client, vector_store=vector_store
+                config, providers, paperless_client, vector_store=vector_store,
+                enricher=ContractEnricher(lambda: _settings_svc.config, providers, paperless_client),
             )
             logger.info("ManualAnalysisService initialized.")
         except Exception:
