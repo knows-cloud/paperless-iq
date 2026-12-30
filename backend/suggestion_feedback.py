@@ -31,16 +31,20 @@ def _canonical(value: Any) -> Any:
 
 
 async def record_approval(
-    session: AsyncSession, row: SuggestionORM, suggested: dict[str, Any], change_source: str
+    session: AsyncSession,
+    row: SuggestionORM,
+    suggested: dict[str, Any],
+    change_source: str,
+    sent: dict[str, Any],
 ) -> None:
     """Store suggested vs. applied values; ``row`` already carries the applied ones (no commit).
 
-    Call once Paperless took them. Auto-apply has no user behind it, so it says nothing about
-    suggestion quality, but what it wrote is still PIQ's.
+    Call once Paperless took them; ``sent`` is the custom field values it was actually given.
+    Auto-apply has no user behind it, so it says nothing about suggestion quality, but what it
+    wrote is still PIQ's.
     """
     await ownership.record_approved(
-        session, row.document_id,
-        suggested=suggested["custom_fields"], applied=row.custom_fields, source=change_source,
+        session, row, suggested=suggested["custom_fields"], sent=sent, source=change_source
     )
     if change_source != "automation":
         _record_fields(session, row, suggested, {f: getattr(row, f) for f in SUGGESTION_FIELDS})

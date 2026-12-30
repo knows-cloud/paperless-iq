@@ -88,7 +88,7 @@ Lines: 30. Public: none
 
 Which contract values PIQ may overwrite: only the ones it wrote itself (D-69).
 
-Lines: 95. Public: `may_write()`, `written()`, `record_approved()`
+Lines: 100. Public: `may_write()`, `written()`, `record_approved()`
 
 ## `backend/contracts/router.py`
 
@@ -130,7 +130,7 @@ Lines: 63. Public: `current_metadata_section()`
 
 Convert custom field names and values into the Paperless NGX patch format.
 
-Lines: 212. Public: `merge_with_document_fields()`, `resolve_custom_fields()`
+Lines: 221. Public: `merge_with_document_fields()`, `resolve_custom_fields()`
 
 ## `backend/database.py`
 
@@ -670,7 +670,7 @@ Lines: 99. Public: `one_line()`, `entity_shortlists()`, `custom_values()`, `simi
 
 Record what a user's approve or reject teaches (D-50, D-23).
 
-Lines: 118. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
+Lines: 122. Public: `record_approval()`, `record_rejection()`, `field_acceptance()`
 
 ## `backend/suggestion_rows.py`
 

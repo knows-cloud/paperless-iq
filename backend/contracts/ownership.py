@@ -16,11 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.contracts import fields
 from backend.database import AsyncSessionLocal
 from backend.models import iso_date
-from backend.orm_models import ContractFieldWriteORM
+from backend.orm_models import ContractFieldWriteORM, SuggestionORM
 from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 
 _MANAGED = {name.casefold(): name for name in fields.FIELDS}
-# Option labels: Paperless may spell them "Aktiv" where PIQ says "aktiv".
+# Option labels: Paperless may spell them "Aktiv" where PIQ says "aktiv". RENEWAL may be a
+# string field, where a change of case only then counts as unedited too; harmless.
 _OPTION_FIELDS = {fields.NOTICE_PERIOD, fields.RENEWAL, fields.STATUS}
 
 
@@ -52,38 +53,42 @@ async def written(document_id: int) -> dict[str, str]:
         return {row.field_name: row.value for row in await db.scalars(query)}
 
 
-def _managed(custom_fields: Mapping[str, Any]) -> dict[str, str]:
+def _managed(custom_fields: Mapping[str, Any] | None) -> dict[str, str]:
     """The contract fields that hold a value, under their canonical names."""
     return {
         _MANAGED[name.casefold()]: str(value).strip()
-        for name, value in custom_fields.items()
+        for name, value in (custom_fields or {}).items()  # an edit may set them all to null
         if name.casefold() in _MANAGED and value not in (None, "")
     }
 
 
 async def record_approved(
     session: AsyncSession,
-    document_id: int,
+    row: SuggestionORM,
     *,
-    suggested: Mapping[str, Any],
-    applied: Mapping[str, Any],
+    suggested: Mapping[str, Any] | None,
+    sent: Mapping[str, Any],
     source: str,
 ) -> None:
-    """Call once Paperless took ``applied`` (no commit).
+    """Call once the approval wrote to Paperless (no commit).
 
-    A value applied as suggested is recorded as PIQ's. One that was edited, added or removed
-    in review is a human's: its record goes.
+    ``row`` carries the applied values, ``sent`` what Paperless was given. A value applied as
+    suggested and sent is recorded as PIQ's. One that was edited, added or
+    removed in review is a human's: its record goes. One that was skipped (not in ``sent``)
+    left Paperless as it was, so its record stays. One sent as null has none.
     """
     if not _settings_svc.config.contracts_enabled:
         return
-    before, after = _managed(suggested), _managed(applied)
-    if not (touched := before.keys() | after.keys()):
+    document_id = row.document_id
+    before, after, given = _managed(suggested), _managed(row.custom_fields), _managed(sent)
+    skipped = after.keys() - {_MANAGED.get(name.casefold()) for name in sent}
+    if not (touched := (before.keys() | after.keys()) - skipped):
         return
     await session.execute(delete(ContractFieldWriteORM).where(
         ContractFieldWriteORM.document_id == document_id,
         ContractFieldWriteORM.field_name.in_(touched),
     ))
-    for name in before.keys() & after.keys():
+    for name in before.keys() & given.keys():
         old, new = before[name], after[name]
         if old == new or (name in _OPTION_FIELDS and old.casefold() == new.casefold()):
             session.add(ContractFieldWriteORM(

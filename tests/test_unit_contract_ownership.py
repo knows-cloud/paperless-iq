@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -17,6 +17,7 @@ from backend.contracts.ownership import may_write
 from backend.main import _settings_svc
 from backend.models import PaperlessIQConfig
 from backend.orm_models import ContractFieldWriteORM, SuggestionORM
+from backend.paperless_client import PaperlessNGXClient
 
 STRING = {"data_type": "string", "extra_data": None}
 DATE = {"data_type": "date", "extra_data": None}
@@ -59,10 +60,26 @@ def factory(db_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(bind=db_engine, expire_on_commit=False)
 
 
+def _paperless(patch_status: int = 200) -> PaperlessNGXClient:
+    """Knows all contract fields and ``Betrag``; the document has no values yet."""
+    definitions = [
+        {"id": i, "name": name, "data_type": "string"} for i, name in enumerate((*fields.FIELDS, "Betrag"), 1)
+    ]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/custom_fields/"):
+            return httpx.Response(200, json={"results": definitions, "next": None})
+        status = patch_status if request.method == "PATCH" else 200
+        return httpx.Response(status, json={"custom_fields": []})
+
+    # A host of its own: the field list is cached per base URL.
+    return PaperlessNGXClient(f"http://paperless.test/{uuid4()}", "t", transport=httpx.MockTransport(handle))
+
+
 async def _approve(
     factory: async_sessionmaker[AsyncSession],
     custom_fields: dict[str, Any] = SUGGESTED,
-    write: AsyncMock | None = None,
+    patch_status: int = 200,
     **kwargs: Any,
 ) -> None:
     async with factory() as session:
@@ -73,9 +90,7 @@ async def _approve(
         )
         session.add(row)
         await session.commit()
-        svc = ApprovalQueueService(session, None)
-        with patch.object(svc, "_patch_paperless", write or AsyncMock()):
-            await svc.approve(UUID(row.id), **kwargs)
+        await ApprovalQueueService(session, _paperless(patch_status)).approve(UUID(row.id), **kwargs)
 
 
 async def _records(factory: async_sessionmaker[AsyncSession]) -> dict[str, tuple[str, str]]:
@@ -132,9 +147,19 @@ async def test_an_approval_without_the_field_keeps_its_record(factory) -> None:
 
 async def test_a_failed_paperless_write_records_nothing(factory) -> None:
     with pytest.raises(ValueError, match="rejected"):
-        await _approve(factory, write=AsyncMock(side_effect=ValueError("rejected")))
+        await _approve(factory, patch_status=400)
 
     assert await _records(factory) == {}
+
+
+async def test_custom_fields_edited_to_null_are_approved(factory) -> None:
+    await _approve(factory)
+
+    await _approve(factory, edits={"custom_fields": None})
+
+    assert await _records(factory) == {}
+    async with factory() as session:
+        assert set(await session.scalars(select(SuggestionORM.status))) == {"approved"}
 
 
 async def test_module_off_records_nothing(factory) -> None:
