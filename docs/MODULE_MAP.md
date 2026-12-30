@@ -70,7 +70,7 @@ Lines: 1. Public: none
 
 One LLM call that reads the contract terms of one document.
 
-Lines: 94. Public: `extract_terms()`
+Lines: 97. Public: `extract_terms()`
 
 ## `backend/contracts/fields.py`
 
@@ -82,7 +82,7 @@ Lines: 30. Public: none
 
 The certainty gate: what the model read becomes a value only if the text proves it (D-67).
 
-Lines: 243. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
+Lines: 306. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
 
 ## `backend/current_metadata.py`
 

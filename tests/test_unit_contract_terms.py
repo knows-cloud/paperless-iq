@@ -193,9 +193,106 @@ def test_an_open_ended_contract_has_an_end_only_when_cancelled() -> None:
     ],
 )
 def test_status(value: str, confirmed: bool, expected: Term) -> None:
-    terms = _decide("Wir bestätigen.", confirmed=confirmed, status=(value, "Wir bestätigen."))
-    assert terms[fields.STATUS] == expected
+    text = "Wir bestätigen die Kündigung Ihres Vertrags."
+    assert _decide(text, confirmed=confirmed, status=(value, text))[fields.STATUS] == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "value", "confirmed"),
+    [("1 Wasserkocher 25,00 EUR", "aktiv", False), ("Max Muster, Musterweg 1", "inaktiv", True)],
+)
+def test_a_status_needs_a_quote_that_supports_it(text: str, value: str, confirmed: bool) -> None:
+    assert _decide(text, confirmed=confirmed, status=(value, text))[fields.STATUS] == UNCERTAIN
 
 
 def test_a_confirmation_without_a_status_is_uncertain() -> None:
     assert _decide("Bestätigung", confirmed=True)[fields.STATUS] == UNCERTAIN
+
+
+_M04 = "Mustergas GmbH, Vertrag GA-4400\nKündigungsfrist: 3 Monate im ersten Vertragsjahr, danach 1 Monat."
+_M05 = "Der Vertrag endet am 31.03.2028 oder, bei Übergabe nach dem 15. des Monats, am 30.04.2028."
+
+
+@pytest.mark.parametrize(
+    ("text", "field", "value", "quote"),
+    [
+        ("Mit einer Frist von 3 bis 6 Monaten kündbar.", "notice", "6 Monate", "6 Monaten"),
+        ("Die Frist ist drei oder sechs Monate.", "notice", "sechs Monate", "sechs Monate"),
+        ("Die Frist ist 3 Monate - 6 Monate.", "notice", "3 Monate", "3 Monate"),
+        ("Die Frist ist 3 Monate bzw. 6 Monate.", "notice", "3 Monate", "3 Monate"),
+        ("Frist: 3 Monate\noder bei Tarif B: 6 Monate", "notice", "3 Monate", "Frist: 3 Monate"),
+        (_M04, "notice", "3 Monate", "Kündigungsfrist: 3 Monate"),
+        (_M04, "notice", "1 Monat", "1 Monat"),
+        (_M05, "end", "31.03.2028", "Der Vertrag endet am 31.03.2028"),
+    ],
+)
+def test_a_quote_cut_out_of_an_alternative_is_uncertain(text: str, field: str, value: str, quote: str) -> None:
+    terms = _decide(text, **{field: (value, quote)})
+    assert terms[fields.NOTICE_PERIOD if field == "notice" else fields.CONTRACT_END] == UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    ("text", "field", "value", "quote"),
+    [
+        ("Ende: 3 1.12.2027", "end", "1.12.2027", "1.12.2027"),
+        ("Frist: 1 3 Monate", "notice", "3 Monate", "3 Monate"),
+        ("Vertragsnummer 1234 5678 90", "number", "1234", "1234"),
+        ("Vertragsnummer 1234 5678 90", "number", "1234", "Vertragsnummer 1234 5678 90"),
+    ],
+)
+def test_a_piece_of_a_split_number_is_uncertain(text: str, field: str, value: str, quote: str) -> None:
+    names = {"end": fields.CONTRACT_END, "notice": fields.NOTICE_PERIOD, "number": fields.CONTRACT_NUMBER}
+    assert _decide(text, **{field: (value, quote)})[names[field]] == UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Der Vertrag läuft automatisch weiter",
+        "läuft bis 31.12.2027 und wird automatisch erneuert",
+        "Der Vertrag endet am 31.12.2027. Er wird automatisch fortgesetzt",
+        "Der Test endet automatisch und geht in ein Abo über",
+    ],
+)
+def test_a_contract_that_continues_does_not_end(text: str) -> None:
+    assert map_renewal(text) is None
+    assert _decide(text, renewal=(text, text))[fields.RENEWAL] == UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Der Vertrag läuft zum 31.12.2027 automatisch aus", "Er endet automatisch. Eine weitere Kündigung entfällt."],
+)
+def test_wording_that_ends_a_contract(text: str) -> None:
+    assert map_renewal(text) == "endet automatisch"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "zum 1. eines Monats",
+        "zum 15. eines Monats",
+        "zum Letzten eines Monats",
+        "zum 31.12. eines Jahres",
+        "zum Quartalsende eines Jahres",
+    ],
+)
+def test_a_target_date_is_not_a_period(text: str) -> None:
+    assert map_notice_period(text) is None
+    assert _decide(text, notice=(text, text))[fields.NOTICE_PERIOD] == UNCERTAIN
+
+
+def test_a_period_next_to_a_target_date_still_maps() -> None:
+    assert map_notice_period("innerhalb eines Monats") == "1 Monat"
+    assert map_notice_period("3 Monate zum 15. eines Monats") == "3 Monate"
+
+
+def test_an_open_ended_contract_without_a_date_has_no_end() -> None:
+    text = "Der Vertrag ist unbefristet."
+    terms = _decide(text, end=("", text), renewal=("unbefristet", text))
+    assert terms[fields.CONTRACT_END] == ABSENT
+
+
+def test_the_contract_number_is_returned_as_printed() -> None:
+    terms = _decide("Nr. AB-12345", number=("ab-12345", "nr. ab-12345"))
+    assert terms[fields.CONTRACT_NUMBER] == Term("value", "AB-12345")

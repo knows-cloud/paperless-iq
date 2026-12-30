@@ -63,8 +63,12 @@ _PERIOD = re.compile(rf"(?<![\w.,])({_NUMBER})\s*-?\s*(?:(?:weitere|volle)[nmrs]
 _TWO_NUMBERS = re.compile(
     rf"(?:(?<!\w){_NUMBER}\s*(?:bis|oder|-|\u2013|/)\s*(?:zu )?{_NUMBER}|\d\s+\d{{1,3}})\s*-?\s*{_UNIT}"
 )
-# "zum Ende eines Monats" says when a notice takes effect, not how long it is.
-_TARGET = re.compile(r"\b(?:ende|ablauf|schluss) (?:eines|des|jedes) (?:jeden |laufenden )?\w*(?:monats|jahres)\b")
+# "zum Ende eines Monats", "zum 15. eines Monats": when a notice takes effect, not how long it
+# is. "eines Monats" is a length only on its own or after one of the words excluded here.
+_TARGET = re.compile(
+    r"(?<!\w)(?!(?:innerhalb|binnen|von|dauer|laufzeit|\w*frist)\b)\S+ "
+    r"(?:eines|des|jedes) (?:jeden |laufenden )?\w*(?:monats|jahres)\b"
+)
 # A unit that no period accounts for, e.g. "fünfundvierzig Tage" or "10 Werktage".
 _STRAY_UNIT = re.compile(rf"(?<!\w)(?:(?:werk|arbeits|bank)tag(?:e[ns]?|s)?|{_NOUN})(?!\w)")
 # Unit by its first two letters -> (base unit, factor): 1 Jahr = 12 months, 2 Wochen = 14 days.
@@ -88,10 +92,21 @@ _RENEWAL_WORDS = {
     fields.RENEWAL_12_MONTHS: r"\bjaehrlich\b",
     fields.RENEWAL_OPEN_ENDED: r"(?<!nicht )\b(?:unbefristet\b|unbestimmte (?:zeit|dauer|laufzeit)\b)",
     fields.RENEWAL_ENDS: (
-        r"\b(?:endet|laeuft)\b(?:(?!verlaenger|nicht|kein).){0,60}?\bautomatisch\b"
+        r"\bendet\b(?:(?!verlaenger|nicht|kein|\bund\b)[^,;]){0,60}?\bautomatisch\b"
+        r"|\blaeuft\b(?:(?!verlaenger|nicht|kein|\bund\b)[^,;]){0,60}?\bautomatisch aus\b"
         r"|\bendet\b.{0,60}?\bohne dass es einer kuendigung bedarf"
         r"|\bverlaengert sich nicht\b|\bkeine (?:automatische )?verlaengerung\b"
     ),
+}
+# Wording that lets a contract go on, so it cannot also be read as "ends by itself".
+_CONTINUES = re.compile(
+    r"\b(?:weiter(?!e[nmrs]? kuendigung)|fort(?:ge)?(?:setz|besteh|fuehr|lauf|laeuf)|erneuer"
+    r"|verlaengert\b(?! sich nicht)|umgewandelt|uebergeht|geht\b.{0,60}?\bueber\b)"
+)
+# The quote must be about this: the contract for "aktiv", its end for "inaktiv".
+_STATUS_PROOF = {
+    fields.STATUS_ACTIVE: r"vertrag|vertraeg|versicher|police|mitglied|\babo|tarif|lizenz|laufzeit|mietverhaeltnis",
+    fields.STATUS_INACTIVE: r"kuendigung|gekuendigt|\bendet\b|beendet",
 }
 
 _MONTHS = (
@@ -115,6 +130,17 @@ _DATE = re.compile(
 )
 _STARTS = re.compile(r"\b(?:ab|seit|vom|von|\w*beginnt?)\b[\s:]*(?:(?:dem|den|am) )?$")
 _RANGE = re.compile(r"\s*(?:bis|-|\u2013|\u2014)\s*(?:zum )?")
+# Sentence ends (not "30. Juni" or "bzw."), blank lines and "Label:" lines. Other line breaks
+# are kept together, because OCR text wraps inside sentences.
+_SEGMENT_END = re.compile(
+    r"(?<=[.!?;])(?<![ .]\d\.)(?<![ .]\d\d\.)(?<!bzw\.)(?<!ggf\.)(?<!ca\.)\s+"
+    r"|\n(?=\s*\n|[ \t]*[A-ZÄÖÜ][^\n:]{0,39}:)"
+)
+# A sentence with one of these may name a second period besides the quoted one.
+_ALTERNATIVE = re.compile(
+    r"\b(?:oder|bzw|beziehungsweise|danach|anschliessend|alternativ|je nach|ab dem|im ersten|spaeter)\b"
+    rf"|{_TWO_NUMBERS.pattern}|{_NOUN}\s*(?:bis|-|\u2013|/)\s*(?:zu )?{_NUMBER}(?!\w)"
+)
 
 
 def _fold(text: str) -> str:
@@ -152,6 +178,8 @@ def map_renewal(text: str) -> str | None:
         return None
     found = {_RENEWAL.get(period) for period in periods}
     found |= {option for option, words in _RENEWAL_WORDS.items() if re.search(words, folded)}
+    if fields.RENEWAL_ENDS in found and _CONTINUES.search(folded):
+        return None
     return _only(found)
 
 
@@ -181,52 +209,86 @@ def map_end_date(text: str) -> str | None:
     return _only(found)
 
 
-def _occurs(needle: str, text: str) -> bool:
-    """Whether ``needle`` stands in ``text`` as a whole: "3 Monate" is not in "13 Monate"."""
+def _passages(needle: str, text: str) -> list[str]:
+    """The sentences around each place where ``needle`` stands in ``text`` as a whole.
+
+    "3 Monate" is not whole in "13 Monate", nor in "1 3 Monate" as OCR splits numbers.
+    """
     if not (wanted := comparable(needle)):
-        return False
-    return re.search(rf"(?<![\w.,/-]){re.escape(wanted)}(?!\w|[.,/-]\w)", comparable(text)) is not None
+        return []
+    segments = [s for part in _SEGMENT_END.split(text) if (s := comparable(part))]
+    before = r"(?<![\w.,/-])" + (r"(?<!\d )" if wanted[0].isdigit() else "")
+    after = r"(?!\w|[.,/-]\w)" + (r"(?! \d)" if wanted[-1].isdigit() else "")
+    passages: list[str] = []
+    for match in re.finditer(before + re.escape(wanted) + after, " ".join(segments)):
+        offset, around = 0, list[str]()
+        for segment in segments:
+            if offset < match.end() and match.start() < offset + len(segment):
+                around.append(segment)
+            offset += len(segment) + 1
+        passages.append(" ".join(around))
+    return passages
 
 
-def _gate(answer: Answer, text: str, derive: Callable[[Answer], str | None]) -> Term:
+def _gate(answer: Answer, text: str, derive: Callable[[Answer, list[str]], str | None]) -> Term:
     """``absent`` if not mentioned; a value only with high confidence and a quote that proves it."""
     if not answer.value.strip() and not answer.quote.strip():
         return ABSENT
-    if answer.confidence.strip().casefold() != "high" or not _occurs(answer.quote, text):
+    passages = _passages(answer.quote, text)
+    if answer.confidence.strip().casefold() != "high" or not passages:
         return UNCERTAIN
-    value = derive(answer)
+    value = derive(answer, passages)
     return Term("value", value) if value else UNCERTAIN
 
 
-def _stated(mapping: Callable[[str], str | None]) -> Callable[[Answer], str | None]:
-    """The model's value and its quote must map to the same thing."""
+def _stated(
+    mapping: Callable[[str], str | None], *, whole_sentence: bool = False
+) -> Callable[[Answer, list[str]], str | None]:
+    """The model's value and its quote must map to the same thing, and the sentence must not differ.
 
-    def derive(answer: Answer) -> str | None:
+    The sentence is checked for dates and contract ends, else only if it offers an alternative:
+    one German sentence often holds both the notice and the renewal period.
+    """
+
+    def derive(answer: Answer, passages: list[str]) -> str | None:
         value = mapping(answer.value)
-        return value if value and mapping(answer.quote) == value else None
+        if not value or mapping(answer.quote) != value:
+            return None
+        strict = whole_sentence or value == fields.RENEWAL_ENDS
+        if any(mapping(p) != value for p in passages if strict or _ALTERNATIVE.search(_fold(p))):
+            return None
+        return value
 
     return derive
 
 
-def _number(answer: Answer) -> str | None:
-    value = answer.value.strip()
-    return value if any(c.isdigit() for c in value) and _occurs(value, answer.quote) else None
+def _number(text: str) -> Callable[[Answer, list[str]], str | None]:
+    """The number as the document prints it, not as the model spelled it."""
+
+    def derive(answer: Answer, _: list[str]) -> str | None:
+        value = answer.value.strip()
+        if not any(c.isdigit() for c in value) or not _passages(value, answer.quote):
+            return None
+        printed = re.search(re.escape(value), text, re.IGNORECASE)
+        return printed[0] if printed else None
+
+    return derive
 
 
 def decide(answers: dict[str, Answer], text: str, *, cancellation_confirmed: bool, today: date) -> dict[str, Term]:
     """One ``Term`` per contract field. ``text`` is what the model was given."""
 
-    def status(answer: Answer) -> str | None:
+    def status(answer: Answer, _: list[str]) -> str | None:
         value = answer.value.strip().casefold()
         # Only the provider's confirmation ends a contract, and it cannot leave it active.
         expected = fields.STATUS_INACTIVE if cancellation_confirmed else fields.STATUS_ACTIVE
-        return value if value == expected else None
+        return value if value == expected and re.search(_STATUS_PROOF[value], _fold(answer.quote)) else None
 
     derive = {
-        fields.CONTRACT_END: _stated(map_end_date),
+        fields.CONTRACT_END: _stated(map_end_date, whole_sentence=True),
         fields.NOTICE_PERIOD: _stated(map_notice_period),
         fields.RENEWAL: _stated(map_renewal),
-        fields.CONTRACT_NUMBER: _number,
+        fields.CONTRACT_NUMBER: _number(text),
         fields.STATUS: status,
     }
     terms = {name: _gate(answers[name], text, derive[name]) for name in fields.FIELDS}
@@ -234,10 +296,11 @@ def decide(answers: dict[str, Answer], text: str, *, cancellation_confirmed: boo
     if cancellation_confirmed and terms[fields.STATUS] == ABSENT:
         terms[fields.STATUS] = UNCERTAIN
     end = terms[fields.CONTRACT_END]
-    if end.value and (
-        # A past end is never rolled forward; an open-ended contract has no end unless cancelled.
-        date.fromisoformat(end.value) < today
-        or (terms[fields.RENEWAL].value == fields.RENEWAL_OPEN_ENDED and not cancellation_confirmed)
-    ):
+    open_ended = terms[fields.RENEWAL].value == fields.RENEWAL_OPEN_ENDED and not cancellation_confirmed
+    stated = answers[fields.CONTRACT_END]
+    if open_ended and not any(c.isdigit() for c in stated.value + stated.quote):
+        terms[fields.CONTRACT_END] = ABSENT  # "unbefristet" quoted as the end is not an unclear date
+    # A past end is never rolled forward; an open-ended contract has no end unless cancelled.
+    elif end.value and (date.fromisoformat(end.value) < today or open_ended):
         terms[fields.CONTRACT_END] = UNCERTAIN
     return terms

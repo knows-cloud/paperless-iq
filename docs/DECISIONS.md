@@ -806,10 +806,10 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-67 · Code, not the model, decides whether a contract term is certain
 
-**Decision:** `backend/contracts/` reads contract terms in its own LLM call with its own schema, not as part of the metadata analysis. Per field the model returns value, confidence and a verbatim quote. `terms.decide` turns that into `value`, `absent` or `uncertain`: a value needs confidence `high`, a quote that stands as a whole in the text the model was given, and a value and quote that map to the same single option. The mappings read German wording and are strict. The user guide is `docs/Contracts.md`.
+**Decision:** `backend/contracts/` reads contract terms in its own LLM call with its own schema, not as part of the metadata analysis. Per field the model returns value, confidence and a verbatim quote. `terms.decide` turns that into `value`, `absent` or `uncertain`: a value needs confidence `high`, a quote that stands as a whole in the text the model was given, and a value and quote that map to the same single option. The sentence around the quote must not say otherwise (always checked for end dates and `endet automatisch`, for periods when it offers an alternative). `Vertragsstatus` has no option to read from the text: its quote must name the contract (`aktiv`) or its cancellation or end (`inaktiv`), and the value must agree with the model's cancellation-confirmation flag. The mappings read German wording and are strict. The user guide is `docs/Contracts.md`.
 
 **Rationale:** A wrong end date or notice period can cost a missed cancellation, and a model's confidence alone is not checked against anything (D-53). A flagged document costs one look. `analyzer.py` is at its size limit, and a separate small schema keeps within the providers' schema limits.
 
 **Not done:** The checks do not prove that the quoted passage is about the field. Other languages end up uncertain. The extraction quality of real models is not measured; `python -m backend.eval contracts` measures it.
 
-**Rule:** A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option.
+**Rule:** A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. The one exception is `Vertragsstatus`, whose quote can only support the status, not prove it.

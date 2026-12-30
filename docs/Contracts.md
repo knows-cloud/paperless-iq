@@ -32,21 +32,31 @@ A value counts only if all of these hold:
 
 1. the model's confidence is `high`;
 2. the quote stands in the text the model was given, as a whole (`3 Monate` is not found in
-   `13 Monate`); whitespace, case and Unicode compatibility variants are ignored;
+   `13 Monate`, nor in `1 3 Monate`); whitespace, case and Unicode compatibility variants are
+   ignored;
 3. the value can be read from the quote (the date, period or number is in it);
-4. value and quote map to the same single option.
+4. value and quote map to the same single option;
+5. the sentence around the quote does not say otherwise. For Vertragsende and `endet
+   automatisch` the whole sentence must map to the same value. For periods this is checked when
+   the sentence offers an alternative ("oder", "bzw.", "danach", "3 bis 6", …).
 
 Per field:
 
 - **Periods** map only if they are equal: "drei Monate" → `3 Monate`, "ein Jahr" → `12 Monate`,
-  "zwei Wochen" → `14 Tage`. "6 Wochen", "4 Wochen", "30 Tage", two periods or a range in one
-  quote are uncertain.
+  "zwei Wochen" → `14 Tage`. "6 Wochen", "4 Wochen", "30 Tage", two periods or a range are
+  uncertain. So is a point in time such as "zum 15. eines Monats".
 - **Vertragsende** needs one stated, complete date (day, month, four-digit year). A start date
   is not an end. A date before today is uncertain and is never rolled forward by the renewal
   period; a duration ("24 Monate Mindestlaufzeit") is never turned into a date. An open-ended
-  contract (`unbefristet`) has no end date unless it was cancelled.
+  contract (`unbefristet`) that was not cancelled has no end date: absent if none is stated,
+  uncertain if one is.
+- **Verlängerung** is `endet automatisch` only for wording that says so; "läuft automatisch
+  weiter" or "wird automatisch erneuert" is uncertain.
+- **Vertragsnummer** is returned as the document prints it.
 - **Vertragsstatus** is `inaktiv` only for a provider's cancellation confirmation, also when the
-  contract still runs for a while. A customer's own cancellation letter does not count.
+  contract still runs for a while. A customer's own cancellation letter does not count. The
+  quote must name the contract (`aktiv`: Vertrag, Versicherung, Abo, Tarif, …) or its end
+  (`inaktiv`: Kündigung, endet, beendet).
 
 Long documents are cut like in the analysis (70 % head, 30 % tail of `context_window_chars`).
 
@@ -56,6 +66,11 @@ Long documents are cut like in the analysis (70 % head, 30 % tail of `context_wi
   uncertain.
 - The checks prove that a value stands in the text, not that the passage is about this field. A
   withdrawal period that the model reports as the notice period with high confidence passes.
+  Whether the document is a cancellation confirmation is the model's judgement.
+- Only the sentence around the quote is read. An alternative in another sentence, or worded in a
+  way the list does not know, is found only if the model quotes it.
+- Dates on lines without punctuation or a `Label:` count as one sentence, so forms can end up
+  uncertain more often than needed.
 
 ## Measuring extraction quality
 
@@ -85,7 +100,7 @@ and lists every wrong filled value of any field with its case ID. The bundled do
 short and clean, so real scans will do worse.
 
 A cases file has one JSON object per line. A field in neither `expected` nor `uncertain` must
-not be filled:
+not be filled. The bundled cases expect `aktiv` for every document about a running contract:
 
 ```json
 {"id": "x1", "today": "2027-02-01", "text": "…", "expected": {"Kündigungsfrist": "3 Monate"}, "uncertain": ["Vertragsende"]}
