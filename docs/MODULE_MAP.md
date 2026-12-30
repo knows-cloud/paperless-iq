@@ -66,11 +66,17 @@ Contracts (optional, D-28): contract terms read from a document, certainty decid
 
 Lines: 1. Public: none
 
+## `backend/contracts/enrich.py`
+
+Adds the contract fields to the suggestion of a contract-like document (D-68).
+
+Lines: 296. Public: `ContractEnricher`
+
 ## `backend/contracts/extraction.py`
 
 One LLM call that reads the contract terms of one document.
 
-Lines: 97. Public: `extract_terms()`
+Lines: 104. Public: `extract_terms()`
 
 ## `backend/contracts/fields.py`
 
@@ -84,17 +90,29 @@ HTTP routes of the contracts module (D-28).
 
 Lines: 65. Public: `make_router()`
 
+## `backend/contracts/selection.py`
+
+Which document of a contract carries its terms, and which values it gets (D-68). Pure.
+
+Lines: 95. Public: `ContractDocument`, `normalise_number()`, `contract_key()`, `newest_per_contract()`, `contract_values()`
+
 ## `backend/contracts/setup.py`
 
 Check which custom fields and tag the contracts module needs, and create the missing ones.
 
 Lines: 117. Public: `FieldSetup`, `SetupStatus`, `check_setup()`, `create_missing()`
 
+## `backend/contracts/store.py`
+
+The ``contract_documents`` table: what was read from each contract-like document.
+
+Lines: 66. Public: `save()`, `stored()`, `ids_with_number()`
+
 ## `backend/contracts/terms.py`
 
 The certainty gate: what the model read becomes a value only if the text proves it (D-67).
 
-Lines: 374. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
+Lines: 375. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
 
 ## `backend/current_metadata.py`
 
@@ -118,7 +136,7 @@ Lines: 49. Public: `Base`, `get_session()`
 
 Programmatic Alembic migration runner used at application startup.
 
-Lines: 170. Public: `run_migrations()`
+Lines: 173. Public: `run_migrations()`
 
 ## `backend/default_prompt.py`
 
@@ -202,7 +220,7 @@ Lines: 70. Public: `HistoryTurn`, `EvalCase`, `CasesFileFullError`, `append_case
 
 Contract term evaluation: extract the terms of invented documents and compare (D-67).
 
-Lines: 118. Public: `ContractCase`, `CaseResult`, `load_contract_cases()`, `run_cases()`, `wrong_values()`, `summarize()`, `format_table()`
+Lines: 119. Public: `ContractCase`, `CaseResult`, `load_contract_cases()`, `run_cases()`, `wrong_values()`, `summarize()`, `format_table()`
 
 ## `backend/eval/retrieval.py`
 
@@ -442,13 +460,13 @@ Lines: 193. Public: `build_output_schema()`, `build_suggestion()`, `comparable()
 
 FastAPI application entry point for Paperless IQ.
 
-Lines: 395. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
+Lines: 397. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
 
 ## `backend/manual_analysis.py`
 
 Manual analysis service for Paperless IQ.
 
-Lines: 106. Public: `ManualAnalysisService`
+Lines: 124. Public: `ManualAnalysisService`
 
 ## `backend/memory_store.py`
 
@@ -478,7 +496,7 @@ Lines: 219. Public: `Priority`, `OllamaQueue`
 
 SQLAlchemy ORM models for Paperless IQ.
 
-Lines: 436. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
+Lines: 455. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
 
 ## `backend/paperless_client.py`
 
@@ -610,7 +628,7 @@ Lines: 359. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `make_router(
 
 HTTP routes for settings: read/update, config export/import, prompt translation, theme.
 
-Lines: 342. Public: `TranslatePromptBody`, `make_router()`
+Lines: 344. Public: `TranslatePromptBody`, `make_router()`
 
 ## `backend/routers/system.py`
 

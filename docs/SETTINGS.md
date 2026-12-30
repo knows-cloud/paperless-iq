@@ -79,9 +79,9 @@ not the settings database (see [Environment variables](#environment-variables-no
 
 ## Contracts
 
-Optional module (off by default) for contract terms. At this stage it has only the settings
-and the field setup; the extraction is not part of the document analysis yet (see
-[Contracts](Contracts.md)).
+Optional module (off by default) for contract terms. While it is on, analyzing a contract
+document adds them to the suggestion, with extra LLM calls (see
+[Contracts](Contracts.md#what-happens-when-a-document-is-analyzed)).
 
 | Setting | Key | Default | Notes & caveats |
 |---------|-----|---------|-----------------|

@@ -75,6 +75,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-65 | Discovery's debug view comes with the answer, for Paperless admins | Scores for diagnosis go into the debug reply, not into the log; only the debug view may depend on the diagnostic `Candidate` fields. |
 | D-66 | The grooming scan flags only scored documents that clearly stand out | No score, no suggestion: never put a number in place of a missing score. |
 | D-67 | Code, not the model, decides whether a contract term is certain | A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. |
+| D-68 | Contract terms go on one document per contract | Analyzing a document changes only its own suggestion. |
 
 ---
 
@@ -813,3 +814,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Not done:** The checks do not prove that the quoted passage is about the field. Other languages end up uncertain. The extraction quality of real models is not measured; `python -m backend.eval contracts` measures it.
 
 **Rule:** A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. The one exception is `Vertragsstatus`, whose quote can only support the status, not prove it.
+
+---
+
+## D-68 · Contract terms go on one document per contract
+
+**Decision:** `ManualAnalysisService` runs `contracts.enrich.ContractEnricher` after the analyzer. It only changes the suggestion, so review and auto-apply are the one write path. While the module is on, the five contract fields of the general analysis are dropped for every document. A contract is correspondent ID plus normalised Vertragsnummer; a document's number is its Vertragsnummer field, and the text's only while that is empty. Its terms go on the newest non-cancellation document (document date, then ID) that states a certain end or is open-ended: the end only from that document, notice period, renewal and number from the newest document stating them. Without a number the document is its own contract, and unclear if the correspondent has another contract document. Candidates come from `contract_documents` and a Paperless search on the number, and are re-read from Paperless before they count. A value already on the document is never replaced.
+
+**Rationale:** Terms repeated on every document of a contract would give several, partly outdated deadlines. An invoice often states only the new end date, so the other terms come from older documents. A wrong grouping would fill in another contract's terms, hence uncertain rather than guessed.
+
+**Limits:** Analyzing a newer document does not remove the values of the older one. A document without a correspondent is its own contract. `Vertragsstatus` is set from the dates and known cancellations, not from the model's answer, which can only withhold it.
+
+**Rule:** Analyzing a document changes only its own suggestion. Contract values are rated `high` and quoted only from the analyzed text (D-53).

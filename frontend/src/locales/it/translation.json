@@ -1222,7 +1222,7 @@
   "firefly.automation.budgetsStatus.no_group": "Ancora nessuna regola di budget.",
   "firefly.automation.budgetsStatus.inactive": "Il gruppo di regole «PIQ – budgets» è inattivo in Firefly.",
   "firefly.automation.budgetsStatus.failed": "Impossibile applicare le regole di budget.",
-  "contracts.settings.description": "Modulo facoltativo per le condizioni contrattuali, come la data di fine e il termine di preavviso. L'estrazione non fa ancora parte dell'analisi dei documenti.",
+  "contracts.settings.description": "Modulo facoltativo per le scadenze contrattuali, come la fine del contratto e il termine di disdetta. Se è attivo, l'analisi di un documento contrattuale le aggiunge al suggerimento.",
   "contracts.settings.documentTypes.description": "Di solito: contratto, modifica del contratto, polizza assicurativa, avviso di premio, disdetta. Senza selezione, nessun documento conta come contratto.",
   "contracts.settings.documentTypes.label": "Tipi di documento che sono contratti",
   "contracts.settings.documentTypes.loadFailed": "Impossibile caricare i tipi di documento da Paperless.",

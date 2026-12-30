@@ -58,7 +58,8 @@ async def run_cases(cases: Sequence[ContractCase], provider: LLMProvider, max_ch
         result = CaseResult(id=case.id, expected=case.expected, ambiguous=case.uncertain)
         results.append(result)
         try:
-            terms: dict[str, Term] = await extract_terms(
+            terms: dict[str, Term]
+            terms, _ = await extract_terms(
                 provider, case.text, today=case.today, max_chars=max_chars, document_id=number
             )
         except Exception as exc:

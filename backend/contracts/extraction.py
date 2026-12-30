@@ -16,6 +16,9 @@ from backend.protocols import LLMProvider
 
 _MAX_TOKENS = 1500
 
+# Bump when the prompt or the gate changes what is read: stored results are then read again.
+EXTRACTION_VERSION = 1
+
 
 # ASCII keys, because not every provider accepts umlauts in property names.
 class _Reply(BaseModel):
@@ -78,12 +81,15 @@ Document:
 
 async def extract_terms(
     provider: LLMProvider, content: str, *, today: date, max_chars: int, document_id: int
-) -> dict[str, Term]:
-    """One ``Term`` per contract field. Raises ``ValueError`` if the reply cannot be read."""
+) -> tuple[dict[str, Term], bool]:
+    """One ``Term`` per contract field, and whether the document confirms a cancellation.
+
+    Raises ``ValueError`` if the reply cannot be read.
+    """
     text = truncate_to_context_window(content, max_chars, document_id)
     raw = await provider.complete(_PROMPT + text, _MAX_TOKENS, output_schema=_SCHEMA)
     reply = _Reply.model_validate(_parse_llm_response(raw, structured_output_attempted=True))
-    return decide(
+    terms = decide(
         {
             fields.CONTRACT_END: reply.vertragsende,
             fields.NOTICE_PERIOD: reply.kuendigungsfrist,
@@ -95,3 +101,4 @@ async def extract_terms(
         cancellation_confirmed=reply.cancellation_confirmation,
         today=today,
     )
+    return terms, reply.cancellation_confirmation

@@ -1222,7 +1222,7 @@
   "firefly.automation.budgetsStatus.no_group": "Aún no hay reglas de presupuesto.",
   "firefly.automation.budgetsStatus.inactive": "El grupo de reglas «PIQ – budgets» está inactivo en Firefly.",
   "firefly.automation.budgetsStatus.failed": "No se pudieron aplicar las reglas de presupuesto.",
-  "contracts.settings.description": "Módulo opcional para las condiciones contractuales, como la fecha de fin y el plazo de preaviso. La extracción aún no forma parte del análisis de documentos.",
+  "contracts.settings.description": "Módulo opcional para los plazos contractuales, como la fecha de finalización y el plazo de preaviso. Si está activado, el análisis de un documento contractual los añade a su sugerencia.",
   "contracts.settings.documentTypes.description": "Habitualmente: contrato, modificación de contrato, póliza de seguro, recibo de prima, rescisión. Sin selección, ningún documento cuenta como contrato.",
   "contracts.settings.documentTypes.label": "Tipos de documento que son contratos",
   "contracts.settings.documentTypes.loadFailed": "No se pudieron cargar los tipos de documento desde Paperless.",

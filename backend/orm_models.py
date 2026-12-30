@@ -275,6 +275,25 @@ class GroomingDismissalORM(Base):
     )
 
 
+# ── Contracts module (D-28) ──────────────────────────────────────────────────
+
+
+class ContractDocumentORM(Base):
+    """What was read from one contract-like document (D-68)."""
+
+    __tablename__ = "contract_documents"
+
+    document_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    correspondent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    contract_number: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)  # normalised
+    document_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    extraction_json: Mapped[str] = mapped_column(Text, nullable=False)
+    cancellation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    text_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    extraction_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
 # ── Firefly III module (D-28) ────────────────────────────────────────────────
 
 

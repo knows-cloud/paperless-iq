@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
@@ -32,6 +32,7 @@ class Answer(BaseModel):
 class Term:
     state: State
     value: str | None = None
+    quote: str = field(default="", compare=False)  # what proves a value
 
 
 ABSENT = Term("absent")
@@ -297,7 +298,7 @@ def _gate(answer: Answer, text: str, derive: Callable[[Answer, list[str]], str |
     if answer.confidence.strip().casefold() != "high" or not passages:
         return UNCERTAIN
     value = derive(answer, passages)
-    return Term("value", value) if value else UNCERTAIN
+    return Term("value", value, answer.quote) if value else UNCERTAIN
 
 
 def _stated(

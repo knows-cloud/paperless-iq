@@ -23,7 +23,7 @@ rephrased; use "" if no passage supports the value.
 
 _NOTED_FIELDS = ("title", "tags", "correspondent", "document_type", "storage_path", "created")
 _CONFIDENCE_LEVELS = ("high", "medium", "low")
-_MAX_QUOTE_CHARS = 200
+MAX_QUOTE_CHARS = 200
 
 def build_output_schema(
     include_content: bool = False,
@@ -186,7 +186,7 @@ def add_field_notes(suggestion: MetadataSuggestion, parsed: dict[str, Any], cont
             confidence[field] = max(confidence.get(field, level), level, key=_CONFIDENCE_LEVELS.index)
         quote = note.get("evidence")
         if isinstance(quote, str) and (needle := comparable(quote)) and needle in text:
-            evidence.setdefault(field, " ".join(quote.split())[:_MAX_QUOTE_CHARS])
+            evidence.setdefault(field, " ".join(quote.split())[:MAX_QUOTE_CHARS])
     return suggestion.model_copy(update={
         "confidence_json": json.dumps(confidence, ensure_ascii=False) if confidence else None,
         "evidence_json": json.dumps(evidence, ensure_ascii=False) if evidence else None,

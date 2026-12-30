@@ -1222,7 +1222,7 @@
   "firefly.automation.budgetsStatus.no_group": "No budget rules yet.",
   "firefly.automation.budgetsStatus.inactive": "The rule group “PIQ – budgets” is inactive in Firefly.",
   "firefly.automation.budgetsStatus.failed": "Budget rules could not be applied.",
-  "contracts.settings.description": "Optional module for contract terms such as the end date and the notice period. The extraction is not yet part of the document analysis.",
+  "contracts.settings.description": "Optional module for contract terms such as the end date and the notice period. While it is on, analyzing a contract document adds them to its suggestion.",
   "contracts.settings.documentTypes.description": "Usually: contract, contract change, insurance policy, premium invoice, cancellation. If none is selected, no document counts as a contract.",
   "contracts.settings.documentTypes.label": "Document types that are contracts",
   "contracts.settings.documentTypes.loadFailed": "Could not load the document types from Paperless.",

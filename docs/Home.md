@@ -25,7 +25,7 @@ No cloud dependency required. Runs fully air-gapped with [Ollama](https://ollama
 | [[Automation]] | Inbox poller, scheduled batch runs, cron expressions |
 | [[Grooming]] | Entity descriptions, duplicate detection, mismatch scanning |
 | [[Firefly]] | Optional Firefly III module: shop orders, counterparties, review, post-import automation, import status |
-| [[Contracts]] | Contract terms read from a document: fields, certainty rule, eval (not yet wired into the app) |
+| [[Contracts]] | Optional contracts module: fields filled on analysis, certainty rule, eval |
 | [[LLM-Providers]] | Setup guide for Ollama, Anthropic, OpenAI, and Amazon Bedrock |
 | [[Vector-Stores]] | ChromaDB vs. Qdrant vs. Bedrock KB; migration between backends |
 | [[Settings]] | Every configurable setting with caveats |
