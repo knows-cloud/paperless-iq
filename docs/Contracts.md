@@ -1,8 +1,31 @@
 # Contracts
 
-An optional module that reads contract terms from the text of one document. At this stage it
-only extracts and can be measured: **nothing is wired into the analysis and nothing is written
-to Paperless.** Its only caller is the evaluation command below.
+An optional module (off by default) that reads contract terms from the text of one document.
+At this stage you can set it up and measure the extraction: **the extraction is not wired into
+the analysis and writes no value to any document.** Its only caller is the evaluation command
+below.
+
+## Setup
+
+Under **Settings → Contracts**:
+
+1. Choose the document types that count as contracts, usually contract, contract change,
+   insurance policy, premium invoice and cancellation. With none selected, no document is
+   treated as a contract.
+2. Check **Fields in Paperless**. Each field below and the tag are looked up by name (ignoring
+   case) and shown as OK, missing, wrong type or options missing.
+3. **Create missing fields and tag** creates only what is missing, select fields with all their
+   options. A missing Verlängerung is created as `string`; an existing select is accepted too.
+   Existing fields are never changed: fix a wrong type or add missing options in Paperless
+   (Paperless may not let you change the type of a field, then you have to replace it).
+4. Switch the module on and save. The setup also works while it is off.
+
+The setup needs the permission to change settings. The user behind `PAPERLESS_TOKEN` needs to
+be allowed to view and add custom fields and tags. Paperless IQ creates these fields nowhere
+else.
+
+API: `GET` and `POST /api/contracts/setup`. Module routes added later answer 404 while the
+module is off; only these two do not.
 
 ## Fields
 
