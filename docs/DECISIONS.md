@@ -836,6 +836,6 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Rationale:** Re-analysis, backfill and cancellations have to update earlier values, but a value a human set must survive. Paperless does not say who set a field, so only comparing with PIQ's own last write tells them apart, also for changes made directly in Paperless.
 
-**Limits:** Values written before this table existed count as a human's. A human who sets exactly the value PIQ wrote cannot be told apart. A value the reviewer empties that PIQ had never written leaves an empty field without a record, which is free again. A suggestion made while the module was off counts as PIQ's if approved unchanged while it is on. The check runs at analysis: approving an older pending suggestion still overwrites what was changed since.
+**Limits:** Values written before this table existed count as a human's. A human who sets exactly the value PIQ wrote cannot be told apart. A value the reviewer empties that PIQ had never written leaves an empty field without a record, which is free again. A suggestion made while the module was off counts as PIQ's if approved unchanged while it is on. The check runs at analysis: approving an older pending suggestion still overwrites what was changed since. An approval skips a custom field or select option it cannot resolve in Paperless without failing; such a value is recorded although it was not written, so the field stays empty.
 
 **Rule:** Ask `ownership.may_write` with the value Paperless holds now before writing a contract field.
