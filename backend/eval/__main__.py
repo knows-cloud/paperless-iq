@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from backend.eval import suggestions
+from backend.eval import contracts, suggestions
 from backend.eval.cases import CASES_FILE, load_cases
 from backend.eval.retrieval import format_table, run_cases, summarize
 from backend.keystore import get_machine_key
@@ -75,6 +75,7 @@ _SUGGESTION_SETTINGS = {
     "doctype_creation_policy",
     "storage_path_creation_policy",
 }
+_CONTRACT_SETTINGS = {"llm_provider", "llm_model", "context_window_chars"}
 
 
 async def build_stack() -> tuple[VectorStore, LLMProvider, LLMProvider]:
@@ -163,6 +164,28 @@ async def run_suggestions(count: int, out_dir: Path) -> int:
     return 1 if any(r.error or r.similar_search == "failed" for r in results) else 0
 
 
+async def run_contracts(cases_path: Path, out_dir: Path) -> int:
+    """Print the table, write the JSON result. Returns 1 if any case failed."""
+    cases = contracts.load_contract_cases(cases_path)
+    await _settings_svc.load_from_db()
+    config = _settings_svc.config
+    provider = build_providers(config, get_machine_key()).for_llm()
+    results = await contracts.run_cases(cases, provider, config.context_window_chars)
+
+    now = datetime.now(UTC)
+    report = {
+        "created_at": now.isoformat(),
+        "settings": config.model_dump(mode="json", include=_CONTRACT_SETTINGS),
+        "metrics": {
+            name: {"value": score.value, "hits": score.hits, "total": score.total}
+            for name, score in contracts.summarize(results).items()
+        },
+        "cases": [result.model_dump() for result in results],
+    }
+    _write_report(out_dir, "contracts", now, report, contracts.format_table(results))
+    return 1 if any(result.error for result in results) else 0
+
+
 def _positive(text: str) -> int:
     if (number := int(text)) < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
@@ -181,12 +204,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     suggest = commands.add_parser("suggestions", help="evaluate analysis suggestions")
     suggest.add_argument("--n", type=_positive, default=50, help="number of curated documents")
     suggest.add_argument("--out", type=Path, default=Path("data/eval/results"))
+    contract = commands.add_parser("contracts", help="evaluate contract term extraction")
+    contract.add_argument("--cases", type=Path, default=contracts.CASES_FILE)
+    contract.add_argument("--out", type=Path, default=Path("data/eval/results"))
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.WARNING)
     try:
         if args.command == "suggestions":
             return asyncio.run(run_suggestions(args.n, args.out))
+        if args.command == "contracts":
+            return asyncio.run(run_contracts(args.cases, args.out))
         return asyncio.run(run_retrieval(args.cases, args.out, args.top_n))
     except (OSError, ValueError, httpx.HTTPError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -1,0 +1,243 @@
+"""The certainty gate: what the model read becomes a value only if the text proves it (D-67).
+
+Every mapping is strict and reads German wording. Anything it does not fully understand is
+``uncertain``, never the nearest option.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel
+
+from backend.contracts import fields
+from backend.llm_output import comparable
+
+State = Literal["value", "absent", "uncertain"]
+
+
+class Answer(BaseModel):
+    """One field as the model returned it."""
+
+    value: str
+    confidence: str
+    quote: str
+
+
+@dataclass(frozen=True)
+class Term:
+    state: State
+    value: str | None = None
+
+
+ABSENT = Term("absent")
+UNCERTAIN = Term("uncertain")
+
+_NUMBERS = {
+    **dict.fromkeys(("ein", "eine", "einem", "einen", "einer", "eines"), 1),
+    "zwei": 2,
+    "drei": 3,
+    "vier": 4,
+    "fuenf": 5,
+    "sechs": 6,
+    "sieben": 7,
+    "acht": 8,
+    "neun": 9,
+    "zehn": 10,
+    "elf": 11,
+    "zwoelf": 12,
+    "vierzehn": 14,
+    "dreissig": 30,
+    "vierundzwanzig": 24,
+    "sechsunddreissig": 36,
+}
+_NUMBER = rf"(?:\d{{1,3}}|{'|'.join(sorted(_NUMBERS, key=len, reverse=True))})"
+_NOUN = r"(?:(?:kalender)?tag(?:e[ns]?|s)?|wochen?|monat(?:e[ns]?|s)?|jahr(?:e[ns]?|s)?)"
+_UNIT = rf"(?:(?:taeg|woech|monat|jaehr)ig(?:e[nmrs]?)?|{_NOUN})(?!\w)"
+_PERIOD = re.compile(rf"(?<![\w.,])({_NUMBER})\s*-?\s*(?:(?:weitere|volle)[nmrs]?\s+)?({_UNIT})")
+# "drei bis sechs Monate" and "1 3 Monate" name a second number the pattern above would drop.
+_TWO_NUMBERS = re.compile(
+    rf"(?:(?<!\w){_NUMBER}\s*(?:bis|oder|-|\u2013|/)\s*(?:zu )?{_NUMBER}|\d\s+\d{{1,3}})\s*-?\s*{_UNIT}"
+)
+# "zum Ende eines Monats" says when a notice takes effect, not how long it is.
+_TARGET = re.compile(r"\b(?:ende|ablauf|schluss) (?:eines|des|jedes) (?:jeden |laufenden )?\w*(?:monats|jahres)\b")
+# A unit that no period accounts for, e.g. "fünfundvierzig Tage" or "10 Werktage".
+_STRAY_UNIT = re.compile(rf"(?<!\w)(?:(?:werk|arbeits|bank)tag(?:e[ns]?|s)?|{_NOUN})(?!\w)")
+# Unit by its first two letters -> (base unit, factor): 1 Jahr = 12 months, 2 Wochen = 14 days.
+_BASE = {"ta": ("days", 1), "ka": ("days", 1), "wo": ("days", 7), "mo": ("months", 1), "ja": ("months", 12)}
+
+_NOTICE = {
+    ("months", 12): fields.NOTICE_12_MONTHS,
+    ("months", 6): fields.NOTICE_6_MONTHS,
+    ("months", 3): fields.NOTICE_3_MONTHS,
+    ("months", 1): fields.NOTICE_1_MONTH,
+    ("days", 14): fields.NOTICE_14_DAYS,
+    ("days", 1): fields.NOTICE_1_DAY,
+}
+_RENEWAL = {
+    ("months", 12): fields.RENEWAL_12_MONTHS,
+    ("months", 24): fields.RENEWAL_24_MONTHS,
+    ("months", 1): fields.RENEWAL_MONTHLY,
+}
+_RENEWAL_WORDS = {
+    fields.RENEWAL_MONTHLY: r"\bmonatlich\b(?! kuendbar)",
+    fields.RENEWAL_12_MONTHS: r"\bjaehrlich\b",
+    fields.RENEWAL_OPEN_ENDED: r"(?<!nicht )\b(?:unbefristet\b|unbestimmte (?:zeit|dauer|laufzeit)\b)",
+    fields.RENEWAL_ENDS: (
+        r"\b(?:endet|laeuft)\b(?:(?!verlaenger|nicht|kein).){0,60}?\bautomatisch\b"
+        r"|\bendet\b.{0,60}?\bohne dass es einer kuendigung bedarf"
+        r"|\bverlaengert sich nicht\b|\bkeine (?:automatische )?verlaengerung\b"
+    ),
+}
+
+_MONTHS = (
+    "januar",
+    "februar",
+    "maerz",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "dezember",
+)
+_DATE = re.compile(
+    r"(?<![\w.,/])(?:(?P<iso>\d{4}-\d\d-\d\d)"
+    rf"|(?P<day>\d{{1,2}})(?:\.(?P<month>\d{{1,2}})\.|\.? (?P<name>{'|'.join(_MONTHS)}) )(?P<year>\d{{4}}))"
+    r"(?!\w|[.,/]\d)"
+)
+_STARTS = re.compile(r"\b(?:ab|seit|vom|von|\w*beginnt?)\b[\s:]*(?:(?:dem|den|am) )?$")
+_RANGE = re.compile(r"\s*(?:bis|-|\u2013|\u2014)\s*(?:zum )?")
+
+
+def _fold(text: str) -> str:
+    """Comparable text with umlauts written out, so "zwölf" and "zwoelf" read the same."""
+    return comparable(text).replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+
+
+def _periods(folded: str) -> list[tuple[str, int]] | None:
+    """Every period in the text, in base units; None if one cannot be read safely."""
+    folded = _TARGET.sub(" ", folded)
+    if _TWO_NUMBERS.search(folded) or _STRAY_UNIT.search(_PERIOD.sub(" ", folded)):
+        return None
+    periods: list[tuple[str, int]] = []
+    for number, unit in _PERIOD.findall(folded):
+        base, factor = _BASE[unit[:2]]
+        periods.append((base, factor * (int(number) if number.isdigit() else _NUMBERS[number])))
+    return periods
+
+
+def _only(found: set[str | None]) -> str | None:
+    return found.pop() if len(found) == 1 else None
+
+
+def map_notice_period(text: str) -> str | None:
+    """The notice option the text states; None unless it is exactly one."""
+    periods = _periods(_fold(text))
+    return None if periods is None else _only({_NOTICE.get(period) for period in periods})
+
+
+def map_renewal(text: str) -> str | None:
+    """The renewal option the text states; None unless it is exactly one."""
+    folded = _fold(text)
+    periods = _periods(folded)
+    if periods is None:
+        return None
+    found = {_RENEWAL.get(period) for period in periods}
+    found |= {option for option, words in _RENEWAL_WORDS.items() if re.search(words, folded)}
+    return _only(found)
+
+
+def map_end_date(text: str) -> str | None:
+    """The one complete date in the text that can be an end, as YYYY-MM-DD; a start date is none."""
+    folded = _fold(text)
+    if re.search(r"\d \d{1,2}\.", folded):  # "3 1.12." from OCR, or two dates side by side
+        return None
+    matches = list(_DATE.finditer(folded))
+    found: set[str | None] = set()
+    for index, match in enumerate(matches):
+        following = matches[index + 1] if index + 1 < len(matches) else None
+        if _STARTS.search(folded[: match.start()]) or (
+            following and _RANGE.fullmatch(folded, match.end(), following.start())
+        ):
+            continue
+        month = match["month"] or (_MONTHS.index(match["name"]) + 1 if match["name"] else 0)
+        try:
+            day = (
+                date.fromisoformat(match["iso"])
+                if match["iso"]
+                else date(int(match["year"]), int(month), int(match["day"]))
+            )
+        except ValueError:
+            return None
+        found.add(day.isoformat())
+    return _only(found)
+
+
+def _occurs(needle: str, text: str) -> bool:
+    """Whether ``needle`` stands in ``text`` as a whole: "3 Monate" is not in "13 Monate"."""
+    if not (wanted := comparable(needle)):
+        return False
+    return re.search(rf"(?<![\w.,/-]){re.escape(wanted)}(?!\w|[.,/-]\w)", comparable(text)) is not None
+
+
+def _gate(answer: Answer, text: str, derive: Callable[[Answer], str | None]) -> Term:
+    """``absent`` if not mentioned; a value only with high confidence and a quote that proves it."""
+    if not answer.value.strip() and not answer.quote.strip():
+        return ABSENT
+    if answer.confidence.strip().casefold() != "high" or not _occurs(answer.quote, text):
+        return UNCERTAIN
+    value = derive(answer)
+    return Term("value", value) if value else UNCERTAIN
+
+
+def _stated(mapping: Callable[[str], str | None]) -> Callable[[Answer], str | None]:
+    """The model's value and its quote must map to the same thing."""
+
+    def derive(answer: Answer) -> str | None:
+        value = mapping(answer.value)
+        return value if value and mapping(answer.quote) == value else None
+
+    return derive
+
+
+def _number(answer: Answer) -> str | None:
+    value = answer.value.strip()
+    return value if any(c.isdigit() for c in value) and _occurs(value, answer.quote) else None
+
+
+def decide(answers: dict[str, Answer], text: str, *, cancellation_confirmed: bool, today: date) -> dict[str, Term]:
+    """One ``Term`` per contract field. ``text`` is what the model was given."""
+
+    def status(answer: Answer) -> str | None:
+        value = answer.value.strip().casefold()
+        # Only the provider's confirmation ends a contract, and it cannot leave it active.
+        expected = fields.STATUS_INACTIVE if cancellation_confirmed else fields.STATUS_ACTIVE
+        return value if value == expected else None
+
+    derive = {
+        fields.CONTRACT_END: _stated(map_end_date),
+        fields.NOTICE_PERIOD: _stated(map_notice_period),
+        fields.RENEWAL: _stated(map_renewal),
+        fields.CONTRACT_NUMBER: _number,
+        fields.STATUS: status,
+    }
+    terms = {name: _gate(answers[name], text, derive[name]) for name in fields.FIELDS}
+    # A confirmation that the model did not turn into a status still needs a look.
+    if cancellation_confirmed and terms[fields.STATUS] == ABSENT:
+        terms[fields.STATUS] = UNCERTAIN
+    end = terms[fields.CONTRACT_END]
+    if end.value and (
+        # A past end is never rolled forward; an open-ended contract has no end unless cancelled.
+        date.fromisoformat(end.value) < today
+        or (terms[fields.RENEWAL].value == fields.RENEWAL_OPEN_ENDED and not cancellation_confirmed)
+    ):
+        terms[fields.CONTRACT_END] = UNCERTAIN
+    return terms

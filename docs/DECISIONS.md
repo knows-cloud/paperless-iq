@@ -74,6 +74,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-64 | Answer feedback appends eval cases to a file | Write the cases file only through `eval/cases.append_case`; store a case only with expected documents the user confirmed. |
 | D-65 | Discovery's debug view comes with the answer, for Paperless admins | Scores for diagnosis go into the debug reply, not into the log; only the debug view may depend on the diagnostic `Candidate` fields. |
 | D-66 | The grooming scan flags only scored documents that clearly stand out | No score, no suggestion: never put a number in place of a missing score. |
+| D-67 | Code, not the model, decides whether a contract term is certain | A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. |
 
 ---
 
@@ -800,3 +801,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Rationale:** The cohort used to be read as a fixed number of chunks, so long documents hid others; those were scored 0.0 and flagged on every scan. A bottom N % alone flags something in every cohort, however well it fits. Median and MAD, because mean and standard deviation are pulled by the very outliers looked for; 3.5 is the usual cut-off of the modified z-score (Iglewicz & Hoaglin). The floor of 0.05 (0.1 in cosine) stops a nearly identical cohort (MAD ≈ 0) from flagging tiny differences. Neither number is tuned: no eval harness covers grooming. Qdrant's `query_points_groups` refills groups only a few times, and a filtered HNSW query on ChromaDB misses documents too, so Qdrant searches all chunks of the documents exactly and ChromaDB compares the stored embeddings. Per entity that is one top-k query plus, per 200 assigned documents, three requests on Qdrant and one on ChromaDB. The former "absent from the top-k" rule is gone: with real scores there is nothing to infer.
 
 **Rule:** No score, no suggestion: never put a number in place of a missing score.
+
+---
+
+## D-67 · Code, not the model, decides whether a contract term is certain
+
+**Decision:** `backend/contracts/` reads contract terms in its own LLM call with its own schema, not as part of the metadata analysis. Per field the model returns value, confidence and a verbatim quote. `terms.decide` turns that into `value`, `absent` or `uncertain`: a value needs confidence `high`, a quote that stands as a whole in the text the model was given, and a value and quote that map to the same single option. The mappings read German wording and are strict. The user guide is `docs/Contracts.md`.
+
+**Rationale:** A wrong end date or notice period can cost a missed cancellation, and a model's confidence alone is not checked against anything (D-53). A flagged document costs one look. `analyzer.py` is at its size limit, and a separate small schema keeps within the providers' schema limits.
+
+**Not done:** The checks do not prove that the quoted passage is about the field. Other languages end up uncertain. The extraction quality of real models is not measured; `python -m backend.eval contracts` measures it.
+
+**Rule:** A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option.

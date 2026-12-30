@@ -154,7 +154,8 @@ def build_suggestion(  # noqa: PLR0913, PLR0917 - one argument per provenance co
     )
 
 
-def _comparable(text: str) -> str:
+def comparable(text: str) -> str:
+    """The form in which a quote is looked up: NFKC, case folded, single spaces."""
     return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
 
 
@@ -170,7 +171,7 @@ def add_field_notes(suggestion: MetadataSuggestion, parsed: dict[str, Any], cont
         return suggestion
     values: dict[str, Any] = {name: getattr(suggestion, name) for name in _NOTED_FIELDS}
     values |= {f"cf:{name}": value for name, value in suggestion.custom_fields.items()}
-    text = _comparable(content)
+    text = comparable(content)
     confidence: dict[str, str] = {}
     evidence: dict[str, str] = {}
     for note in notes:
@@ -184,7 +185,7 @@ def add_field_notes(suggestion: MetadataSuggestion, parsed: dict[str, Any], cont
             # A field can be noted twice (one note per tag): the least certain one counts.
             confidence[field] = max(confidence.get(field, level), level, key=_CONFIDENCE_LEVELS.index)
         quote = note.get("evidence")
-        if isinstance(quote, str) and (needle := _comparable(quote)) and needle in text:
+        if isinstance(quote, str) and (needle := comparable(quote)) and needle in text:
             evidence.setdefault(field, " ".join(quote.split())[:_MAX_QUOTE_CHARS])
     return suggestion.model_copy(update={
         "confidence_json": json.dumps(confidence, ensure_ascii=False) if confidence else None,
