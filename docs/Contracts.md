@@ -51,9 +51,12 @@ any other field, and nothing else writes them.
   suggestion its current one, is selected in the settings. Other documents cost no extra LLM
   call. A vision analysis reads the transcript, all others the text in Paperless.
 - A **contract** is the correspondent plus the Vertragsnummer (spaces, punctuation and case do
-  not matter). Its documents are the ones analyzed before and the ones in Paperless whose
-  Vertragsnummer field holds the number as the analyzed document prints it. Documents not read
-  yet are read then, one LLM call each.
+  not matter). A document's number is what its Vertragsnummer field holds; the number read from
+  the text counts only while the field is empty. So correcting the field moves the document to
+  another contract.
+- The other documents of a contract are the ones analyzed before and the ones in Paperless
+  whose Vertragsnummer field holds the analyzed document's number, spelled the same way.
+  Documents not read yet are read then, one LLM call each.
 - The terms go on one **target** document: the newest one (by document date, then ID) that is
   not a cancellation and states a certain end date or that the contract is open-ended.
   - Vertragsende comes from the target only. Kündigungsfrist, Verlängerung and Vertragsnummer

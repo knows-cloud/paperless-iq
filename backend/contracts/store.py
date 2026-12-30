@@ -7,6 +7,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from backend.contracts.extraction import EXTRACTION_VERSION
 from backend.contracts.selection import ContractDocument
@@ -17,22 +18,28 @@ from backend.orm_models import ContractDocumentORM
 
 async def save(document: ContractDocument, *, text_hash: str) -> None:
     """Insert or replace the row of one document."""
+    row = ContractDocumentORM(
+        document_id=document.document_id,
+        correspondent_id=document.correspondent_id,
+        contract_number=document.number,
+        document_date=document.document_date,
+        extraction_json=json.dumps(
+            {name: asdict(term) for name, term in document.terms.items()}, ensure_ascii=False
+        ),
+        cancellation=document.cancellation,
+        text_hash=text_hash,
+        extraction_version=EXTRACTION_VERSION,
+        updated_at=datetime.now(UTC),
+    )
+    try:
+        await _merge(row)
+    except IntegrityError:
+        await _merge(row)  # inserted in parallel since merge() looked: now it updates
+
+
+async def _merge(row: ContractDocumentORM) -> None:
     async with AsyncSessionLocal() as db:
-        await db.merge(
-            ContractDocumentORM(
-                document_id=document.document_id,
-                correspondent_id=document.correspondent_id,
-                contract_number=document.number,
-                document_date=document.document_date,
-                extraction_json=json.dumps(
-                    {name: asdict(term) for name, term in document.terms.items()}, ensure_ascii=False
-                ),
-                cancellation=document.cancellation,
-                text_hash=text_hash,
-                extraction_version=EXTRACTION_VERSION,
-                updated_at=datetime.now(UTC),
-            )
-        )
+        await db.merge(row)
         await db.commit()
 
 

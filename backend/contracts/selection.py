@@ -76,7 +76,13 @@ def contract_values(
     for name in (fields.NOTICE_PERIOD, fields.RENEWAL, fields.CONTRACT_NUMBER):
         if terms[name].state == "uncertain":
             continue
-        source = next((d for d in documents if d.terms[name].value), None)
+        stating = (d for d in documents if d.terms[name].value)
+        if name == fields.CONTRACT_NUMBER:
+            # A document grouped by its field may print another number, e.g. a customer number.
+            stating = (
+                d for d in stating if normalise_number(d.terms[name].value or "") == analyzed.number
+            )
+        source = next(stating, None)
         if source and (value := source.terms[name].value):
             values[name] = (value, source.terms[name].quote if source is analyzed else "")
 

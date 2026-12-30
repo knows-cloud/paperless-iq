@@ -70,7 +70,7 @@ Lines: 1. Public: none
 
 Adds the contract fields to the suggestion of a contract-like document (D-68).
 
-Lines: 282. Public: `ContractEnricher`
+Lines: 296. Public: `ContractEnricher`
 
 ## `backend/contracts/extraction.py`
 
@@ -94,7 +94,7 @@ Lines: 65. Public: `make_router()`
 
 Which document of a contract carries its terms, and which values it gets (D-68). Pure.
 
-Lines: 89. Public: `ContractDocument`, `normalise_number()`, `contract_key()`, `newest_per_contract()`, `contract_values()`
+Lines: 95. Public: `ContractDocument`, `normalise_number()`, `contract_key()`, `newest_per_contract()`, `contract_values()`
 
 ## `backend/contracts/setup.py`
 
@@ -106,7 +106,7 @@ Lines: 117. Public: `FieldSetup`, `SetupStatus`, `check_setup()`, `create_missin
 
 The ``contract_documents`` table: what was read from each contract-like document.
 
-Lines: 59. Public: `save()`, `stored()`, `ids_with_number()`
+Lines: 66. Public: `save()`, `stored()`, `ids_with_number()`
 
 ## `backend/contracts/terms.py`
 

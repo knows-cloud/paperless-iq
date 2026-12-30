@@ -15,6 +15,7 @@ from http import HTTPStatus
 from typing import Any
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.contracts import fields, store
 from backend.contracts.extraction import extract_terms
@@ -75,9 +76,15 @@ def _text_hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _certain_number(terms: Mapping[str, Term]) -> str | None:
-    value = terms[fields.CONTRACT_NUMBER].value
-    return normalise_number(value) or None if value else None
+def _printed_number(
+    document: Mapping[str, Any],
+    definitions: Mapping[str, Mapping[str, Any]],
+    terms: Mapping[str, Term],
+) -> str:
+    """The document's contract number: its own field, else the certain one from the text."""
+    definition = definitions.get(fields.CONTRACT_NUMBER.casefold())
+    held = _field_value(document, definition["id"]) if definition else ""
+    return held if normalise_number(held) else terms[fields.CONTRACT_NUMBER].value or ""
 
 
 class ContractEnricher:
@@ -102,10 +109,12 @@ class ContractEnricher:
         try:
             return await self._enrich(suggestion, text, config)
         except Exception as exc:
-            # A ValueError here quotes the LLM reply, and with it the document.
+            # A ValueError here quotes the LLM reply and a database error its parameters:
+            # both would put document text in the log.
             logger.warning(
                 "Contract fields failed for document %d (%s); suggestion has none.",
-                suggestion.document_id, type(exc).__name__, exc_info=not isinstance(exc, ValueError),
+                suggestion.document_id, type(exc).__name__,
+                exc_info=not isinstance(exc, (ValueError, SQLAlchemyError)),
             )
             return suggestion
 
@@ -136,23 +145,24 @@ class ContractEnricher:
             max_chars=config.context_window_chars,
             document_id=suggestion.document_id,
         )
+        definitions = {
+            d["name"].casefold(): d for d in await self._paperless.list_custom_field_definitions()
+        }
+        printed = _printed_number(document, definitions, terms)
         analyzed = ContractDocument(
             document_id=suggestion.document_id,
             correspondent_id=entity_id("correspondents", suggestion.correspondent, document.get("correspondent")),
-            number=_certain_number(terms),
+            number=normalise_number(printed) or None,
             document_date=_document_date(suggestion.created or document.get("created")),
             terms=terms,
             cancellation=cancellation,
         )
         await store.save(analyzed, text_hash=_text_hash(content))
 
-        definitions = {
-            d["name"].casefold(): d for d in await self._paperless.list_custom_field_definitions()
-        }
         others: list[ContractDocument] = []
         if analyzed.correspondent_id is not None:
             if analyzed.number:
-                others = await self._rest_of_contract(analyzed, definitions, provider, config, today)
+                others = await self._rest_of_contract(analyzed, printed, definitions, provider, config, today)
             elif await self._has_other_contract_document(analyzed, config):
                 # Without a number it is unclear which contract is meant.
                 unclear = {name: UNCERTAIN if term.value else term for name, term in terms.items()}
@@ -171,9 +181,10 @@ class ContractEnricher:
         })
         return any(d["id"] != analyzed.document_id for d in page["results"])
 
-    async def _rest_of_contract(
+    async def _rest_of_contract(  # noqa: PLR0913, PLR0917 -- private, one caller: passes its own context on
         self,
         analyzed: ContractDocument,
+        printed: str,
         definitions: Mapping[str, Mapping[str, Any]],
         provider: LLMProvider,
         config: PaperlessIQConfig,
@@ -183,13 +194,7 @@ class ContractEnricher:
         number = analyzed.number or ""
         number_field = definitions.get(fields.CONTRACT_NUMBER.casefold())
 
-        def has_number(document: Mapping[str, Any]) -> bool:
-            return number_field is not None and (
-                normalise_number(_field_value(document, number_field["id"])) == number
-            )
-
         ids = set(await store.ids_with_number(number))
-        printed = analyzed.terms[fields.CONTRACT_NUMBER].value
         if number_field is not None:
             query = json.dumps([number_field["name"], "exact", printed], ensure_ascii=False)
             params = {
@@ -199,7 +204,10 @@ class ContractEnricher:
             }
             async for page in self._paperless.document_pages(params):
                 # Checked again: a Paperless that does not know the filter returns everything.
-                ids |= {d["id"] for d in page if has_number(d)}
+                ids |= {
+                    d["id"] for d in page
+                    if normalise_number(_field_value(d, number_field["id"])) == number
+                }
 
         others: list[ContractDocument] = []
         for document_id in sorted(ids - {analyzed.document_id}):
@@ -214,26 +222,32 @@ class ContractEnricher:
                 or document.get("document_type") not in config.contract_document_type_ids
             ):
                 continue
-            other = await self._read(document, provider, config, today)
-            if has_number(document) or other.number == number:
-                others.append(replace(other, correspondent_id=analyzed.correspondent_id, number=number))
+            other = await self._read(document, definitions, provider, config, today)
+            if other.number == number:
+                others.append(replace(other, correspondent_id=analyzed.correspondent_id))
         return others
 
     async def _read(
-        self, document: Mapping[str, Any], provider: LLMProvider, config: PaperlessIQConfig, today: date
+        self,
+        document: Mapping[str, Any],
+        definitions: Mapping[str, Mapping[str, Any]],
+        provider: LLMProvider,
+        config: PaperlessIQConfig,
+        today: date,
     ) -> ContractDocument:
-        """The stored result of another document, or a fresh one."""
+        """The stored result of another document, or a fresh one, with its number as of now."""
         content: str = document.get("content") or ""
         document_date = _document_date(document.get("created"))
         if known := await store.stored(document["id"], text_hash=_text_hash(content)):
-            return replace(known, document_date=document_date)
+            number = normalise_number(_printed_number(document, definitions, known.terms)) or None
+            return replace(known, number=number, document_date=document_date)
         terms, cancellation = await extract_terms(
             provider, content, today=today, max_chars=config.context_window_chars, document_id=document["id"]
         )
         read = ContractDocument(
             document_id=document["id"],
             correspondent_id=document.get("correspondent"),
-            number=_certain_number(terms),
+            number=normalise_number(_printed_number(document, definitions, terms)) or None,
             document_date=document_date,
             terms=terms,
             cancellation=cancellation,

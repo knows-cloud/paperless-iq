@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 from backend.contracts import fields
@@ -43,6 +44,20 @@ def test_a_newer_invoice_without_a_term_is_not_the_target() -> None:
 
 def test_same_date_goes_to_the_higher_id() -> None:
     assert _targets(_doc(7), _doc(3)) == [7]
+
+
+def test_another_number_read_from_a_text_is_not_filled_in() -> None:
+    def numbered(document: ContractDocument, printed: str) -> ContractDocument:
+        number = Term("value", printed)
+        return replace(document, terms={**document.terms, fields.CONTRACT_NUMBER: number})
+
+    policy = numbered(_doc(1), "AB-1")
+    # Grouped by its field; its text shows e.g. a customer number.
+    invoice = numbered(_doc(2, day=9, end=ABSENT), "K-9")
+
+    values, _ = contract_values(policy, [invoice], today=TODAY)
+
+    assert values[fields.CONTRACT_NUMBER][0] == "AB-1"
 
 
 def test_a_cancellation_is_never_the_target() -> None:

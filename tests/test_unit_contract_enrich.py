@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -11,10 +12,13 @@ from uuid import uuid4
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from backend.contracts import fields
+from backend.contracts import fields, store
 from backend.contracts.enrich import ContractEnricher
+from backend.contracts.selection import ContractDocument
+from backend.contracts.terms import ABSENT
 from backend.database import AsyncSessionLocal
 from backend.manual_analysis import ManualAnalysisService
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
@@ -69,10 +73,21 @@ def _document(document_id: int, content: str, **kwargs: Any) -> dict[str, Any]:
 
 
 class _Paperless:
-    def __init__(self, *documents: dict[str, Any], field_names: tuple[str, ...] = fields.FIELDS) -> None:
+    def __init__(
+        self,
+        *documents: dict[str, Any],
+        field_names: tuple[str, ...] = fields.FIELDS,
+        options: dict[str, list[str]] | None = None,  # these fields are select fields
+    ) -> None:
         self.documents = {d["id"]: d for d in documents}
+        self.searched: list[str] = []
+        select = {
+            name: {"data_type": "select", "extra_data": {"select_options": [{"label": x} for x in labels]}}
+            for name, labels in (options or {}).items()
+        }
         definitions = [
             {"id": FIELD_IDS[name], "name": name, "data_type": "string", "extra_data": None}
+            | select.get(name, {})
             for name in field_names
         ]
         self.entities = {
@@ -86,6 +101,8 @@ class _Paperless:
     def handle(self, request: httpx.Request) -> httpx.Response:
         parts = request.url.path.strip("/").split("/")[1:]
         if parts == ["documents"]:
+            if query := request.url.params.get("custom_field_query"):
+                self.searched.append(json.loads(query)[2])
             correspondent = int(request.url.params["correspondent__id"])
             found = [d for d in self.documents.values() if d["correspondent"] == correspondent]
             return httpx.Response(200, json={"results": found, "next": None})
@@ -271,6 +288,104 @@ async def test_without_a_number_a_second_contract_document_makes_the_terms_uncle
     assert alone.custom_fields[fields.CONTRACT_END] == "2099-12-31"
     assert ambiguous.custom_fields == {"Betrag": "1.00"}
     assert fields.REVIEW_TAG in ambiguous.tags
+
+
+def _numbered(number: str) -> list[dict[str, Any]]:
+    return [{"field": NUMBER_ID, "value": number}]
+
+
+@pytest.mark.asyncio
+async def test_the_number_on_the_document_wins_over_the_one_in_the_text() -> None:
+    # Both texts print the same customer number; the user corrected the fields.
+    first = "Police A. Nummer K-9. Der Vertrag endet am 31.12.2099."
+    second = "Police B. Nummer K-9. Endet am 31.12.2098. Kündigungsfrist: 3 Monate."
+    provider = _Provider({
+        first: _reply(
+            vertragsende=_answer("31.12.2099", "endet am 31.12.2099"), vertragsnummer=_answer("K-9")
+        ),
+        second: _reply(
+            vertragsende=_answer("31.12.2098", "Endet am 31.12.2098"),
+            kuendigungsfrist=_answer("3 Monate", "Kündigungsfrist: 3 Monate"),
+            vertragsnummer=_answer("K-9"),
+        ),
+    })
+    paperless = _Paperless(
+        _document(1, first, created="2029-06-01", custom_fields=_numbered("C-1")),
+        _document(2, second, custom_fields=_numbered("C-2")),
+    )
+    enricher = _enricher(paperless, provider)
+
+    one = await enricher(_suggestion(1))
+    two = await enricher(_suggestion(2))
+
+    assert fields.NOTICE_PERIOD not in one.custom_fields
+    assert one.custom_fields[fields.CONTRACT_END] == "2099-12-31"
+    assert two.custom_fields[fields.CONTRACT_END] == "2098-12-31"
+    assert two.custom_fields[fields.NOTICE_PERIOD] == "3 Monate"
+    assert paperless.searched == ["C-1", "C-2"]
+
+
+@pytest.mark.asyncio
+async def test_a_number_on_the_document_is_enough_to_name_the_contract() -> None:
+    text = "Der Vertrag endet am 31.12.2099."
+    provider = _Provider({text: _reply(vertragsende=_answer("31.12.2099", "endet am 31.12.2099"))})
+    paperless = _Paperless(
+        _document(1, text, custom_fields=_numbered("C-1")),
+        _document(2, "Nachtrag", custom_fields=_numbered("C-2")),
+    )
+    provider.replies["Nachtrag"] = _reply()
+
+    result = await _enricher(paperless, provider)(_suggestion())
+
+    assert result.custom_fields[fields.CONTRACT_END] == "2099-12-31"
+    assert fields.REVIEW_TAG not in result.tags
+
+
+@pytest.mark.asyncio
+async def test_parallel_saves_of_one_document_both_succeed(monkeypatch) -> None:
+    document = ContractDocument(
+        document_id=1, correspondent_id=CORRESPONDENT, number="ab1", document_date=None,
+        terms=dict.fromkeys(fields.FIELDS, ABSENT), cancellation=False,
+    )
+    merge, both, calls = AsyncSession.merge, asyncio.Event(), []
+
+    async def merge_in_step(session: AsyncSession, row: Any) -> Any:
+        """Both look for the row before either inserts it."""
+        merged = await merge(session, row)
+        calls.append(row)
+        if len(calls) >= 2:
+            both.set()
+        await both.wait()
+        return merged
+
+    monkeypatch.setattr(AsyncSession, "merge", merge_in_step)
+
+    await asyncio.gather(*(store.save(document, text_hash="h") for _ in range(2)))
+
+    assert await store.ids_with_number("ab1") == [1]
+
+
+@pytest.mark.asyncio
+async def test_a_database_error_is_logged_without_its_parameters(monkeypatch, caplog) -> None:
+    error = IntegrityError("INSERT", {"extraction_json": "quoted text"}, Exception("boom"))
+    monkeypatch.setattr(store, "save", AsyncMock(side_effect=error))
+
+    result = await _enricher(_Paperless(_document(1, POLICY)), _Provider(REPLIES))(_suggestion())
+
+    assert result.custom_fields == {"Betrag": "1.00"}
+    assert "IntegrityError" in caplog.text
+    assert "quoted text" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("offered", [["Aktiv", "inaktiv"], ["inaktiv"]])
+async def test_a_select_field_needs_the_option(offered: list[str], caplog) -> None:
+    paperless = _Paperless(_document(1, POLICY), options={fields.STATUS: offered})
+
+    result = await _enricher(paperless, _Provider(REPLIES))(_suggestion())
+
+    assert (fields.STATUS in result.custom_fields) is ("Aktiv" in offered)
+    assert ("missing in Paperless" in caplog.text) is ("Aktiv" not in offered)
 
 
 @pytest.mark.asyncio
