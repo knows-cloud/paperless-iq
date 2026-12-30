@@ -46,7 +46,7 @@
   "queue.bulkConfirm": "Approva {count}",
   "queue.bulkDetail": "Suggerimenti valutati sicuri in ogni campo: {count}. Vengono approvati solo i documenti mostrati in questa pagina, ciascuno con la scheda aperta. I dati vengono scritti in Paperless-NGX.",
   "queue.bulkFailed": "Approvazioni non riuscite: {count}.",
-  "queue.bulkIncludeRest": "Approva anche gli altri: {count} (incerti, modificati, che cambiano il testo del documento, che rimuovono tutti i tag o con campi personalizzati, nel qual caso l'approvazione può rimuovere altri campi personalizzati)",
+  "queue.bulkIncludeRest": "Approva anche gli altri: {count} (incerti, modificati, che cambiano il testo del documento, che rimuovono tutti i tag o con campi personalizzati, nel qual caso l'approvazione può sovrascrivere o svuotare valori)",
   "queue.confidenceLow": "Poco sicuro",
   "queue.confidenceMedium": "Sicurezza media",
   "queue.confidenceNone": "Non valutato",

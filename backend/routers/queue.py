@@ -112,15 +112,15 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                     doc = await pc.get_document(result.document_id)
                     content = doc.get("content") or ""
                     if content:
-                        # An emptied date or an unchanged path keeps the Paperless value:
-                        # take both from the patched document.
+                        # An emptied date, an unchanged path and unnamed custom fields keep
+                        # the Paperless value: take them from the patched document.
                         stored = document_meta(doc, await pc.entity_maps_for(doc))
                         meta = {
                             "title": result.title or "",
                             "tags": result.tags,
                             "correspondent": result.correspondent or "",
                             "document_type": result.document_type or "",
-                            "custom_fields": result.custom_fields or {},
+                            "custom_fields": {**stored["custom_fields"], **(result.custom_fields or {})},
                             "storage_path": stored["storage_path"],
                             "created": stored["created"],
                         }
