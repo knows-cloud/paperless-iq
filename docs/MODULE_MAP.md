@@ -70,7 +70,7 @@ Lines: 63. Public: `current_metadata_section()`
 
 Convert custom field names and values into the Paperless NGX patch format.
 
-Lines: 204. Public: `merge_with_document_fields()`, `resolve_custom_fields()`
+Lines: 212. Public: `merge_with_document_fields()`, `resolve_custom_fields()`
 
 ## `backend/database.py`
 

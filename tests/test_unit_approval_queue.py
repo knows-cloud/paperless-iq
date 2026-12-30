@@ -516,16 +516,19 @@ async def test_approve_keeps_custom_fields_the_suggestion_does_not_name(
     httpx.Response(500),
     httpx.Response(200, text="<html>login</html>"),
     httpx.Response(200, json={}),
+    httpx.Response(200, json={"custom_fields": None}),
+    httpx.Response(200, json=[]),
 ])
 async def test_approve_writes_nothing_when_the_document_cannot_be_read(
     session: AsyncSession, document: httpx.Response
 ) -> None:
+    """Not even a missing field definition is created before the read succeeds."""
     requests: list[httpx.Request] = []
     svc = ApprovalQueueService(session, _document_client(document, requests))
-    enqueued = await _enqueue_fields_only(svc, {"Reference": "new"})
+    enqueued = await _enqueue_fields_only(svc, {"Reference": "new", "Brand new": "new"})
 
     with pytest.raises(ValueError, match="was not updated"):
-        await svc.approve(enqueued.id)
+        await svc.approve(enqueued.id, create_missing=True)
 
     assert [r.method for r in requests if r.method != "GET"] == []
     [pending], _ = await svc.list(status="pending", page=1, page_size=10)
