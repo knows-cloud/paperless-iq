@@ -129,6 +129,19 @@ export interface ConnectionTestResult {
   version?: string;
 }
 
+export interface ContractFieldSetup {
+  name: string;
+  state: "ok" | "missing" | "wrong_type" | "missing_options";
+  expected_types: string[];
+  missing_options: string[];
+}
+
+export interface ContractSetupStatus {
+  fields: ContractFieldSetup[];
+  tag_name: string;
+  tag_exists: boolean;
+}
+
 export interface FireflyTestResult {
   status: "ok" | "error";
   detail?: string;
@@ -689,6 +702,8 @@ export const api = {
   getFireflyRuleGroups: () => request<string[]>("/firefly/automation/rule-groups"),
   testFireflyConnection: (url: string, token: string) =>
     request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
+  getContractSetup: () => request<ContractSetupStatus>("/contracts/setup"),
+  createContractSetup: () => request<ContractSetupStatus>("/contracts/setup", { method: "POST" }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>
     request<MetadataSuggestionResponse>("/queue", { method: "POST", body: JSON.stringify(suggestion) }),
 

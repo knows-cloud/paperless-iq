@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from backend.app_state import get_app_state
 from backend.auth import _is_auth_required, require_auth
 from backend.background import spawn
+from backend.contracts.router import make_router as _make_contracts_router
 from backend.discovery.router import make_router as _make_discovery_router
 from backend.firefly.router import make_router as _make_firefly_router
 from backend.frontend_static import mount_frontend
@@ -381,6 +382,7 @@ _firefly_router = _make_firefly_router(
     get_llm=lambda: _llm_provider(get_app_state(app).providers, _settings_svc.config),
 )
 app.include_router(_firefly_router)
+app.include_router(_make_contracts_router(lambda: _settings_svc.config, require_perm))
 app.include_router(_make_discovery_router(require_perm))
 app.include_router(_make_queue_router(require_perm))
 app.include_router(_make_grooming_router(require_perm))
