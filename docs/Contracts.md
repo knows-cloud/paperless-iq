@@ -39,14 +39,19 @@ A value counts only if all of these hold:
 5. the sentence around the quote does not say otherwise. For Vertragsende and `endet
    automatisch` the whole sentence must map to the same value. For periods this is checked when
    the sentence offers an alternative ("oder", "bzw.", "danach", "sonst 1 Monat", "3 bis 6", …).
-   For `unbefristet` the sentence must not negate it ("nicht mehr unbefristet").
+   For `unbefristet` the sentence must not negate it ("nicht mehr unbefristet");
+6. no date or period is negated. A clause with one of them and "nicht", "kein", "nie",
+   "weder", "ohne" or "ausgeschlossen" is uncertain ("wird nicht um 12 Monate verlängert",
+   "endet nicht zum 31.12.2027"), also when the quote leaves the negation out. A negated
+   termination does not count: "sofern er nicht … gekündigt wird", "erfolgt keine Kündigung".
 
 Per field:
 
 - **Periods** map only if they are equal: "drei Monate" → `3 Monate`, "ein Jahr" → `12 Monate`,
   "zwei Wochen" → `14 Tage`. "6 Wochen", "4 Wochen", "30 Tage", two periods or a range are
-  uncertain, also when the second one is "danach monatlich" or "ein Quartal". So is a point in
-  time such as "zum 15. eines Monats".
+  uncertain, also when the second one is "danach monatlich", "1 Mon." or "ein Quartal", and a
+  notice period with "danach" or "später" but only one readable period. So are fractions
+  ("½ Jahr") and a point in time such as "mit Ablauf eines Monats".
 - **Vertragsende** needs one stated, complete date (day, month, four-digit year). Anything else
   date-like next to it (a two-digit year, a year on its own, a month name, "oder") makes it
   uncertain. A start date is not an end. A date before today is uncertain and is never rolled

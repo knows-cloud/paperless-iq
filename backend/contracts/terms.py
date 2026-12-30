@@ -63,11 +63,12 @@ _PERIOD = re.compile(rf"(?<![\w.,])({_NUMBER})\s*-?\s*(?:(?:weitere|volle)[nmrs]
 _TWO_NUMBERS = re.compile(
     rf"(?:(?<!\w){_NUMBER}\s*(?:bis|oder|-|\u2013|/)\s*(?:zu )?{_NUMBER}|\d\s+\d{{1,3}})\s*-?\s*{_UNIT}"
 )
-# "zum Ende eines Monats", "zum 15. eines Monats": when a notice takes effect, not how long it
-# is. Everywhere else "eines Monats" is a length.
+# "zum Ende eines Monats", "mit Ablauf eines Monats", "bis 15. eines Monats": when a notice takes
+# effect, not how long it is. Everywhere else "eines Monats" is a length.
+_OF_PERIOD = r"(?:eines|des|jedes) (?:jeden |laufenden |jeweiligen )?\w*(?:monats|jahres|quartals)\b"
 _TARGET = re.compile(
-    r"\b(?:zum|zur|am|vor) (?:[^\s,;]+ ){1,2}(?:eines|des|jedes) "
-    r"(?:jeden |laufenden |jeweiligen )?\w*(?:monats|jahres|quartals)\b"
+    rf"\b(?:(?:zum|zur|am|vor) (?:[^\s,;]+ ){{1,2}}"
+    rf"|(?:ende|ablauf|schluss|beginn|anfang|mitte|letzten|ersten|werktag\w*|\d{{1,2}}\.) ){_OF_PERIOD}"
 )
 # A unit that no period accounts for, e.g. "fünfundvierzig Tage", "10 Werktage", "ein Quartal".
 _STRAY_UNIT = re.compile(
@@ -79,6 +80,10 @@ _ADVERB = re.compile(
     r"\b(?:(?:taeg|woechent|monat|(?:viertel|halb)?jaehr)lich(?:e[nmrs]?)?"
     r"|(?:tage|wochen|monats|quartals|jahres)weise)\b"
 )
+# A second period with an abbreviated unit, "1 Mon.", "6 Wo.", or an OCR "M0nat".
+_SHORT_UNIT = re.compile(rf"(?<![\w.,]){_NUMBER}\s*-?\s*(?:mon|mte?|mo|m0\w*|wo|wch|tge?|j)\b")
+# A later period that may come without any unit: "danach jederzeit kündbar".
+_LATER = re.compile(r"\b(?:danach|anschliessend|spaeter)\b")
 # Unit by its first two letters -> (base unit, factor): 1 Jahr = 12 months, 2 Wochen = 14 days.
 _BASE = {"ta": ("days", 1), "ka": ("days", 1), "wo": ("days", 7), "mo": ("months", 1), "ja": ("months", 12)}
 
@@ -96,6 +101,13 @@ _RENEWAL = {
     ("months", 1): fields.RENEWAL_MONTHLY,
 }
 _OPEN_ENDED = r"\b(?:unbefristet|unbestimmte (?:zeit|dauer|laufzeit))\b"
+_NEGATION = re.compile(r"\b(?:nicht|kein\w*|nie|weder|ohne|ausgeschlossen)\b")
+_TERMINATION = re.compile(r"\b(?:gekuendigt|kuendigt|kuendigung)\b")
+_RENEWAL_ADVERB = re.compile(r"\b(?:monatlich|jaehrlich)\b(?! kuendbar)")
+# Not after "31." in "31. März" or after "bzw.".
+_CLAUSE_END = re.compile(
+    r"[,;]|\b(?:und|sondern)\b|(?<!\b\d)(?<!\b\d\d)(?<!bzw)(?<!ggf)(?<!\bca)\.(?= [a-z])"
+)
 # The negation can stand words before ("nicht mehr unbefristet") or end the clause after it.
 _NEGATED_OPEN_END = re.compile(
     rf"\b(?:nicht|kein\w*|nie|weder)\b[^,;.]*{_OPEN_ENDED}"
@@ -171,9 +183,26 @@ def _fold(text: str) -> str:
     return comparable(text).replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
 
 
+def _negated(folded: str) -> bool:
+    """A clause with a period or date also negates it: "wird nicht um 12 Monate verlängert".
+
+    A negated termination does not: "sofern er nicht mit einer Frist von 3 Monaten gekündigt wird".
+    """
+    for clause in _CLAUSE_END.split(folded):
+        if not (_PERIOD.search(clause) or _DATE.search(clause) or _RENEWAL_ADVERB.search(clause)):
+            continue
+        negation = _NEGATION.search(clause)
+        if negation and not _TERMINATION.search(clause, negation.end()):
+            return True
+    return False
+
+
 def _periods(folded: str) -> list[tuple[str, int]] | None:
     """Every period in the text, in base units; None if one cannot be read safely."""
     folded = _TARGET.sub(" ", folded)
+    # "½ Jahr" folds to "1", U+2044 FRACTION SLASH, "2 jahr", which would read as 2 years.
+    if "\u2044" in folded or _SHORT_UNIT.search(folded):
+        return None
     if _TWO_NUMBERS.search(folded) or _STRAY_UNIT.search(_PERIOD.sub(" ", folded)):
         return None
     periods: list[tuple[str, int]] = []
@@ -191,7 +220,10 @@ def map_notice_period(text: str) -> str | None:
     """The notice option the text states; None unless it is exactly one."""
     folded = _fold(text)
     periods = _periods(folded)
-    if periods is None or _ADVERB.search(folded):
+    if periods is None or _ADVERB.search(folded) or _negated(folded):
+        return None
+    # "later" announces a second period; with only one readable, the other was missed.
+    if _LATER.search(folded) and len(periods) == 1:
         return None
     return _only({_NOTICE.get(period) for period in periods})
 
@@ -200,7 +232,7 @@ def map_renewal(text: str) -> str | None:
     """The renewal option the text states; None unless it is exactly one."""
     folded = _fold(text)
     periods = _periods(folded)
-    if periods is None or _NEGATED_OPEN_END.search(folded):
+    if periods is None or _NEGATED_OPEN_END.search(folded) or _negated(folded):
         return None
     found = {_RENEWAL.get(period) for period in periods}
     found |= {option for option, words in _RENEWAL_WORDS.items() if re.search(words, folded)}
@@ -212,7 +244,8 @@ def map_renewal(text: str) -> str | None:
 def map_end_date(text: str) -> str | None:
     """The one complete date in the text that can be an end, as YYYY-MM-DD; a start date is none."""
     folded = _fold(text)
-    if re.search(r"\d \d{1,2}\.", folded):  # "3 1.12." from OCR, or two dates side by side
+    # "3 1.12." is OCR noise, or two dates side by side.
+    if re.search(r"\d \d{1,2}\.", folded) or _negated(folded):
         return None
     matches = list(_DATE.finditer(folded))
     found: set[str | None] = set()
@@ -243,8 +276,8 @@ def _passages(needle: str, text: str) -> list[str]:
     if not (wanted := comparable(needle)):
         return []
     segments = [s for part in _SEGMENT_END.split(text) if (s := comparable(part))]
-    before = r"(?<![\w.,/-])" + (r"(?<!\d )" if wanted[0].isdigit() else "")
-    after = r"(?!\w|[.,/-]\w)" + (r"(?! \d)" if wanted[-1].isdigit() else "")
+    before = r"(?<![\w.,/\u2044-])" + (r"(?<!\d )" if wanted[0].isdigit() else "")
+    after = r"(?!\w|[.,/\u2044-]\w)" + (r"(?! \d)" if wanted[-1].isdigit() else "")
     passages: list[str] = []
     for match in re.finditer(before + re.escape(wanted) + after, " ".join(segments)):
         offset, around = 0, list[str]()
@@ -283,6 +316,9 @@ def _stated(
         strict = whole_sentence or value == fields.RENEWAL_ENDS
         # A quote cut out of "nicht auf unbestimmte Zeit" says the opposite.
         if value == fields.RENEWAL_OPEN_ENDED and any(_NEGATED_OPEN_END.search(_fold(p)) for p in passages):
+            return None
+        # Likewise "12 Monate" cut out of "wird nicht um 12 Monate verlängert".
+        if any(_negated(_fold(p)) for p in passages):
             return None
         if any(mapping(p) != value for p in passages if strict or _ALTERNATIVE.search(_fold(p))):
             return None

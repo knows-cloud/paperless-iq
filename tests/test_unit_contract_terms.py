@@ -275,6 +275,11 @@ def test_wording_that_ends_a_contract(text: str) -> None:
         "zum Letzten eines Monats",
         "zum 31.12. eines Jahres",
         "zum Quartalsende eines Jahres",
+        "Der Vertrag kann mit Ablauf eines Monats gekündigt werden",
+        "Kündigung bis Ende eines Monats",
+        "jeweils Ende eines Monats kündbar",
+        "Kündigung bis 15. eines Monats",
+        "Kündigung mit Ablauf eines Jahres",
     ],
 )
 def test_a_target_date_is_not_a_period(text: str) -> None:
@@ -350,6 +355,75 @@ def test_a_start_date_does_not_give_an_open_ended_contract_an_end() -> None:
     text = "Das Mietverhältnis beginnt am 01.09.2027 und ist unbefristet."
     terms = _decide(text, end=("", text), renewal=("unbefristet", text))
     assert terms[fields.CONTRACT_END] == ABSENT
+
+
+@pytest.mark.parametrize(
+    ("text", "cut"),
+    [
+        ("Der Vertrag verlängert sich jeweils um ½ Jahr", "2 Jahr"),
+        ("Der Vertrag verlängert sich jeweils um 1½ Jahre", "½ Jahre"),
+        ("Der Vertrag verlängert sich jeweils um 1 ½ Jahre", "2 Jahre"),
+    ],
+)
+def test_a_fraction_is_not_read_as_its_denominator(text: str, cut: str) -> None:
+    assert map_renewal(text) is None
+    for quote in (text, cut):
+        assert _decide(text, renewal=("24 Monate", quote))[fields.RENEWAL] == UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    ("text", "field", "value", "cut"),
+    [
+        ("Der Vertrag wird nicht um 12 Monate verlängert", "renewal", "12 Monate", "12 Monate"),
+        ("Eine Verlängerung um 12 Monate erfolgt nicht", "renewal", "12 Monate", "12 Monate"),
+        ("Eine automatische Verlängerung um 24 Monate ist ausgeschlossen", "renewal", "24 Monate", "24 Monate"),
+        ("Die Verlängerung erfolgt nicht monatlich", "renewal", "monatlich", "monatlich"),
+        ("Der Vertrag endet nicht zum 31.12.2027, sondern läuft weiter", "end", "31.12.2027", "31.12.2027"),
+        ("Der Vertrag endet nicht am 31. März 2028", "end", "31. März 2028", "31. März 2028"),
+        ("Die Kündigungsfrist beträgt nicht 3 Monate", "notice", "3 Monate", "3 Monate"),
+    ],
+)
+def test_a_negated_value_is_uncertain(text: str, field: str, value: str, cut: str) -> None:
+    mapping, name = {
+        "end": (map_end_date, fields.CONTRACT_END),
+        "notice": (map_notice_period, fields.NOTICE_PERIOD),
+        "renewal": (map_renewal, fields.RENEWAL),
+    }[field]
+    assert mapping(text) is None
+    for quote in (text, cut):
+        assert _decide(text, **{field: (value, quote)})[name] == UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Er verlängert sich, sofern er nicht mit einer Frist von 3 Monaten gekündigt wird.",
+        "Erfolgt keine Kündigung 3 Monate vor Ablauf, verlängert er sich.",
+        "Sie ist jederzeit mit einer Frist von 3 Monaten kündbar.",
+    ],
+)
+def test_wording_next_to_a_notice_period_keeps_it(text: str) -> None:
+    assert _decide(text, notice=("3 Monate", text))[fields.NOTICE_PERIOD] == Term("value", "3 Monate")
+
+
+def test_a_contract_that_does_not_renew_keeps_its_end_date() -> None:
+    text = "Der Vertrag endet am 31.12.2027 und verlängert sich nicht."
+    terms = _decide(text, end=("31.12.2027", text), renewal=("endet automatisch", text))
+    assert terms[fields.CONTRACT_END] == Term("value", "2027-12-31")
+    assert terms[fields.RENEWAL] == Term("value", "endet automatisch")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "3 Monate, danach 1 Mon.",
+        "3 Monate / 6 Wo.",
+        "3 Monate zum Laufzeitende, danach jederzeit kündbar",
+    ],
+)
+def test_a_second_abbreviated_or_unitless_period_is_uncertain(text: str) -> None:
+    assert map_notice_period(text) is None
+    assert _decide(text, notice=(text, text))[fields.NOTICE_PERIOD] == UNCERTAIN
 
 
 def test_the_contract_number_is_returned_as_printed() -> None:
