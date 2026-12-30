@@ -13,6 +13,7 @@ import { MemoriesTab, type MemoryItem } from "./settings/MemoriesTab";
 import { AccessControlTab } from "./settings/AccessControlTab";
 import { GroomingTab } from "./settings/GroomingTab";
 import { FireflyTab, type FireflyFormState } from "./settings/FireflyTab";
+import { INITIAL_FIREFLY_FORM, applyFireflyForm, fireflyFormFromSettings } from "./settings/fireflyForm";
 import { METADATA_FIELDS, LLM_MODEL_DEFAULTS, EMBED_MODEL_DEFAULTS } from "./settings/constants";
 
 type SettingsTab = "connection" | "aiProvider" | "promptsFields" | "metadataRules" | "automation" | "appearance" | "memories" | "accessControl" | "grooming" | "firefly";
@@ -124,11 +125,7 @@ export default function SettingsPage() {
   const [groomingResuggestAfterDays, setGroomingResuggestAfterDays] = useState(0);
 
   // Firefly III tab
-  const [firefly, setFireflyState] = useState<FireflyFormState>({
-    enabled: false, url: "", token: "", timezone: "Europe/Berlin",
-    tagPrefix: "piq", orderRegex: "", rematchCron: "", automationCron: "", automationDays: 14, rerunMode: "auto", rerunGroups: [], autoMerge: false, llmFallback: false,
-    counterpartyGroup: "PIQ – counterparty categories", statusUrl: "", statusSource: "json", statusPrefix: "firefly_import_",
-  });
+  const [firefly, setFireflyState] = useState<FireflyFormState>(INITIAL_FIREFLY_FORM);
   const setFirefly = (patch: Partial<FireflyFormState>) => setFireflyState(prev => ({ ...prev, ...patch }));
   const [fireflyTestResult, setFireflyTestResult] = useState<FireflyTestResult | null>(null);
 
@@ -203,25 +200,7 @@ export default function SettingsPage() {
     setGroomingScanCron(String(s.grooming_scan_cron ?? ""));
     setGroomingResuggestAfterDays(Number(s.grooming_resuggest_after_days ?? 0));
 
-    setFireflyState({
-      enabled:     Boolean(s.firefly_enabled),
-      url:         String(s.firefly_url ?? ""),
-      token:       "",
-      timezone:    String(s.firefly_timezone ?? "Europe/Berlin"),
-      tagPrefix:   String(s.firefly_tag_prefix ?? "piq"),
-      orderRegex:  String(s.firefly_order_regex ?? ""),
-      rematchCron: String(s.firefly_rematch_cron ?? ""),
-      automationCron: String(s.firefly_automation_cron ?? ""),
-      automationDays: Number(s.firefly_automation_days ?? 14),
-      rerunMode: String(s.firefly_rerun_mode ?? "auto"),
-      rerunGroups: Array.isArray(s.firefly_rerun_groups) ? (s.firefly_rerun_groups as string[]) : [],
-      autoMerge: Boolean(s.firefly_auto_merge),
-      llmFallback: Boolean(s.firefly_llm_fallback),
-      counterpartyGroup: String(s.firefly_counterparty_group ?? "PIQ – counterparty categories"),
-      statusUrl: String(s.firefly_status_url ?? ""),
-      statusSource: String(s.firefly_status_source ?? "json"),
-      statusPrefix: String(s.firefly_status_metric_prefix ?? "firefly_import_"),
-    });
+    setFireflyState(fireflyFormFromSettings(s));
   }, [s]);
 
   // ── Load memories when Memories tab opens ──────────────────────────────────
@@ -482,29 +461,11 @@ export default function SettingsPage() {
     values.grooming_scan_cron              = groomingScanCron.trim() || null;
     values.grooming_resuggest_after_days   = groomingResuggestAfterDays;
 
-    // Firefly III — always from React state. An empty token field sends the
-    // redacted placeholder so the stored token survives (same rule as API keys).
-    values.firefly_enabled      = firefly.enabled;
-    values.firefly_url          = firefly.url.trim();
-    values.firefly_token        = firefly.token.trim() || "__REDACTED__";
-    values.firefly_timezone     = firefly.timezone.trim();
-    values.firefly_tag_prefix   = firefly.tagPrefix.trim();
-    values.firefly_order_regex  = firefly.orderRegex;
-    values.firefly_rematch_cron = firefly.rematchCron.trim() || null;
-    values.firefly_automation_cron = firefly.automationCron.trim() || null;
-    values.firefly_automation_days = firefly.automationDays;
-    values.firefly_rerun_mode = firefly.rerunMode;
-    values.firefly_rerun_groups = firefly.rerunGroups;
-    values.firefly_auto_merge = firefly.autoMerge;
-    values.firefly_llm_fallback = firefly.llmFallback;
-    values.firefly_counterparty_group = firefly.counterpartyGroup.trim() || "PIQ – counterparty categories";
-    values.firefly_status_url = firefly.statusUrl.trim();
-    values.firefly_status_source = firefly.statusSource;
-    values.firefly_status_metric_prefix = firefly.statusPrefix.trim() || "firefly_import_";
-    delete values.firefly_token_stored;
+    // Firefly III — always from React state
+    const payload = applyFireflyForm(values, firefly);
 
     setMsg("");
-    mutation.mutate(values);
+    mutation.mutate(payload);
   };
 
   const toggleCustomField = (cfId: number) => {

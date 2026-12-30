@@ -223,6 +223,7 @@ frontend/src/
 │       ├── AppearanceTab.tsx
 │       ├── MemoriesTab.tsx
 │       ├── FireflyTab.tsx
+│       ├── fireflyForm.ts    # Firefly tab: server settings <-> form state
 │       ├── GroomingTab.tsx
 │       └── AccessControlTab.tsx  # User permissions table + maintenance actions (reindex, reset, metadata backfill)
 │
