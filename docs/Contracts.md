@@ -66,8 +66,10 @@ python -m backend.eval contracts [--cases FILE] [--out DIR]
 In the container:
 
 ```bash
-docker compose exec paperless-iq python -m backend.eval contracts
+docker compose exec paperless-iq python -m backend.eval contracts --out /data/eval/results
 ```
+
+In a source checkout with its own settings database, run `uv run python -m backend.eval contracts`.
 
 It uses the configured LLM provider and model and needs neither Paperless nor a vector store. By
 default it runs the invented documents shipped in `backend/eval/contract_cases.jsonl` and writes
