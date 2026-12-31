@@ -5,6 +5,7 @@ Built from ``contract_documents`` at the end of a backfill. Paperless is only re
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -264,10 +265,12 @@ async def generate(
     *,
     today: date,
     stopped: Callable[[], bool],
+    deciding: asyncio.Lock,
 ) -> tuple[int, int] | None:
     """Bring the proposals in line with the stored documents.
 
     ``fetch`` returns a contract document as it is in Paperless now, None if it is gone.
+    ``deciding`` is the lock accept and reject hold: rows are only touched between decisions.
     Returns how many contracts state no term and how many failed; None if ``stopped``.
     """
     if missing := [name for name in fields.FIELDS if name.casefold() not in definitions]:
@@ -284,19 +287,22 @@ async def generate(
         if stopped():
             return None
         try:
-            document = await fetch(target.document_id)
-            if document and (
-                draft := await _draft(target, contracts[key], document, definitions, today)
-            ):
-                await _save(_key(key), draft)
-                keep.add(_key(key))
+            # Reading is locked too: during an accept, PIQ's values are not yet recorded as its own.
+            async with deciding:
+                document = await fetch(target.document_id)
+                if document and (
+                    draft := await _draft(target, contracts[key], document, definitions, today)
+                ):
+                    await _save(_key(key), draft)
+                    keep.add(_key(key))
         except Exception as exc:
             store.log_failure(
                 logger, f"Contract proposal failed for document {target.document_id}", exc
             )
             keep.add(_key(key))  # not known to be obsolete
             failed += 1
-    await _remove_open(keep=keep)
+    async with deciding:
+        await _remove_open(keep=keep)
     return len(contracts) - len(targets), failed
 
 

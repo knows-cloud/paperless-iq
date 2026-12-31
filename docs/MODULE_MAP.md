@@ -76,7 +76,7 @@ Lines: 247. Public: `AcceptBody`, `DecisionError`, `reject()`, `accept()`
 
 One-off scan that reads the existing contract documents into ``contract_documents``
 
-Lines: 181. Public: `BackfillStatus`, `pending_count()`, `Backfill`
+Lines: 184. Public: `BackfillStatus`, `pending_count()`, `Backfill`
 
 ## `backend/contracts/enrich.py`
 
@@ -106,7 +106,7 @@ Lines: 129. Public: `may_write()`, `option_label()`, `holds()`, `written()`, `re
 
 The ``contract_proposals`` table: one reviewable proposal per contract (D-70).
 
-Lines: 359. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `ProposalPage`, `shown()`, `current_values()`, `generate()`, `proposal_page()`
+Lines: 365. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `ProposalPage`, `shown()`, `current_values()`, `generate()`, `proposal_page()`
 
 ## `backend/contracts/router.py`
 

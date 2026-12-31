@@ -27,7 +27,7 @@ from backend.paperless_client import PaperlessNGXClient
 
 logger = logging.getLogger(__name__)
 
-_WRITE_FAILED = "Paperless NGX did not accept the change."
+_WRITE_FAILED = "The change could not be written to Paperless NGX."  # also: nothing was sent
 _SETUP_HINT = "Run the setup under Settings → Contracts."
 
 

@@ -64,9 +64,7 @@ def _decision_errors() -> Generator[None]:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
-def _add_decisions(router: APIRouter, dependencies: list[Any]) -> None:
-    deciding = asyncio.Lock()  # a double click must not write and log twice
-
+def _add_decisions(router: APIRouter, dependencies: list[Any], deciding: asyncio.Lock) -> None:
     @router.post("/proposals/{proposal_id}/accept", dependencies=dependencies)
     async def accept_proposal(
         request: Request,
@@ -103,7 +101,9 @@ def make_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/api/contracts", tags=["contracts"])
     settings_only = [Depends(require_perm("can_settings"))]
-    backfill = Backfill(get_config)
+    # One decision at a time (a double click must not write twice), and none while a scan writes.
+    deciding = asyncio.Lock()
+    backfill = Backfill(get_config, deciding)
 
     def require_enabled() -> None:
         if not get_config().contracts_enabled:
@@ -170,5 +170,5 @@ def make_router(
             request, lambda p: proposal_page(p, status=state, page=page, page_size=page_size)
         )
 
-    _add_decisions(router, module_route("can_approve"))
+    _add_decisions(router, module_route("can_approve"), deciding)
     return router

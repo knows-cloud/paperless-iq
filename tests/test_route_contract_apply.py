@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -47,12 +48,17 @@ class _Paperless(_ReadOnlyPaperless):
         self.patches: list[tuple[int, dict[str, Any]]] = []
         self.patch_status = 200
         self.patch_applies = True  # False with a 200 status is not a case Paperless has
+        self.field_lists: int | None = None  # how often the field list still answers
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         parts = request.url.path.strip("/").split("/")[1:]
         if parts == ["tags"]:
             return httpx.Response(200, json={"results": self.tags, "next": None})
         if parts == ["custom_fields"]:
+            if self.field_lists == 0:
+                return httpx.Response(503)
+            if self.field_lists:
+                self.field_lists -= 1
             return httpx.Response(200, json={"results": self.definitions, "next": None})
         if request.method == "PATCH":
             document_id, patch = int(parts[1]), json.loads(request.content)
@@ -134,6 +140,9 @@ async def test_accept_unchanged(module: _Module, paperless: _Paperless) -> None:
 async def test_accept_with_edits(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
     _contract(paperless)
     paperless.hold(2, end="2998-06-30")  # a human's, and on the proposal
+    async with AsyncSessionLocal() as db:  # an edit ends PIQ's claim on the field
+        db.add(ContractFieldWriteORM(document_id=2, field_name="Kündigungsfrist", value="3 Monate", source="x"))
+        await db.commit()
     proposal = (await _run(module))[2]
     assert proposal["fields"]["Vertragsende"]["state"] == "owned"
 
@@ -205,6 +214,82 @@ async def test_an_uncertain_field_filled_in_review_needs_no_tag(module: _Module,
 
 
 @pytest.mark.asyncio
+async def test_an_uncertain_field_filled_by_hand_since_needs_no_tag(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
+    paperless.add(1, 2029, number="AB-1", end="31.12.2001", notice="3 Monate")
+    proposal = (await _run(module))[1]
+    paperless.hold(1, end="2999-01-31", status="15-0")
+
+    assert (await _accept(module, proposal)).status_code == 200
+    assert "tags" not in paperless.patches[0][1]
+
+
+@pytest.mark.asyncio
+async def test_an_unresolved_value_is_not_dropped(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
+    _contract(paperless)
+    proposal = (await _run(module))[2]
+    paperless.field_lists = 1  # the list is gone when the values are merged
+
+    assert (await _accept(module, proposal)).status_code == 502
+    assert paperless.patches == []
+    paperless.field_lists = None
+    assert await _status(module) == "failed"
+
+
+def _scan_during_the_write(
+    module: _Module,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[asyncio.Task[dict[str, Any]]]:
+    """Start a scan right after the PATCH of an accept and give it time to finish."""
+    client = get_app_state(module.app).paperless_client
+    assert client is not None
+    write = client.patch_document
+    scans: list[asyncio.Task[dict[str, Any]]] = []
+
+    async def patch_document(document_id: int, patch: dict[str, Any]) -> dict[str, Any]:
+        written = await write(document_id, patch)
+        scans.append(asyncio.create_task(module.run()))
+        await asyncio.wait(scans, timeout=0.5)  # never ``await``: the scan may wait for accept
+        return written
+
+    monkeypatch.setattr(client, "patch_document", patch_document)
+    return scans
+
+
+@pytest.mark.asyncio
+async def test_a_scan_during_accept_does_not_swallow_a_newer_draft(
+    module: _Module, paperless: _Paperless, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    _contract(paperless)
+    proposal = (await _run(module))[2]
+    paperless.add(3, 2031, number="AB-1", end="30.06.3000")  # arrived, not yet scanned
+    scans = _scan_during_the_write(module, monkeypatch)
+
+    assert (await _accept(module, proposal)).status_code == 200
+    assert (await scans[0])["state"] == "done"
+    (current,) = await _proposals(module)
+    assert (current["status"], current["document_id"]) == ("pending", 3)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retyped", [False, True])
+async def test_a_scan_during_accept_does_not_remove_the_proposal(
+    module: _Module, paperless: _Paperless, monkeypatch: pytest.MonkeyPatch, retyped: bool  # noqa: F811
+) -> None:
+    """``retyped``: no contract document is left, so the scan has no contract to look at."""
+    _contract(paperless)
+    proposal = (await _run(module))[2]
+    if retyped:
+        for document in paperless.documents.values():
+            document["document_type"] = None
+    scans = _scan_during_the_write(module, monkeypatch)
+
+    assert (await _accept(module, proposal)).status_code == 200
+    assert (await scans[0])["state"] == "done"
+    assert await _status(module) == "accepted"
+    assert len(await _records()) == len(await _audit()) == 4
+
+
+@pytest.mark.asyncio
 async def test_a_value_set_by_hand_since_is_not_overwritten(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
     _contract(paperless)
     proposal = (await _run(module))[2]
@@ -268,7 +353,7 @@ async def test_a_failed_write_can_be_retried(module: _Module, paperless: _Paperl
     response = await _accept(module, proposal)
     assert response.status_code == 502
     failed = (await _proposals(module))[0]
-    assert (failed["status"], failed["error"]) == ("failed", "Paperless NGX did not accept the change.")
+    assert (failed["status"], failed["error"]) == ("failed", "The change could not be written to Paperless NGX.")
     assert await _records() == {}
     assert await _audit() == {}
 
@@ -285,6 +370,23 @@ async def test_an_accepted_proposal_returns_with_a_new_value(module: _Module, pa
     assert (await _accept(module, (await _run(module))[2])).status_code == 200
     paperless.add(3, 2031, number="AB-1", end="30.06.3000")
     assert (await _run(module))[3]["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_an_accepted_proposal_returns_for_another_document(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
+    _contract(paperless)
+    assert (await _accept(module, (await _run(module))[2])).status_code == 200
+    paperless.add(3, 2031, number="AB-1", end="31.12.2999")  # the same values
+    assert (await _run(module))[3]["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_proposal_returns_with_fewer_values(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
+    _contract(paperless)
+    proposal = (await _run(module))[2]
+    assert (await module.client.post(f"{URL}/{proposal['id']}/reject")).status_code == 200
+    paperless.hold(2, notice="12-1")  # one value less to propose
+    assert (await _run(module))[2]["status"] == "pending"
 
 
 @pytest.mark.asyncio

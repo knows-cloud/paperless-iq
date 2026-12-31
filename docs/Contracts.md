@@ -202,7 +202,8 @@ The body of accept is optional: `{"edits": {"<field name>": "value" | null}}`.
 - Put **only the fields you changed** in `edits`. They count as yours: Paperless IQ will not
   overwrite them later, even if you send the proposed value. The other proposed values are
   remembered as written by Paperless IQ.
-- `null` or `""` empties the field.
+- `null` or `""` empties the field. Emptying a value that was set by hand leaves no record of that,
+  so a later scan can propose the field again.
 - Vertragsende is `YYYY-MM-DD`; Kündigungsfrist, Verlängerung and Vertragsstatus take the labels of
   [Setup](#setup), written exactly like that. Anything else, or an unknown field name, is 422.
 
@@ -222,8 +223,9 @@ Accept answers 409 and writes nothing if
 - a field or select option is missing in Paperless, or the tag is needed and missing: run the
   [setup](#setup).
 
-If Paperless does not accept the write, the answer is 502 and the proposal becomes `failed`
-(details in the log). Accept it again to retry.
+If the write fails, the answer is 502 and the proposal becomes `failed` (details in the log).
+Accept it again to retry. A scan that runs meanwhile waits for the decision before it touches the
+proposal.
 
 ## When is a value certain?
 
