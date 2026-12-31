@@ -175,6 +175,8 @@ export interface ContractProposal {
   error: string | null;
   decided_at: string | null;
   decided_by: string | null;
+  /** The version a decision refers to; send it back unchanged. */
+  updated_at: string;
 }
 
 export interface ContractProposalPage {
@@ -756,10 +758,14 @@ export const api = {
   cancelContractBackfill: () => request<ContractBackfillStatus>("/contracts/backfill/cancel", { method: "POST" }),
   getContractProposals: (status: ContractProposalStatus | null, page: number) =>
     request<ContractProposalPage>(`/contracts/proposals?page=${page}&page_size=20${status ? `&status=${status}` : ""}`),
-  acceptContractProposal: (id: number, edits: ContractEdits) =>
-    request<unknown>(`/contracts/proposals/${id}/accept`, { method: "POST", body: JSON.stringify({ edits }) }),
-  rejectContractProposal: (id: number) =>
-    request<unknown>(`/contracts/proposals/${id}/reject`, { method: "POST" }),
+  acceptContractProposal: (id: number, updatedAt: string, edits: ContractEdits) =>
+    request<unknown>(`/contracts/proposals/${id}/accept`, {
+      method: "POST", body: JSON.stringify({ updated_at: updatedAt, edits }),
+    }),
+  rejectContractProposal: (id: number, updatedAt: string) =>
+    request<unknown>(`/contracts/proposals/${id}/reject`, {
+      method: "POST", body: JSON.stringify({ updated_at: updatedAt }),
+    }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>
     request<MetadataSuggestionResponse>("/queue", { method: "POST", body: JSON.stringify(suggestion) }),
 

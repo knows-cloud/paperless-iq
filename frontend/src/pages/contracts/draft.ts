@@ -27,7 +27,8 @@ export const EMPTY_DRAFT: Draft = { values: {}, unlocked: [], conflicts: [] };
 /** ``value`` as the field's input can hold it; "" if it cannot. */
 function asInput(name: string, value: string): string {
   if (name === CONTRACT_END) return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
-  if (name in OPTIONS) return OPTIONS[name].includes(value) ? value : "";
+  // Paperless may spell an option in another case; the backend accepts that as the same one.
+  if (name in OPTIONS) return OPTIONS[name].find(o => o.toLowerCase() === value.toLowerCase()) ?? "";
   return value;
 }
 
@@ -53,16 +54,25 @@ export function cannotKeep(proposal: ContractProposal, draft: Draft, name: strin
   return draft.conflicts.includes(name) && held !== "" && asInput(name, held) === "";
 }
 
+/** The draft after an accept was refused because ``fields`` were changed by hand. */
+export function withConflicts(draft: Draft, fields: string[]): Draft {
+  // An input emptied before the reviewer saw the value must not empty it.
+  const values = Object.fromEntries(
+    Object.entries(draft.values).filter(([name, value]) => !fields.includes(name) || value.trim()),
+  );
+  return { ...draft, values, conflicts: [...new Set([...draft.conflicts, ...fields])] };
+}
+
 /** Only real edits. A conflicting field is always decided: keeping is sending the current value. */
 export function editsFor(proposal: ContractProposal, draft: Draft): ContractEdits {
   const edits: ContractEdits = {};
   for (const name of Object.keys(proposal.fields)) {
     if (isLocked(proposal, draft, name)) continue;
-    const value = inputValue(proposal, draft, name);
+    const value = inputValue(proposal, draft, name).trim();
     if (draft.conflicts.includes(name)) {
       // An untouched input must never empty a value it just could not show.
-      if (value !== "" || !proposal.current[name]) edits[name] = value || null;
-    } else if (value !== baseline(proposal, draft, name)) {
+      if (value !== "" || name in draft.values || !proposal.current[name]) edits[name] = value || null;
+    } else if (value !== baseline(proposal, draft, name).trim()) {
       edits[name] = value || null;
     }
   }

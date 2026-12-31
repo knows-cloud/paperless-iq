@@ -31,10 +31,14 @@ _WRITE_FAILED = "The change could not be written to Paperless NGX."  # also: not
 _SETUP_HINT = "Run the setup under Settings → Contracts."
 
 
-class AcceptBody(BaseModel):
+class DecisionBody(BaseModel):
     # A misspelled "edits" must not accept the proposal unchanged.
     model_config = ConfigDict(extra="forbid")
 
+    updated_at: datetime  # the proposal's, as the reviewer loaded it
+
+
+class AcceptBody(DecisionBody):
     # Only what the reviewer changed; null or "" empties the field.
     edits: dict[str, str | None] = {}
 
@@ -63,12 +67,24 @@ class DecisionError(Exception):
         self.detail = detail
 
 
-async def _open_proposal(session: AsyncSession, proposal_id: int) -> ContractProposalORM:
+def _utc(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)  # SQLite drops the zone
+
+
+async def _open_proposal(
+    session: AsyncSession, proposal_id: int, updated_at: datetime
+) -> ContractProposalORM:
+    """The proposal, if it is undecided and still the version the reviewer saw."""
     row = await session.get(ContractProposalORM, proposal_id)
     if row is None:
         raise DecisionError(HTTPStatus.NOT_FOUND, "Proposal not found.")
     if row.status not in proposals.OPEN:
         raise DecisionError(HTTPStatus.CONFLICT, f"The proposal is already {row.status}.")
+    if _utc(row.updated_at) != _utc(updated_at):
+        raise DecisionError(HTTPStatus.CONFLICT, {
+            "code": "proposal_changed",
+            "message": "The proposal changed since it was loaded; nothing was written. Check it again.",
+        })
     return row
 
 
@@ -77,9 +93,11 @@ def _close(row: ContractProposalORM, status: proposals.Status, actor: str | None
     row.decided_at = row.updated_at = datetime.now(UTC)
 
 
-async def reject(session: AsyncSession, proposal_id: int, *, actor: str | None) -> None:
+async def reject(
+    session: AsyncSession, proposal_id: int, body: DecisionBody, *, actor: str | None
+) -> None:
     """Nothing is written to Paperless."""
-    _close(await _open_proposal(session, proposal_id), "rejected", actor)
+    _close(await _open_proposal(session, proposal_id, body.updated_at), "rejected", actor)
     await session.commit()
 
 
@@ -135,17 +153,18 @@ async def accept(  # noqa: PLR0913 -- the request's parts, one caller
     session: AsyncSession,
     paperless: PaperlessNGXClient,
     proposal_id: int,
-    edits: Mapping[str, str | None],
+    body: AcceptBody,
     *,
     actor: str | None,
     vector_store: Any,
 ) -> None:
-    """Write the proposed values, with ``edits`` laid over them, to the target document.
+    """Write the proposed values, with ``body.edits`` laid over them, to the target document.
 
-    ``edits`` are the reviewer's own values; the rest is recorded as PIQ's (D-69).
+    The edits are the reviewer's own values; the rest is recorded as PIQ's (D-69).
     Everything is checked against Paperless right before the one PATCH.
     """
-    row = await _open_proposal(session, proposal_id)
+    edits = body.edits
+    row = await _open_proposal(session, proposal_id, body.updated_at)
     document_id = row.document_id
     proposed = proposals.proposed_fields(row)
     definitions = {d["name"].casefold(): d for d in await paperless.list_custom_field_definitions()}

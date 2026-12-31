@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useTranslation } from "react-i18next";
 import { api, ApiError, type ContractEdits, type ContractProposal, type ContractProposalStatus } from "../api";
 import { BackfillPanel } from "./contracts/BackfillPanel";
-import { EMPTY_DRAFT, type Draft } from "./contracts/draft";
+import { EMPTY_DRAFT, withConflicts, type Draft } from "./contracts/draft";
 import { ProposalCard } from "./contracts/ProposalCard";
 
 const STATUSES: ContractProposalStatus[] = ["pending", "accepted", "rejected", "failed"];
@@ -57,7 +57,9 @@ function Review({ canApprove }: { canApprove: boolean }) {
 
   const decide = useMutation({
     mutationFn: ({ proposal, edits }: Decision) =>
-      edits ? api.acceptContractProposal(proposal.id, edits) : api.rejectContractProposal(proposal.id),
+      edits
+        ? api.acceptContractProposal(proposal.id, proposal.updated_at, edits)
+        : api.rejectContractProposal(proposal.id, proposal.updated_at),
     // A later run may reopen the same proposal: it must not inherit what was typed for this one.
     onSuccess: (_, { proposal }) => setDrafts(all => {
       const { [draftKey(proposal)]: _done, ...rest } = all;
@@ -67,10 +69,7 @@ function Review({ canApprove }: { canApprove: boolean }) {
       const fields = changedByHand(error);
       if (!fields.length) return;
       const key = draftKey(proposal);
-      setDrafts(all => {
-        const draft = all[key] ?? EMPTY_DRAFT;
-        return { ...all, [key]: { ...draft, conflicts: [...new Set([...draft.conflicts, ...fields])] } };
-      });
+      setDrafts(all => ({ ...all, [key]: withConflicts(all[key] ?? EMPTY_DRAFT, fields) }));
       setPage(1); // the refreshed proposal is now the last updated one
     },
     // Returned: stays pending, so nothing can be decided on the old data.

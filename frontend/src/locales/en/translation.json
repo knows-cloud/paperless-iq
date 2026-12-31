@@ -1252,7 +1252,7 @@
   "contracts.review.cannotKeep": "The current value is not one of the options, so accepting cannot keep it. Choose a value, reject, or run the backfill again.",
   "contracts.review.change": "Change",
   "contracts.review.conflict": "Changed by hand in Paperless since this proposal was built: {fields}. Nothing was written. Check and accept again.",
-  "contracts.review.conflictField": "Changed by hand in Paperless. Accepting writes what the input shows; it starts with the current value.",
+  "contracts.review.conflictField": "Changed by hand in Paperless. Accepting writes what the input shows: the current value, or what you had entered before.",
   "contracts.review.current": "Current:",
   "contracts.review.emptied": "This field will be empty after accepting.",
   "contracts.review.keep": "Leave as it is",

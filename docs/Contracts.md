@@ -80,11 +80,13 @@ one. Titles link to Paperless.
 [your value](#which-values-paperless-iq-may-overwrite). **Reject** discards the proposal and
 leaves Paperless untouched. Each contract is decided on its own; there is no accept-all.
 
-- **Changed by hand meanwhile:** nothing is written. The card names the fields, reloads and
-  shows the current value in their inputs. Accept again to keep it, or enter another value
-  first. A current value that is not one of the options (for example a free-text
-  Verlängerung) cannot be kept this way: choose an option, reject, or run the backfill again,
-  which then treats the field as yours.
+- **Proposal changed meanwhile** (a backfill run or another attempt to accept it updated it):
+  nothing is written. The card says so and reloads; check it and decide again.
+- **Changed by hand meanwhile:** nothing is written. The card names the fields and reloads.
+  Their inputs show the current value, or what you had entered before. Accept again to write
+  what the input shows; an input you empty now empties the field. A current value that is not
+  one of the options (for example a free-text Verlängerung) cannot be kept this way: choose an
+  option, reject, or run the backfill again, which then treats the field as yours.
 - **Write failed:** the proposal moves to the status filter **Failed**, where you can accept it
   again.
 
@@ -248,7 +250,10 @@ correspondent name and the document titles.
 Both work on `pending` and `failed` proposals only, else 409. One proposal at a time; there is no
 accept-all.
 
-The body of accept is optional: `{"edits": {"<field name>": "value" | null}}`.
+Both take a JSON body with `updated_at`, the proposal's value from the list, unchanged. Accept
+takes `edits` too: `{"updated_at": "…", "edits": {"<field name>": "value" | null}}`. A proposal
+that changed since (every scan updates the open ones) answers 409 with `detail.code`
+`proposal_changed`: load it again.
 
 - Put **only the fields you changed** in `edits`. They count as yours: Paperless IQ will not
   overwrite them later, even if you send the proposed value. The other proposed values are

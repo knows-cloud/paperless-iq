@@ -1252,7 +1252,7 @@
   "contracts.review.cannotKeep": "現在の値は選択肢にないため、承認しても保持できません。値を選ぶか、却下するか、一括読み取りを再実行してください。",
   "contracts.review.change": "変更",
   "contracts.review.conflict": "提案の作成後に Paperless で手動変更されました: {fields}。何も書き込まれていません。確認して再度承認してください。",
-  "contracts.review.conflictField": "Paperless で手動変更されました。承認すると入力欄の内容が書き込まれます。初期値は現在の値です。",
+  "contracts.review.conflictField": "Paperless で手動変更されました。承認すると入力欄の内容（現在の値、または以前に入力した値）が書き込まれます。",
   "contracts.review.current": "現在:",
   "contracts.review.emptied": "承認すると、この項目は空になります。",
   "contracts.review.keep": "そのままにする",

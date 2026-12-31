@@ -1252,7 +1252,7 @@
   "contracts.review.cannotKeep": "Il valore attuale non è tra le opzioni e non può essere mantenuto accettando. Scegli un valore, rifiuta o riavvia l’elaborazione.",
   "contracts.review.change": "Modifica",
   "contracts.review.conflict": "Modificato a mano in Paperless dopo la creazione della proposta: {fields}. Non è stato scritto nulla. Controlla e accetta di nuovo.",
-  "contracts.review.conflictField": "Modificato a mano in Paperless. Accettando si scrive ciò che mostra il campo, precompilato con il valore attuale.",
+  "contracts.review.conflictField": "Modificato a mano in Paperless. Accettando si scrive ciò che mostra il campo: il valore attuale o quanto inserito in precedenza.",
   "contracts.review.current": "Attuale:",
   "contracts.review.emptied": "Dopo l’accettazione questo campo sarà vuoto.",
   "contracts.review.keep": "Lascia com’è",

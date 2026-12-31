@@ -70,7 +70,7 @@ Lines: 1. Public: none
 
 The reviewer's decision on a proposal: the only way the backfill writes to Paperless (D-71).
 
-Lines: 248. Public: `AcceptBody`, `DecisionError`, `reject()`, `accept()`
+Lines: 267. Public: `DecisionBody`, `AcceptBody`, `DecisionError`, `reject()`, `accept()`
 
 ## `backend/contracts/backfill.py`
 
@@ -112,7 +112,7 @@ Lines: 365. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `P
 
 HTTP routes of the contracts module (D-28).
 
-Lines: 174. Public: `Decision`, `make_router()`
+Lines: 175. Public: `Decision`, `make_router()`
 
 ## `backend/contracts/selection.py`
 

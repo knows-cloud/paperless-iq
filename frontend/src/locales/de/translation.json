@@ -1252,7 +1252,7 @@
   "contracts.review.cannotKeep": "Der aktuelle Wert ist keine der Optionen und kann beim Annehmen nicht erhalten bleiben. Wähle einen Wert, lehne ab oder lies den Bestand erneut ein.",
   "contracts.review.change": "Ändern",
   "contracts.review.conflict": "Seit dem Vorschlag in Paperless von Hand geändert: {fields}. Es wurde nichts geschrieben. Prüfe die Werte und nimm erneut an.",
-  "contracts.review.conflictField": "In Paperless von Hand geändert. Geschrieben wird, was im Eingabefeld steht; vorbelegt ist der aktuelle Wert.",
+  "contracts.review.conflictField": "In Paperless von Hand geändert. Geschrieben wird, was im Eingabefeld steht: der aktuelle Wert oder deine vorherige Eingabe.",
   "contracts.review.current": "Aktuell:",
   "contracts.review.emptied": "Dieses Feld ist nach dem Annehmen leer.",
   "contracts.review.keep": "So lassen",
