@@ -304,7 +304,9 @@ async def proposal_page(
     ids = {r.document_id for r in rows}
     ids |= {f.source_document_id for p in parsed for f in p.values() if f.source_document_id}
     documents = await _documents_by_id(paperless, ids)
-    correspondents = (await paperless.entity_maps())["correspondents"] if rows else {}
+    correspondents: Mapping[int, str] = {}
+    if rows:
+        correspondents = (await paperless.entity_maps())["correspondents"]
 
     items: list[ContractProposal] = []
     for found, proposed in zip(rows, parsed, strict=True):

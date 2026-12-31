@@ -100,7 +100,7 @@ Lines: 113. Public: `may_write()`, `option_label()`, `holds()`, `written()`, `re
 
 The ``contract_proposals`` table: one reviewable proposal per contract (D-70).
 
-Lines: 331. Public: `ProposedField`, `ContractProposal`, `ProposalPage`, `generate()`, `proposal_page()`
+Lines: 333. Public: `ProposedField`, `ContractProposal`, `ProposalPage`, `generate()`, `proposal_page()`
 
 ## `backend/contracts/router.py`
 

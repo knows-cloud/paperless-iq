@@ -33,6 +33,10 @@ _.vision_max_pages_warning
 _.expected_types
 _.missing_options
 _.tag_name
+# Likewise of the backfill and proposals replies.
+_.without_term
+_.correspondent_name
+_.document_titles
 
 # --- Not called by backend/ ------------------------------------------------------------
 # Real findings, kept until someone decides to wire them up or remove them.
