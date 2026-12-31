@@ -3,18 +3,28 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import asdict
 from datetime import UTC, datetime
 
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.contracts.extraction import EXTRACTION_VERSION
 from backend.contracts.selection import ContractDocument
 from backend.contracts.terms import Term
 from backend.database import AsyncSessionLocal
 from backend.orm_models import ContractDocumentORM
+
+
+def log_failure(logger: logging.Logger, what: str, exc: Exception) -> None:
+    """A warning without document text in it."""
+    # A ValueError here can quote the LLM reply and a database error its parameters.
+    logger.warning(
+        "%s (%s).", what, type(exc).__name__,
+        exc_info=not isinstance(exc, (ValueError, SQLAlchemyError)),
+    )
 
 
 async def save(document: ContractDocument, *, text_hash: str) -> None:
@@ -50,6 +60,18 @@ async def stored(document_id: int, *, text_hash: str) -> ContractDocument | None
         row = await db.get(ContractDocumentORM, document_id)
     if row is None or row.text_hash != text_hash or row.extraction_version != EXTRACTION_VERSION:
         return None
+    return _document(row)
+
+
+async def documents() -> list[ContractDocument]:
+    """Every saved document that the current extraction read."""
+    row = ContractDocumentORM
+    async with AsyncSessionLocal() as db:
+        rows = await db.scalars(select(row).where(row.extraction_version == EXTRACTION_VERSION))
+        return [_document(found) for found in rows]
+
+
+def _document(row: ContractDocumentORM) -> ContractDocument:
     return ContractDocument(
         document_id=row.document_id,
         correspondent_id=row.correspondent_id,

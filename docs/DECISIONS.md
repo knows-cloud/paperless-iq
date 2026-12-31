@@ -77,6 +77,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-67 | Code, not the model, decides whether a contract term is certain | A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. |
 | D-68 | Contract terms go on one document per contract | Analyzing a document changes only its own suggestion. |
 | D-69 | PIQ overwrites only the contract values it wrote | Ask `ownership.may_write` with the value Paperless holds now before writing a contract field. |
+| D-70 | A backfill run proposes, one proposal per contract | A decided proposal is reopened only by a changed fingerprint. |
 
 ---
 
@@ -839,3 +840,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Limits:** Values written before this table existed count as a human's. A human who sets exactly the value PIQ wrote cannot be told apart. A value the reviewer empties that PIQ had never written leaves an empty field without a record, which is free again. A suggestion made while the module was off counts as PIQ's if approved unchanged while it is on. The check runs at analysis: approving an older pending suggestion still overwrites what was changed since.
 
 **Rule:** Ask `ownership.may_write` with the value Paperless holds now before writing a contract field.
+
+---
+
+## D-70 · A backfill run proposes, one proposal per contract
+
+**Decision:** At the end of a backfill, `contracts.proposals.generate` groups `contract_documents` by contract and keeps one row per contract in `contract_proposals` (unique contract key). Grouping, target and value sources are those of D-68 (`selection.py`), with one addition: an end date that has passed counts as a stated term, so the contract is shown, with the date and without a value. `Vertragsstatus` is `inaktiv` if a cancellation confirmation is newer than the target, `aktiv` while the contract is open-ended or ends today or later, else uncertain. A proposal exists only while it would change something: an empty field to fill (also by the reviewer) or a value to replace that PIQ may overwrite (D-69). Reruns: the fingerprint is the target document plus the proposed values. A pending or failed proposal is updated in place, and removed once nothing is left to propose; an accepted or rejected one becomes pending again only if the fingerprint changed (as D-23: a decision is an answer).
+
+**Rationale:** Reviewing per document would show the same contract many times. Without the fingerprint every run would ask the same question again.
+
+**Limits:** The fingerprint covers what is proposed, so a rejected proposal also returns when a value drops out of it: a field a human has since set, or an end date that has passed. Without a term there is no proposal, also if the end date is mentioned but unclear; the run counts these contracts. A contract whose key changes (number or correspondent corrected) is a new proposal. Uncertain fields are not part of the fingerprint.
+
+**Rule:** A decided proposal is reopened only by a changed fingerprint.

@@ -357,7 +357,8 @@ async def test_no_start_without_document_types(module: _Module) -> None:
 @pytest.mark.asyncio
 async def test_404_while_the_module_is_off(module: _Module) -> None:
     module.config.contracts_enabled = False
-    for method, url in (("GET", URL), ("POST", URL), ("POST", f"{URL}/cancel")):
+    proposals = "/api/contracts/proposals"
+    for method, url in (("GET", URL), ("POST", URL), ("POST", f"{URL}/cancel"), ("GET", proposals)):
         assert (await module.client.request(method, url)).status_code == 404
 
 
@@ -393,6 +394,7 @@ async def test_permissions(
     module.use(_Paperless())
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         assert (await client.get(URL)).status_code == may_read
+        assert (await client.get("/api/contracts/proposals")).status_code == may_read
         assert (await client.post(URL)).status_code == may_start
         assert (await client.post(f"{URL}/cancel")).status_code == may_start
     await _scan_ended()

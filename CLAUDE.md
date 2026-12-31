@@ -59,7 +59,7 @@ routers/            API routes by area, each with make_router(require_perm, …)
 providers/          LLM adapters
 discovery/          semantic search, chat, sessions, memories
 eval/               eval CLI: retrieval via the Discovery route (D-43), suggestions (D-44), contracts
-contracts/          optional contracts module (D-28): certainty gate (D-67), filled on analysis (D-68), setup
+contracts/          optional contracts module (D-28): certainty gate (D-67), analysis (D-68), proposals (D-70), setup
 firefly/            optional Firefly III module (D-28)
 ```
 

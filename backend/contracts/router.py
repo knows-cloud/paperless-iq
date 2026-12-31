@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from backend.app_state import get_app_state
 from backend.contracts.backfill import Backfill, BackfillStatus, pending_count
+from backend.contracts.proposals import ProposalPage, Status, proposal_page
 from backend.contracts.setup import SetupStatus, check_setup, create_missing
 from backend.models import PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
@@ -104,5 +105,17 @@ def make_router(
         """Stop after the current document."""
         backfill.cancel()
         return await backfill_status(request)
+
+    @router.get("/proposals", dependencies=module_route("can_view_queue", "can_approve"))
+    async def get_proposals(
+        request: Request,
+        state: Annotated[Status | None, Query(alias="status")] = None,
+        page: Annotated[int, Query(ge=1)] = 1,
+        page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    ) -> ProposalPage:
+        """The proposals of the backfill, last updated first."""
+        return await _with_paperless(
+            request, lambda p: proposal_page(p, status=state, page=page, page_size=page_size)
+        )
 
     return router

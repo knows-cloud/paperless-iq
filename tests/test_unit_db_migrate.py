@@ -74,8 +74,8 @@ def _table_names(db_path) -> set[str]:
         con.close()
 
 
-# Head of the migration chain (001 → … → 014).
-_HEAD_REVISION = "014"
+# Head of the migration chain (001 → … → 015).
+_HEAD_REVISION = "015"
 
 
 def test_fresh_db_migrates_to_head(temp_db):
@@ -132,7 +132,7 @@ def test_empty_alembic_version_is_restamped(temp_db):
     assert _current_revision(temp_db) == _HEAD_REVISION
 
 
-@pytest.mark.parametrize("revision", ["010", "011", "012", "013"])
+@pytest.mark.parametrize("revision", ["010", "011", "012", "013", "014"])
 def test_unstamped_schema_still_gets_the_newer_columns(temp_db, revision):
     _run_migrations()
     _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), revision))
@@ -151,7 +151,7 @@ def test_unstamped_schema_still_gets_the_newer_columns(temp_db, revision):
         con.close()
     assert columns.count("created") == 1
     assert columns.count("confidence_json") == 1
-    assert {"contract_documents", "contract_field_writes"} <= _table_names(temp_db)
+    assert {"contract_documents", "contract_field_writes", "contract_proposals"} <= _table_names(temp_db)
 
 
 def test_existing_database_gets_the_contract_table_and_keeps_its_rows(temp_db):
