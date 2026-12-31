@@ -65,6 +65,7 @@ async def merge_with_document_fields(
     document_id: int,
     custom_fields: dict[str, Any],
     create_missing: bool = False,
+    sent: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """``custom_fields`` ({name: value}) laid over the document's custom fields, by field ID.
 
@@ -82,7 +83,7 @@ async def merge_with_document_fields(
         raise ValueError(
             f"Could not read document {document_id} from Paperless NGX; it was not updated."
         ) from exc
-    updates = await resolve_custom_fields(pc, custom_fields, create_missing)
+    updates = await resolve_custom_fields(pc, custom_fields, create_missing, sent)
     if not updates:
         return []
     values = current | {entry["field"]: entry["value"] for entry in updates}
@@ -93,11 +94,15 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
     pc: PaperlessNGXClient,
     custom_fields: dict[str, Any],
     create_missing: bool = False,
+    sent: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Convert a {name: value} dict to Paperless NGX [{field: id, value: val}] format.
 
     When create_missing is True, creates custom field definitions that don't exist yet.
     New fields are created as 'string' type by default.
+
+    ``sent`` receives ``{name: value}`` for every name in the result (``None``: sent as
+    null); a skipped name is not in it.
     """
     cache_key = f"{pc.base_url}:custom_fields_defs"
     now = time.monotonic()
@@ -181,6 +186,8 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
                 "field": info["id"],
                 "value": value,
             })
+            if sent is not None:
+                sent[name] = value
 
         elif create_missing:
             try:
@@ -193,6 +200,8 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
                         "field": new_id,
                         "value": value,
                     })
+                    if sent is not None:
+                        sent[name] = value
                     logger.info(
                         "Created custom field %r with ID %d",
                         name,

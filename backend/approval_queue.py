@@ -197,9 +197,8 @@ class ApprovalQueueService:
             patch_payload["content"] = row.extracted_content
 
         # Write to Paperless NGX
-        await self._patch_paperless(
-            row.document_id, patch_payload,
-            merge_tags=merge_tags, create_missing=create_missing,
+        sent = await self._patch_paperless(
+            row.document_id, patch_payload, merge_tags=merge_tags, create_missing=create_missing,
         )
 
         # Write audit log entries — one per changed field
@@ -257,7 +256,7 @@ class ApprovalQueueService:
         self._session.add(approval_event)
 
         row.status = "approved"
-        record_approval(self._session, row, original, change_source)
+        await record_approval(self._session, row, original, change_source, sent)
 
         # Supersede the other pending suggestions for this document: approving one
         # resolves the document, so the rest are rejected (one card → one decision).
@@ -428,9 +427,9 @@ class ApprovalQueueService:
         payload: dict[str, Any],
         merge_tags: bool = False,
         create_missing: CreateMissing = False,
-    ) -> None:
+    ) -> dict[str, Any]:
         """
-        PATCH document metadata to Paperless NGX.
+        PATCH document metadata to Paperless NGX; returns the custom field values sent.
 
         Resolves entity names to IDs. When merge_tags is True, fetches the
         document's existing tags and merges them with the suggested ones.
@@ -440,12 +439,13 @@ class ApprovalQueueService:
         entity type on its own policy, or a bool to apply one answer to all.
         """
         pc = self._paperless
+        sent: dict[str, Any] = {}
         if pc is None:
             logger.warning(
                 "PAPERLESS_URL or PAPERLESS_TOKEN not set; skipping Paperless NGX write for doc %d.",
                 document_id,
             )
-            return
+            return sent
 
         patch: dict[str, Any] = {}
 
@@ -455,9 +455,8 @@ class ApprovalQueueService:
         # First, so that a failed document read stops the approval before anything is created.
         if payload.get("custom_fields"):
             may_create = _may_create(create_missing, "custom_fields")
-            cf_list = await merge_with_document_fields(pc, document_id, payload["custom_fields"], may_create)
-            if cf_list:
-                patch["custom_fields"] = cf_list
+            if cf := await merge_with_document_fields(pc, document_id, payload["custom_fields"], may_create, sent):
+                patch["custom_fields"] = cf
 
         # Tags — resolve names to IDs, optionally merge with existing.
         # Use `is not None` (not truthiness) so an empty list still sets tags=[],
@@ -509,7 +508,7 @@ class ApprovalQueueService:
 
         if not patch:
             logger.info("No fields to patch for document %d.", document_id)
-            return
+            return sent
 
         try:
             await pc.patch_document(document_id, patch)
@@ -530,6 +529,7 @@ class ApprovalQueueService:
         except httpx.HTTPError as exc:
             logger.error("Failed to patch Paperless NGX document %d: %s", document_id, exc)
             raise
+        return sent
 
     async def _get_document_tag_ids(
         self, pc: PaperlessNGXClient, document_id: int

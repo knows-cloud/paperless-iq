@@ -76,6 +76,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-66 | The grooming scan flags only scored documents that clearly stand out | No score, no suggestion: never put a number in place of a missing score. |
 | D-67 | Code, not the model, decides whether a contract term is certain | A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. |
 | D-68 | Contract terms go on one document per contract | Analyzing a document changes only its own suggestion. |
+| D-69 | PIQ overwrites only the contract values it wrote | Ask `ownership.may_write` with the value Paperless holds now before writing a contract field. |
 
 ---
 
@@ -819,10 +820,22 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-68 · Contract terms go on one document per contract
 
-**Decision:** `ManualAnalysisService` runs `contracts.enrich.ContractEnricher` after the analyzer. It only changes the suggestion, so review and auto-apply are the one write path. While the module is on, the five contract fields of the general analysis are dropped for every document. A contract is correspondent ID plus normalised Vertragsnummer; a document's number is its Vertragsnummer field, and the text's only while that is empty. Its terms go on the newest non-cancellation document (document date, then ID) that states a certain end or is open-ended: the end only from that document, notice period, renewal and number from the newest document stating them. Without a number the document is its own contract, and unclear if the correspondent has another contract document. Candidates come from `contract_documents` and a Paperless search on the number, and are re-read from Paperless before they count. A value already on the document is never replaced.
+**Decision:** `ManualAnalysisService` runs `contracts.enrich.ContractEnricher` after the analyzer. It only changes the suggestion, so review and auto-apply are the one write path. While the module is on, the five contract fields of the general analysis are dropped for every document. A contract is correspondent ID plus normalised Vertragsnummer; a document's number is its Vertragsnummer field, and the text's only while that is empty. Its terms go on the newest non-cancellation document (document date, then ID) that states a certain end or is open-ended: the end only from that document, notice period, renewal and number from the newest document stating them. Without a number the document is its own contract, and unclear if the correspondent has another contract document. Candidates come from `contract_documents` and a Paperless search on the number, and are re-read from Paperless before they count. Which values already on the document may be replaced: D-69.
 
 **Rationale:** Terms repeated on every document of a contract would give several, partly outdated deadlines. An invoice often states only the new end date, so the other terms come from older documents. A wrong grouping would fill in another contract's terms, hence uncertain rather than guessed.
 
 **Limits:** Analyzing a newer document does not remove the values of the older one. A document without a correspondent is its own contract. `Vertragsstatus` is set from the dates and known cancellations, not from the model's answer, which can only withhold it.
 
 **Rule:** Analyzing a document changes only its own suggestion. Contract values are rated `high` and quoted only from the analyzed text (D-53).
+
+---
+
+## D-69 · PIQ overwrites only the contract values it wrote
+
+**Decision:** `contract_field_writes` keeps per document and contract field the value PIQ wrote last (a select field's label), when and by whom. `contracts.ownership.may_write` compares it with the value Paperless holds: empty without a record is free; empty with a record was cleared by a human; a value equal to the record is PIQ's; anything else is a human's. `record_approval` writes the record after the Paperless write, in the approval's transaction, for manual and auto-apply alike, and only while the module is on. Only a value the write really contained is recorded (`sent` from `merge_with_document_fields`): a field or option that could not be resolved, or a missing client, records nothing new. A value that could not be written keeps the field's earlier record, because Paperless still holds that value; one sent as null because its option is missing loses it. A contract field changed, added or removed in review loses its record. One emptied in review keeps it, so the empty field reads as cleared by a human.
+
+**Rationale:** Re-analysis, backfill and cancellations have to update earlier values, but a value a human set must survive. Paperless does not say who set a field, so only comparing with PIQ's own last write tells them apart, also for changes made directly in Paperless.
+
+**Limits:** Values written before this table existed count as a human's. A human who sets exactly the value PIQ wrote cannot be told apart. A value the reviewer empties that PIQ had never written leaves an empty field without a record, which is free again. A suggestion made while the module was off counts as PIQ's if approved unchanged while it is on. The check runs at analysis: approving an older pending suggestion still overwrites what was changed since.
+
+**Rule:** Ask `ownership.may_write` with the value Paperless holds now before writing a contract field.

@@ -1,6 +1,7 @@
 """Record what a user's approve or reject teaches (D-50, D-23).
 
-Per-field suggestion feedback and grooming dismissals.
+Per-field suggestion feedback and grooming dismissals; on approval also which contract
+values PIQ wrote (D-69).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.contracts import ownership
 from backend.orm_models import GroomingDismissalORM, SuggestionFeedbackORM, SuggestionORM
 
 SUGGESTION_FIELDS = (
@@ -28,13 +30,22 @@ def _canonical(value: Any) -> Any:
     return None if value in ("", [], {}) else value
 
 
-def record_approval(
-    session: AsyncSession, row: SuggestionORM, suggested: dict[str, Any], change_source: str
+async def record_approval(
+    session: AsyncSession,
+    row: SuggestionORM,
+    suggested: dict[str, Any],
+    change_source: str,
+    sent: dict[str, Any],
 ) -> None:
     """Store suggested vs. applied values; ``row`` already carries the applied ones (no commit).
 
-    Auto-apply has no user behind it, so it says nothing about suggestion quality.
+    Call once Paperless took them; ``sent`` is the custom field values it was actually given.
+    Auto-apply has no user behind it, so it says nothing about suggestion quality, but what it
+    wrote is still PIQ's.
     """
+    await ownership.record_approved(
+        session, row, suggested=suggested["custom_fields"], sent=sent, source=change_source
+    )
     if change_source != "automation":
         _record_fields(session, row, suggested, {f: getattr(row, f) for f in SUGGESTION_FIELDS})
 

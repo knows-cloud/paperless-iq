@@ -22,6 +22,7 @@ _.content_drift_task
 _.embed_dim
 _.first_seen_at
 _.account_name
+_.written_at  # contract_field_writes: kept for tracing a write
 
 # Dataclass field filled from the vector payload; tests read it.
 _.tag_ids_json
