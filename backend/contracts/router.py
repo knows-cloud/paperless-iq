@@ -29,7 +29,7 @@ from backend.paperless_client import PaperlessNGXClient
 logger = logging.getLogger(__name__)
 
 
-async def _with_paperless[T](request: Request, action: Callable[[PaperlessNGXClient], Awaitable[T]]) -> T:
+async def with_paperless[T](request: Request, action: Callable[[PaperlessNGXClient], Awaitable[T]]) -> T:
     paperless = get_app_state(request.app).paperless_client
     if paperless is None:
         raise HTTPException(
@@ -75,7 +75,7 @@ def _add_decisions(router: APIRouter, dependencies: list[Any]) -> None:
         """Write the proposal, with the reviewer's edits, to its target document."""
         with _decision_errors():
             async with proposals.deciding:
-                await _with_paperless(request, lambda p: apply.accept(
+                await with_paperless(request, lambda p: apply.accept(
                     session, p, proposal_id, body,
                     actor=getattr(request.state, "user", None),
                     vector_store=get_app_state(request.app).vector_store,
@@ -115,18 +115,18 @@ def make_router(
         current = backfill.status.model_copy()
         if not backfill.running:  # a run counts down by itself; no need to list Paperless per poll
             config = get_config()
-            current.pending = await _with_paperless(request, lambda p: pending_count(p, config))
+            current.pending = await with_paperless(request, lambda p: pending_count(p, config))
         return current
 
     @router.get("/setup", dependencies=settings_only)
     async def get_setup(request: Request) -> SetupStatus:
         """State of the custom fields and the tag the module needs."""
-        return await _with_paperless(request, check_setup)
+        return await with_paperless(request, check_setup)
 
     @router.post("/setup", dependencies=settings_only)
     async def post_setup(request: Request) -> SetupStatus:
         """Create what is missing in Paperless and return the new state."""
-        return await _with_paperless(request, create_missing)
+        return await with_paperless(request, create_missing)
 
     @router.get("/backfill", dependencies=module_route("can_view_queue", "can_approve"))
     async def get_backfill(request: Request) -> BackfillStatus:
@@ -165,7 +165,7 @@ def make_router(
         page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> ProposalPage:
         """The contract proposals, last updated first."""
-        return await _with_paperless(
+        return await with_paperless(
             request, lambda p: proposal_page(p, status=state, page=page, page_size=page_size)
         )
 

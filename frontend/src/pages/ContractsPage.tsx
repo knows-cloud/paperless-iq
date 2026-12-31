@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api, ApiError, type ContractEdits, type ContractProposal, type ContractProposalStatus } from "../api";
 import { BackfillPanel } from "./contracts/BackfillPanel";
 import { EMPTY_DRAFT, withConflicts, type Draft } from "./contracts/draft";
+import { GapsPanel } from "./contracts/GapsPanel";
 import { ProposalCard } from "./contracts/ProposalCard";
 
 const STATUSES: ContractProposalStatus[] = ["pending", "accepted", "rejected", "failed"];
@@ -25,7 +26,9 @@ function changedByHand(error: Error): string[] {
 // A run that picks another target document makes it another proposal to decide.
 const draftKey = (p: ContractProposal) => `${p.id}:${p.document_id}`;
 
-export default function ContractsPage({ enabled, canApprove }: { enabled: boolean; canApprove: boolean }) {
+export default function ContractsPage({ enabled, canApprove, showGaps = false }: {
+  enabled: boolean; canApprove: boolean; showGaps?: boolean;
+}) {
   const { t } = useTranslation();
   if (!enabled) {
     return (
@@ -37,10 +40,10 @@ export default function ContractsPage({ enabled, canApprove }: { enabled: boolea
       </Stack>
     );
   }
-  return <Review canApprove={canApprove} />;
+  return <Review canApprove={canApprove} showGaps={showGaps} />;
 }
 
-function Review({ canApprove }: { canApprove: boolean }) {
+function Review({ canApprove, showGaps }: { canApprove: boolean; showGaps: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("pending");
@@ -94,6 +97,7 @@ function Review({ canApprove }: { canApprove: boolean }) {
     <Stack gap="md">
       <Title order={2}>{t("nav.contracts")}</Title>
       <BackfillPanel canApprove={canApprove} />
+      {showGaps && <GapsPanel />}
       <Select
         label={t("contracts.page.filter")}
         data={[...STATUSES, "all"].map(s => ({ value: s, label: t(`contracts.status.${s}`) }))}

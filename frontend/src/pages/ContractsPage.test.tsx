@@ -308,6 +308,13 @@ describe("ContractsPage access", () => {
     expect(api.getContractBackfill).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])("offers the gap list only with Firefly access (%s)", async showGaps => {
+    renderPage(<ContractsPage enabled canApprove showGaps={showGaps} />);
+    await screen.findByRole("region", { name: "Example Insurance X-1" });
+
+    expect(!!screen.queryByRole("button", { name: i18n.t("contracts.gaps.title") })).toBe(showGaps);
+  });
+
   it("rejects without sending values", async () => {
     await open();
     await waitFor(() => expect(acceptButton()).toHaveProperty("disabled", false));

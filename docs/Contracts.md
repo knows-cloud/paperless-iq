@@ -166,6 +166,28 @@ one of the contract document types (select your cancellation type in the [setup]
   a cancellation was withdrawn and the contract is cancelled again later). There is no new
   proposal; the confirmation's own suggestion gets the tag `Fristen prüfen`.
 
+## Recurring payments without a contract
+
+With the [Firefly III module](Firefly.md) on as well, the **Contracts** page has a collapsed
+section that shows who you pay regularly although Paperless has no contract document from them.
+It needs the permission `can_firefly`, is loaded only when you open it, and changes nothing in
+Paperless or Firefly III.
+
+- **Recurring payments** are the ones the Firefly planning page detects in the withdrawals of the
+  last 25 months, from the same cache (30 minutes). A payment counts as running while the last one
+  is not older than one and a half intervals.
+- The counterparty is matched to a Paperless correspondent like a suggested name (same, spelled
+  alike, or the short and the full name; never one of several).
+- **A contract document** is any document of that correspondent with one of the selected contract
+  document types. No backfill is needed.
+- **No contract document:** the correspondent was found, but has none.
+- **No matching correspondent:** there is none, or more than one could be meant. It may only be
+  spelled differently in Paperless.
+
+Each row shows the counterparty, the interval, the typical (median) amount in the main currency of
+your bookings and the last payment. API: `GET /api/firefly/contract-gaps` (404 while either module
+is off, 400 without selected document types).
+
 ## Which values Paperless IQ may overwrite
 
 Paperless IQ may update a value it wrote itself, never one a human set. It remembers per document

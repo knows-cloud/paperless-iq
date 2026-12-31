@@ -256,7 +256,7 @@ export default function App() {
           {page === "library"    && canViewPage("library")    && <LibraryPage />}
           {page === "firefly"    && canViewPage("firefly")    && <FireflyPage />}
           {page === "contracts"  && permissions && canViewPage("contracts") && (
-            <ContractsPage enabled={!!perms.contracts_enabled} canApprove={perms.can_approve} />
+            <ContractsPage enabled={!!perms.contracts_enabled} canApprove={perms.can_approve} showGaps={perms.can_firefly} />
           )}
         </Box>
       </AppShell.Main>

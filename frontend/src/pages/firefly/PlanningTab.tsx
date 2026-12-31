@@ -15,7 +15,7 @@ const LEVELS: PlanLevel[] = ["aggressive", "realistic", "keep"];
 const FREQS: PlanFrequency[] = ["weekly", "monthly", "quarterly", "half-year", "yearly"];
 const COMMA_LOCALES = ["de", "fr", "it", "es"];
 
-function useMoney(currency: string) {
+export function useMoney(currency: string) {
   const { i18n } = useTranslation();
   return useMemo(() => {
     const fmt = currency

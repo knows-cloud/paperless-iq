@@ -73,6 +73,14 @@ Under **Settings → Firefly III → Data exchange (CSV)** you can export and im
 
 ---
 
+## Recurring payments without a contract
+
+If the [contracts module](Contracts.md#recurring-payments-without-a-contract) is on too, the
+Contracts page lists recurring payments whose counterparty has no contract document in Paperless.
+It only reads.
+
+---
+
 ## Automation after the bank import
 
 The **Automation** tab runs a fixed pipeline over the last days of bookings (default 14):
