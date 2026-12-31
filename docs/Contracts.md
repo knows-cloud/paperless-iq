@@ -96,8 +96,8 @@ holds now:
 
 Dates are compared as dates, select values by their label.
 
-A value is remembered when its suggestion is applied to Paperless unchanged, by auto-apply or by
-your approval.
+A value is remembered when it is applied to Paperless unchanged: a suggestion by auto-apply or by
+your approval, or a [proposal](#proposals) you accept.
 
 - If you change, add or remove a contract field in the review queue, what was remembered for it
   is dropped.
@@ -156,8 +156,8 @@ no document states a term. A scan uses the document types selected when it start
 ## Proposals
 
 A scan that reads to the end (not cancelled, not stopped by failures) groups what was read by
-contract and keeps **one proposal per contract** for review. Nothing is written to Paperless, and
-there is no way to accept or reject a proposal yet.
+contract and keeps **one proposal per contract** for review. A scan writes nothing to Paperless;
+only [accepting](#accepting-and-rejecting) a proposal does. There is no page for it yet.
 
 - Contracts, the target document and where each value comes from are the same as
   [in analysis](#what-happens-when-a-document-is-analyzed), with these differences:
@@ -176,15 +176,54 @@ there is no way to accept or reject a proposal yet.
 - `reason` is `low_confidence`, `quote_not_found`, `not_proven`, `past_end_date` or `open_ended`.
 - There is a proposal only if something would change: an empty field to fill, or a different value
   where Paperless IQ may overwrite.
-- **Running again** updates a pending proposal and removes it when nothing is left to change. An
-  accepted or rejected one comes back only if its target document or a proposed value changed.
+- **Running again** updates a pending or failed proposal and removes it when nothing is left to
+  change. A rejected one comes back only if its target document or a proposed value changed, an
+  accepted one only for another target document or a new value.
 - A field or select option missing in Paperless is not proposed (warning in the log). If a
   proposal cannot be built, the others are, and the scan ends as `failed`.
 
 `GET /api/contracts/proposals?status=&page=&page_size=` (view queue or approve) lists them, last
 updated first: `status` is `pending`, `accepted`, `rejected` or `failed`, all if left out. Each item
-has the fields, the values Paperless held when it was built, the correspondent name and the
-document titles.
+has the fields, the values Paperless held when it was built (or at the last refused accept), the
+correspondent name and the document titles.
+
+### Accepting and rejecting
+
+| Route | Permission | What it does |
+|---|---|---|
+| `POST /api/contracts/proposals/{id}/accept` | approve | Write the values to the target document |
+| `POST /api/contracts/proposals/{id}/reject` | approve | Discard; Paperless is not touched |
+
+Both work on `pending` and `failed` proposals only, else 409. One proposal at a time; there is no
+accept-all.
+
+The body of accept is optional: `{"edits": {"<field name>": "value" | null}}`.
+
+- Put **only the fields you changed** in `edits`. They count as yours: Paperless IQ will not
+  overwrite them later, even if you send the proposed value. The other proposed values are
+  remembered as written by Paperless IQ.
+- `null` or `""` empties the field.
+- Vertragsende is `YYYY-MM-DD`; Kündigungsfrist, Verlängerung and Vertragsstatus take the labels of
+  [Setup](#setup), written exactly like that. Anything else, or an unknown field name, is 422.
+
+The document is read again right before the write. Only that document is written; older documents
+of the contract stay as they are, and so do its other custom fields.
+
+- An `uncertain` field that is empty and that you did not edit stays empty, and the tag
+  `Fristen prüfen` is added to the document's tags.
+- Each changed field gets an entry in the audit log, and the document is embedded again.
+
+Accept answers 409 and writes nothing if
+
+- a field to be written was set by hand since the proposal was built (`detail.fields` names them).
+  The proposal then shows the current values: to replace one, or to keep it, put it in `edits`.
+  A field that already holds the value to be written is no conflict.
+- the document is gone;
+- a field or select option is missing in Paperless, or the tag is needed and missing: run the
+  [setup](#setup).
+
+If Paperless does not accept the write, the answer is 502 and the proposal becomes `failed`
+(details in the log). Accept it again to retry.
 
 ## When is a value certain?
 
