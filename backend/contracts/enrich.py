@@ -201,7 +201,7 @@ class ContractEnricher:
         others: list[ContractDocument],
         definitions: Mapping[str, Mapping[str, Any]],
     ) -> bool:
-        """False if it cannot be told which contract was cancelled."""
+        """False if a person has to look: the contract is unclear, or a proposal was rejected."""
         if confirmation.terms[fields.STATUS].value != fields.STATUS_INACTIVE:
             return False
         # ``others`` is empty without a correspondent or a number.
@@ -210,7 +210,7 @@ class ContractEnricher:
             return False
         # A target newer than the confirmation means the contract runs again.
         if newest_first([confirmation, target])[0] is confirmation:
-            await proposals.propose_cancellation(
+            return await proposals.propose_cancellation(
                 confirmation, target, definitions, self._paperless.get_document
             )
         return True

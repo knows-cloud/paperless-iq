@@ -251,19 +251,20 @@ async def _save(key: str, draft: _Draft) -> None:
     row_type = ContractProposalORM
     async with AsyncSessionLocal() as db:
         row = await db.scalar(select(row_type).where(row_type.contract_key == key))
-        if row is None:
-            row = row_type(contract_key=key)
-            db.add(row)
-        elif row.status not in OPEN and (row.fingerprint == draft.fingerprint or _answered(row, draft)):
-            return
         source = _SOURCE
-        if row.status in OPEN and row.source == _CANCELLATION and row.document_id == draft.document_id:
-            # The scan may not see the confirmation (its type not applied yet): keep its question.
+        if row is not None and row.source == _CANCELLATION and row.document_id == draft.document_id:
+            # The scan may not see the confirmation (its type not applied yet): keep its status,
+            # open or decided, so that no proposal asks to undo it.
             status = draft.fields.get(fields.STATUS)
             if status is None or status.state != "owned":
                 asked = proposed_fields(row)[fields.STATUS]
                 draft = replace(draft, fields={**draft.fields, fields.STATUS: asked})
                 source = _CANCELLATION
+        if row is None:
+            row = row_type(contract_key=key)
+            db.add(row)
+        elif row.status not in OPEN and (row.fingerprint == draft.fingerprint or _answered(row, draft)):
+            return
         _write(row, draft, source)
         await db.commit()
 
@@ -282,11 +283,12 @@ async def propose_cancellation(
     target: ContractDocument,
     definitions: Mapping[str, Mapping[str, Any]],
     fetch: Callable[[int], Awaitable[Mapping[str, Any]]],
-) -> None:
+) -> bool:
     """Propose ``Vertragsstatus = inaktiv`` for ``target`` (D-72).
 
     Nothing happens if the status is a human's, already there or already asked about. An open
-    proposal for the same document keeps its other fields.
+    proposal for the same document keeps its other fields. False if an earlier rejection
+    covers this other confirmation too: the caller tags it for review.
     """
     definition = definitions.get(fields.STATUS.casefold())
     if definition is None or not accepts(definition, fields.STATUS_INACTIVE):
@@ -294,7 +296,7 @@ async def propose_cancellation(
             "Vertragsstatus field or option missing in Paperless, cancellation of document %d not proposed.",
             confirmation.document_id,
         )
-        return
+        return True
     row_type = ContractProposalORM
     key = _key(contract_key(target))
     async with deciding:
@@ -302,19 +304,21 @@ async def propose_cancellation(
         held = field_value(document, definition["id"])
         written = await ownership.written(target.document_id)
         if not ownership.may_write(definition, held, written.get(fields.STATUS)):
-            return
+            return True
         async with AsyncSessionLocal() as db:
             row = await db.scalar(select(row_type).where(row_type.contract_key == key))
             found = {} if row is None else proposed_fields(row)
             same_target = row is not None and row.document_id == target.document_id
             status = found.get(fields.STATUS)
-            if same_target and status is not None and status.value == fields.STATUS_INACTIVE:
-                return
+            if row and same_target and status is not None and status.value == fields.STATUS_INACTIVE:
+                return row.status != "rejected" or status.source_document_id == confirmation.document_id
             is_open = row is not None and row.status in OPEN
-            if not is_open and held and ownership.holds(definition, held, fields.STATUS_INACTIVE):
-                return
+            # An open proposal for this document still has other fields to keep.
+            keeps_fields = is_open and same_target
+            if not keeps_fields and held and ownership.holds(definition, held, fields.STATUS_INACTIVE):
+                return True
             # Another target's values do not belong on this document.
-            entries = found if is_open and same_target else {}
+            entries = found if keeps_fields else {}
             entries[fields.STATUS] = _cancellation_entry(confirmation)
             if row is None:
                 row = row_type(contract_key=key)
@@ -322,6 +326,7 @@ async def propose_cancellation(
             draft = _Draft(target.document_id, entries, current_values(document, definitions), [])
             _write(row, draft, _CANCELLATION)
             await db.commit()
+    return True
 
 
 async def _remove_open(*, keep: set[str]) -> None:

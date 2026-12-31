@@ -160,7 +160,11 @@ one of the contract document types (select your cancellation type in the [setup]
   is replaced by the status proposal alone; run the backfill again for the other fields.
 - Analyzing the same confirmation again changes nothing, and a rejected proposal stays
   rejected. A later backfill asks again only if it would change something besides the status, or
-  for another target document.
+  for another target document. For the same document it still says `inaktiv`, unless you set the
+  status yourself.
+- **A rejection also covers later, different confirmations** for the same target document (say,
+  a cancellation was withdrawn and the contract is cancelled again later). There is no new
+  proposal; the confirmation's own suggestion gets the tag `Fristen prüfen`.
 
 ## Which values Paperless IQ may overwrite
 
@@ -230,8 +234,8 @@ no document states a term. A scan uses the document types selected when it start
 - A document whose contract type is only suggested, not yet applied, counts as not having it.
   Unless its Vertragsnummer field is set in Paperless, it is then missing from its contract until
   it is analyzed again, or a scan runs after the type was applied. A cancellation confirmation
-  never gets that field, so its contract looks uncancelled during that time. An open
-  [cancellation proposal](#cancellations) keeps its `inaktiv` anyway.
+  never gets that field, so its contract looks uncancelled during that time. A
+  [cancellation proposal](#cancellations), open or decided, keeps its `inaktiv` anyway.
 - A second start while a scan runs answers 409, a start without selected document types 400.
   Switching the module off ends a running scan.
 

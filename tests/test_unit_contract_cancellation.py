@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date
 from typing import Any
@@ -107,7 +108,9 @@ async def _scan(paperless: _Paperless, *read: int) -> None:
     await proposals.generate(definitions, fetch, today=date.today(), stopped=lambda: False)
 
 
-async def _decide(paperless: _Paperless, decision: str) -> None:
+async def _decide(
+    paperless: _Paperless, decision: str, client: PaperlessNGXClient | None = None
+) -> None:
     entity_cache.clear()
     row = await _row()
     async with AsyncSessionLocal() as session:
@@ -116,7 +119,7 @@ async def _decide(paperless: _Paperless, decision: str) -> None:
             await apply.reject(session, row.id, body, actor=None)
         else:
             await apply.accept(
-                session, _client(paperless), row.id, apply.AcceptBody(updated_at=row.updated_at),
+                session, client or _client(paperless), row.id, apply.AcceptBody(updated_at=row.updated_at),
                 actor=None, vector_store=None,
             )
 
@@ -342,6 +345,163 @@ async def test_a_scan_that_does_not_see_the_confirmation_keeps_its_question() ->
     assert (row.status, row.source) == ("pending", "cancellation")
     assert (proposed[fields.STATUS].value, proposed[fields.STATUS].source_document_id) == ("inaktiv", 2)
     assert proposed[fields.CONTRACT_END].value == "2099-12-31"
+
+
+END = {"field": FIELD_IDS[fields.CONTRACT_END], "value": "2099-12-31"}
+
+
+async def _piq_wrote(document_id: int, name: str, value: str) -> None:
+    async with AsyncSessionLocal() as db:
+        await ownership.replace_records(db, document_id, touched=[name], values={name: value}, source="human")
+        await db.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("decision", "status"), [("accept", "accepted"), ("reject", "rejected")])
+@pytest.mark.parametrize("end_held", [True, False])
+async def test_a_scan_does_not_ask_to_undo_a_decided_cancellation(
+    decision: str, status: str, end_held: bool
+) -> None:
+    paperless = _contract()
+    await _analyze(paperless)
+    await _decide(paperless, decision)
+    await store.delete(2)  # its document type is only suggested: a scan drops it
+    if end_held:
+        paperless.documents[1]["custom_fields"] = [*paperless.documents[1]["custom_fields"], END]
+        await _piq_wrote(1, fields.CONTRACT_END, END["value"])
+
+    await _scan(paperless)
+
+    row = await _row()
+    if end_held:  # only the status differs
+        assert row.status == status
+        return
+    proposed = proposals.proposed_fields(row)  # asks for the end date, not for "aktiv"
+    assert (row.status, row.source) == ("pending", "cancellation")
+    assert proposed[fields.STATUS].value == "inaktiv"
+    assert proposed[fields.CONTRACT_END].value == "2099-12-31"
+
+
+@pytest.mark.asyncio
+async def test_a_scan_leaves_a_status_set_by_hand_after_accepting() -> None:
+    paperless = _contract()
+    await _analyze(paperless)
+    await _decide(paperless, "accept")
+    await store.delete(2)
+    paperless.documents[1]["custom_fields"] = [NUMBER, {"field": STATUS_ID, "value": "gekündigt"}]
+
+    await _scan(paperless)
+
+    assert proposals.proposed_fields(await _row())[fields.STATUS].state == "owned"
+
+
+@pytest.mark.asyncio
+async def test_a_scan_does_not_carry_inaktiv_to_a_newer_document() -> None:
+    paperless = _contract()
+    await _analyze(paperless)
+    await _decide(paperless, "accept")
+    await store.delete(2)
+    paperless.documents[3] = _newer_policy("2029-09-01")
+
+    await _scan(paperless, 3)
+
+    row = await _row()
+    assert (row.document_id, row.source) == (3, "backfill")
+    assert proposals.proposed_fields(row)[fields.STATUS].value == "aktiv"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["accept", "reject"])
+async def test_a_newer_target_is_asked_about_after_a_decision(decision: str) -> None:
+    paperless = _contract()
+    await _analyze(paperless)
+    await _decide(paperless, decision)
+    paperless.documents[3] = _newer_policy("2029-03-01")
+
+    await _analyze(paperless)
+
+    row = await _row()
+    assert (row.status, row.document_id) == ("pending", 3)
+
+
+@pytest.mark.asyncio
+async def test_a_different_confirmation_after_a_rejection_gets_the_tag() -> None:
+    other = "Nochmals: Wir bestätigen Ihre Kündigung zum Vertrag AB-1. Er endet am 30.06.2099."
+    texts = TEXTS | {other: TEXTS[CONFIRMATION]}
+    paperless = _contract()
+    await _analyze(paperless)
+    await _decide(paperless, "reject")
+    paperless.documents[4] = _document(4, other, created="2031-06-01")
+
+    again = await _analyze(paperless, texts=texts)
+    later = await _analyze(paperless, 4, texts=texts)
+
+    assert (await _row()).status == "rejected"
+    assert again.tags == ["Versicherung"]
+    assert later.tags == ["Versicherung", fields.REVIEW_TAG]
+
+
+@pytest.mark.asyncio
+async def test_a_newer_target_already_inaktiv_leaves_the_open_proposal() -> None:
+    paperless = _contract()
+    await _scan(paperless, 1)
+    before = _snapshot(await _row())
+    paperless.documents[3] = _newer_policy("2029-03-01")
+    paperless.documents[3]["custom_fields"] = [NUMBER, {"field": STATUS_ID, "value": "inaktiv"}]
+    await _piq_wrote(3, fields.STATUS, "inaktiv")
+
+    await _analyze(paperless)
+
+    assert _snapshot(await _row()) == before
+
+
+@pytest.mark.asyncio
+async def test_a_target_whose_end_has_passed_is_proposed() -> None:
+    ended = "Versicherungsschein AB-1. Der Vertrag endete am 31.12.2020."
+    texts = TEXTS | {
+        ended: _reply(vertragsnummer=_answer("AB-1"), vertragsende=_answer("31.12.2020", "am 31.12.2020"))
+    }
+    paperless = _contract()
+    paperless.documents[1]["content"] = ended
+
+    await _analyze(paperless, texts=texts)
+
+    assert (await _row()).document_id == 1
+
+
+@pytest.mark.asyncio
+async def test_a_scan_with_nothing_to_propose_keeps_the_cancellation() -> None:
+    paperless = _contract()
+    await _analyze(paperless)
+    await store.delete(1)
+    await store.delete(2)
+
+    await _scan(paperless)
+
+    assert (await _row()).status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_an_analysis_during_accept_is_not_swallowed(monkeypatch) -> None:
+    paperless = _contract()
+    await _scan(paperless, 1)
+    client = _client(paperless)
+    write = client.patch_document
+    analyses: list[asyncio.Task[MetadataSuggestion]] = []
+
+    async def patch_document(document_id: int, patch: dict[str, Any]) -> dict[str, Any]:
+        written = await write(document_id, patch)
+        analyses.append(asyncio.create_task(_analyze(paperless)))
+        await asyncio.wait(analyses, timeout=0.5)  # never ``await``: it waits for the accept
+        return written
+
+    monkeypatch.setattr(client, "patch_document", patch_document)
+    async with proposals.deciding:  # as the accept route does
+        await _decide(paperless, "accept", client)
+    await analyses[0]
+
+    row = await _row()
+    assert (row.status, row.source) == ("pending", "cancellation")
 
 
 @pytest.mark.asyncio

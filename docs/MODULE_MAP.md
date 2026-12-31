@@ -106,7 +106,7 @@ Lines: 147. Public: `may_write()`, `field_value()`, `accepts()`, `option_label()
 
 The ``contract_proposals`` table: one reviewable proposal per contract.
 
-Lines: 442. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `ProposalPage`, `shown()`, `current_values()`, `propose_cancellation()`, `generate()`, `proposal_page()`
+Lines: 447. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `ProposalPage`, `shown()`, `current_values()`, `propose_cancellation()`, `generate()`, `proposal_page()`
 
 ## `backend/contracts/router.py`
 
