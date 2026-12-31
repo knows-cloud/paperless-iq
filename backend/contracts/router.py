@@ -7,7 +7,6 @@ other module route must answer 404 then.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Generator
 from contextlib import contextmanager
@@ -19,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
-from backend.contracts import apply
+from backend.contracts import apply, proposals
 from backend.contracts.backfill import Backfill, BackfillStatus, pending_count
 from backend.contracts.proposals import ProposalPage, Status, proposal_page
 from backend.contracts.setup import SetupStatus, check_setup, create_missing
@@ -64,7 +63,8 @@ def _decision_errors() -> Generator[None]:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
-def _add_decisions(router: APIRouter, dependencies: list[Any], deciding: asyncio.Lock) -> None:
+def _add_decisions(router: APIRouter, dependencies: list[Any]) -> None:
+    # One decision at a time (``proposals.deciding``): a double click must not write twice.
     @router.post("/proposals/{proposal_id}/accept", dependencies=dependencies)
     async def accept_proposal(
         request: Request,
@@ -74,7 +74,7 @@ def _add_decisions(router: APIRouter, dependencies: list[Any], deciding: asyncio
     ) -> Decision:
         """Write the proposal, with the reviewer's edits, to its target document."""
         with _decision_errors():
-            async with deciding:
+            async with proposals.deciding:
                 await _with_paperless(request, lambda p: apply.accept(
                     session, p, proposal_id, body,
                     actor=getattr(request.state, "user", None),
@@ -91,7 +91,7 @@ def _add_decisions(router: APIRouter, dependencies: list[Any], deciding: asyncio
     ) -> Decision:
         """Discard the proposal; Paperless is not touched."""
         with _decision_errors():
-            async with deciding:
+            async with proposals.deciding:
                 await apply.reject(session, proposal_id, body, actor=getattr(request.state, "user", None))
         return Decision(id=proposal_id, status="rejected")
 
@@ -102,9 +102,7 @@ def make_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/api/contracts", tags=["contracts"])
     settings_only = [Depends(require_perm("can_settings"))]
-    # One decision at a time (a double click must not write twice), and none while a scan writes.
-    deciding = asyncio.Lock()
-    backfill = Backfill(get_config, deciding)
+    backfill = Backfill(get_config)
 
     def require_enabled() -> None:
         if not get_config().contracts_enabled:
@@ -166,10 +164,10 @@ def make_router(
         page: Annotated[int, Query(ge=1)] = 1,
         page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> ProposalPage:
-        """The proposals of the backfill, last updated first."""
+        """The contract proposals, last updated first."""
         return await _with_paperless(
             request, lambda p: proposal_page(p, status=state, page=page, page_size=page_size)
         )
 
-    _add_decisions(router, module_route("can_approve"), deciding)
+    _add_decisions(router, module_route("can_approve"))
     return router

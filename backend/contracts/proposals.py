@@ -1,6 +1,7 @@
-"""The ``contract_proposals`` table: one reviewable proposal per contract (D-70).
+"""The ``contract_proposals`` table: one reviewable proposal per contract.
 
-Built from ``contract_documents`` at the end of a backfill. Paperless is only read.
+Built from ``contract_documents`` at the end of a backfill (D-70), and by the analysis of a
+cancellation confirmation (D-72). Paperless is only read.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import delete, func, select
 
 from backend.contracts import fields, ownership, store
-from backend.contracts.enrich import accepts, field_value
+from backend.contracts.ownership import accepts, field_value
 from backend.contracts.selection import (
     ContractDocument,
     ContractKey,
@@ -40,6 +41,9 @@ logger = logging.getLogger(__name__)
 Status = Literal["pending", "accepted", "rejected", "failed"]
 Source = Literal["backfill", "cancellation"]
 _SOURCE: Source = "backfill"
+_CANCELLATION: Source = "cancellation"
+# Held while rows are decided or written: accept, reject, the scan and a cancellation.
+deciding = asyncio.Lock()
 # Nobody has decided these: a run updates them, or removes them when nothing is left to propose.
 OPEN: tuple[Status, ...] = ("pending", "failed")
 NO_NUMBER = "no_number"
@@ -218,12 +222,28 @@ async def _draft(
 
 def _answered(row: ContractProposalORM, draft: _Draft) -> bool:
     """An accepted proposal asks again only for another document or a new value: what the
-    reviewer changed or left empty was decided too."""
-    return (
-        row.status == "accepted"
-        and row.document_id == draft.document_id
-        and _values(draft.fields).items() <= _values(proposed_fields(row)).items()
-    )
+    reviewer changed or left empty was decided too. The same goes for a rejected cancellation."""
+    values = _values(draft.fields)
+    if row.source == _CANCELLATION:
+        # It asked about the status only: what the document already holds is no new question.
+        values = {
+            name: value for name, value in values.items()
+            if str(value).casefold() != draft.current.get(name, "").casefold()
+        }
+    elif row.status != "accepted":
+        return False
+    return row.document_id == draft.document_id and values.items() <= _values(proposed_fields(row)).items()
+
+
+def _write(row: ContractProposalORM, draft: _Draft, source: Source) -> None:
+    """Make ``row`` the pending proposal of ``draft``."""
+    row.document_id = draft.document_id
+    row.proposed_json = _FIELDS.dump_json(draft.fields).decode()
+    row.current_json = json.dumps(draft.current, ensure_ascii=False)
+    row.flags_json = json.dumps(draft.flags)
+    row.status, row.source, row.fingerprint = "pending", source, draft.fingerprint
+    row.error, row.decided_at, row.decided_by = None, None, None
+    row.updated_at = datetime.now(UTC)
 
 
 async def _save(key: str, draft: _Draft) -> None:
@@ -231,19 +251,82 @@ async def _save(key: str, draft: _Draft) -> None:
     row_type = ContractProposalORM
     async with AsyncSessionLocal() as db:
         row = await db.scalar(select(row_type).where(row_type.contract_key == key))
+        source = _SOURCE
+        if row is not None and row.source == _CANCELLATION and row.document_id == draft.document_id:
+            # The scan may not see the confirmation (its type not applied yet): keep its status,
+            # open or decided, so that no proposal asks to undo it.
+            status = draft.fields.get(fields.STATUS)
+            if status is None or status.state != "owned":
+                asked = proposed_fields(row)[fields.STATUS]
+                draft = replace(draft, fields={**draft.fields, fields.STATUS: asked})
+                source = _CANCELLATION
         if row is None:
             row = row_type(contract_key=key)
             db.add(row)
         elif row.status not in OPEN and (row.fingerprint == draft.fingerprint or _answered(row, draft)):
             return
-        row.document_id = draft.document_id
-        row.proposed_json = _FIELDS.dump_json(draft.fields).decode()
-        row.current_json = json.dumps(draft.current, ensure_ascii=False)
-        row.flags_json = json.dumps(draft.flags)
-        row.status, row.source, row.fingerprint = "pending", _SOURCE, draft.fingerprint
-        row.error, row.decided_at, row.decided_by = None, None, None
-        row.updated_at = datetime.now(UTC)
+        _write(row, draft, source)
         await db.commit()
+
+
+def _cancellation_entry(confirmation: ContractDocument) -> ProposedField:
+    entry = _entry(confirmation.terms[fields.STATUS], confirmation, fields.STATUS_INACTIVE)
+    # Vertragsende is not proposed: a date the confirmation names is only shown.
+    end = " ".join(confirmation.terms[fields.CONTRACT_END].quote.split())[:MAX_QUOTE_CHARS]
+    if end and end not in entry.quote:
+        entry.quote = f"{entry.quote} … {end}"
+    return entry
+
+
+async def propose_cancellation(
+    confirmation: ContractDocument,
+    target: ContractDocument,
+    definitions: Mapping[str, Mapping[str, Any]],
+    fetch: Callable[[int], Awaitable[Mapping[str, Any]]],
+) -> bool:
+    """Propose ``Vertragsstatus = inaktiv`` for ``target`` (D-72).
+
+    Nothing happens if the status is a human's, already there or already asked about. An open
+    proposal for the same document keeps its other fields. False if an earlier rejection
+    covers this other confirmation too: the caller tags it for review.
+    """
+    definition = definitions.get(fields.STATUS.casefold())
+    if definition is None or not accepts(definition, fields.STATUS_INACTIVE):
+        logger.warning(
+            "Vertragsstatus field or option missing in Paperless, cancellation of document %d not proposed.",
+            confirmation.document_id,
+        )
+        return True
+    row_type = ContractProposalORM
+    key = _key(contract_key(target))
+    async with deciding:
+        document = await fetch(target.document_id)
+        held = field_value(document, definition["id"])
+        written = await ownership.written(target.document_id)
+        if not ownership.may_write(definition, held, written.get(fields.STATUS)):
+            return True
+        async with AsyncSessionLocal() as db:
+            row = await db.scalar(select(row_type).where(row_type.contract_key == key))
+            found = {} if row is None else proposed_fields(row)
+            same_target = row is not None and row.document_id == target.document_id
+            status = found.get(fields.STATUS)
+            if row and same_target and status is not None and status.value == fields.STATUS_INACTIVE:
+                return row.status != "rejected" or status.source_document_id == confirmation.document_id
+            is_open = row is not None and row.status in OPEN
+            # An open proposal for this document still has other fields to keep.
+            keeps_fields = is_open and same_target
+            if not keeps_fields and held and ownership.holds(definition, held, fields.STATUS_INACTIVE):
+                return True
+            # Another target's values do not belong on this document.
+            entries = found if keeps_fields else {}
+            entries[fields.STATUS] = _cancellation_entry(confirmation)
+            if row is None:
+                row = row_type(contract_key=key)
+                db.add(row)
+            draft = _Draft(target.document_id, entries, current_values(document, definitions), [])
+            _write(row, draft, _CANCELLATION)
+            await db.commit()
+    return True
 
 
 async def _remove_open(*, keep: set[str]) -> None:
@@ -265,12 +348,11 @@ async def generate(
     *,
     today: date,
     stopped: Callable[[], bool],
-    deciding: asyncio.Lock,
 ) -> tuple[int, int] | None:
     """Bring the proposals in line with the stored documents.
 
     ``fetch`` returns a contract document as it is in Paperless now, None if it is gone.
-    ``deciding`` is the lock accept and reject hold: rows are only touched between decisions.
+    Rows are only touched between decisions (``deciding``).
     Returns how many contracts state no term and how many failed; None if ``stopped``.
     """
     if missing := [name for name in fields.FIELDS if name.casefold() not in definitions]:

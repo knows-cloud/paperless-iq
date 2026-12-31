@@ -1249,6 +1249,7 @@
   "contracts.review.accept": "Annehmen",
   "contracts.review.addsTag": "Beim Annehmen wird der Tag „{tag}“ gesetzt, weil ein unsicheres Feld leer bleibt.",
   "contracts.review.before": "Vorher:",
+  "contracts.review.cancellation": "Vorgeschlagen wegen einer Kündigungsbestätigung, unten verlinkt und zitiert.",
   "contracts.review.cannotKeep": "Der aktuelle Wert ist keine der Optionen und kann beim Annehmen nicht erhalten bleiben. Wähle einen Wert, lehne ab oder lies den Bestand erneut ein.",
   "contracts.review.change": "Ändern",
   "contracts.review.conflict": "Seit dem Vorschlag in Paperless von Hand geändert: {fields}. Es wurde nichts geschrieben. Prüfe die Werte und nimm erneut an.",

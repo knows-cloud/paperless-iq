@@ -1249,6 +1249,7 @@
   "contracts.review.accept": "承認",
   "contracts.review.addsTag": "不確実な項目が空のままのため、承認するとタグ「{tag}」が付きます。",
   "contracts.review.before": "変更前:",
+  "contracts.review.cancellation": "解約確認書に基づく提案です。以下に文書へのリンクと引用を表示します。",
   "contracts.review.cannotKeep": "現在の値は選択肢にないため、承認しても保持できません。値を選ぶか、却下するか、一括読み取りを再実行してください。",
   "contracts.review.change": "変更",
   "contracts.review.conflict": "提案の作成後に Paperless で手動変更されました: {fields}。何も書き込まれていません。確認して再度承認してください。",

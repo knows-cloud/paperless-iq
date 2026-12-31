@@ -118,7 +118,7 @@ any other field, and nothing else writes them.
     cancellation confirmation of the contract is known, it stays empty and the target gets the
     tag.
   - Any other document of the contract gets no contract values. Analyzing one document never
-    changes another, so after a newer contract document the older one keeps what it has.
+    writes to another, so after a newer contract document the older one keeps what it has.
 - **Uncertain** fields stay empty and the document gets the tag `Fristen prüfen`. A document
   that is not the target gets the tag only if its end date, notice period or renewal is
   uncertain and no newer document states the term.
@@ -132,6 +132,39 @@ any other field, and nothing else writes them.
 
 What was read is kept per document (table `contract_documents`) and read again when the text
 changes.
+
+## Cancellations
+
+When you analyze a provider's **cancellation confirmation**, Paperless IQ proposes
+Vertragsstatus `inaktiv` for the newest document of that contract. The confirmation must have
+one of the contract document types (select your cancellation type in the [setup](#setup)).
+
+- **It is always a proposal, also with auto-apply on**, because it changes a document other
+  than the analyzed one. Decide it on the [Contracts page](#reviewing-the-existing-contracts);
+  it is written only when you [accept](#accepting-and-rejecting) it. The card says that it comes
+  from a cancellation, links the confirmation and quotes it.
+- The confirmation gets no contract fields and is never the target. The target is chosen
+  [as above](#what-happens-when-a-document-is-analyzed); an end date that has passed counts.
+- **Vertragsende is not changed.** A different end date named in the confirmation is only shown
+  in the quote.
+- **Contract not identified:** if the confirmation has no Vertragsnummer or correspondent, no
+  other document of that number is known, none of them states a term, or the cancellation is not
+  [certain](#when-is-a-value-certain), there is no proposal. The confirmation's own suggestion
+  gets the tag `Fristen prüfen`.
+- No proposal either if you [set the status yourself](#which-values-paperless-iq-may-overwrite),
+  if the document already says `inaktiv`, or if a newer document of the contract states a term
+  again (the contract runs again).
+- **A customer's own cancellation letter does nothing.**
+- **A backfill proposal is still open** for the contract: its Vertragsstatus becomes `inaktiv`
+  and the other proposed fields stay. If it was built for an older document than the target, it
+  is replaced by the status proposal alone; run the backfill again for the other fields.
+- Analyzing the same confirmation again changes nothing, and a rejected proposal stays
+  rejected. A later backfill asks again only if it would change something besides the status, or
+  for another target document. For the same document it still says `inaktiv`, unless you set the
+  status yourself.
+- **A rejection also covers later, different confirmations** for the same target document (say,
+  a cancellation was withdrawn and the contract is cancelled again later). There is no new
+  proposal; the confirmation's own suggestion gets the tag `Fristen prüfen`.
 
 ## Which values Paperless IQ may overwrite
 
@@ -201,7 +234,8 @@ no document states a term. A scan uses the document types selected when it start
 - A document whose contract type is only suggested, not yet applied, counts as not having it.
   Unless its Vertragsnummer field is set in Paperless, it is then missing from its contract until
   it is analyzed again, or a scan runs after the type was applied. A cancellation confirmation
-  never gets that field, so its contract looks uncancelled during that time.
+  never gets that field, so its contract looks uncancelled during that time. A
+  [cancellation proposal](#cancellations), open or decided, keeps its `inaktiv` anyway.
 - A second start while a scan runs answers 409, a start without selected document types 400.
   Switching the module off ends a running scan.
 
@@ -210,7 +244,8 @@ no document states a term. A scan uses the document types selected when it start
 A scan that reads to the end (not cancelled, not stopped by failures) groups what was read by
 contract and keeps **one proposal per contract** for review. A scan writes nothing to Paperless;
 only [accepting](#accepting-and-rejecting) a proposal does. You review them on the
-[Contracts page](#reviewing-the-existing-contracts).
+[Contracts page](#reviewing-the-existing-contracts). The analysis of a cancellation confirmation
+adds to the same list ([Cancellations](#cancellations)); `source` says which of the two asked.
 
 - Contracts, the target document and where each value comes from are the same as
   [in analysis](#what-happens-when-a-document-is-analyzed), with these differences:

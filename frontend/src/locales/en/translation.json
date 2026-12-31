@@ -1249,6 +1249,7 @@
   "contracts.review.accept": "Accept",
   "contracts.review.addsTag": "Accepting adds the tag “{tag}” because an uncertain field stays empty.",
   "contracts.review.before": "Before:",
+  "contracts.review.cancellation": "Proposed because of a cancellation confirmation, linked and quoted below.",
   "contracts.review.cannotKeep": "The current value is not one of the options, so accepting cannot keep it. Choose a value, reject, or run the backfill again.",
   "contracts.review.change": "Change",
   "contracts.review.conflict": "Changed by hand in Paperless since this proposal was built: {fields}. Nothing was written. Check and accept again.",

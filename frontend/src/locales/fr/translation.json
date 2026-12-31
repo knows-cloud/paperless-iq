@@ -1249,6 +1249,7 @@
   "contracts.review.accept": "Accepter",
   "contracts.review.addsTag": "L’acceptation ajoute l’étiquette « {tag} », car un champ incertain reste vide.",
   "contracts.review.before": "Avant :",
+  "contracts.review.cancellation": "Proposé à cause d’une confirmation de résiliation, liée et citée ci-dessous.",
   "contracts.review.cannotKeep": "La valeur actuelle ne fait pas partie des options et ne peut pas être conservée à l’acceptation. Choisissez une valeur, refusez ou relancez le traitement.",
   "contracts.review.change": "Modifier",
   "contracts.review.conflict": "Modifié manuellement dans Paperless depuis la proposition : {fields}. Rien n’a été écrit. Vérifiez puis acceptez à nouveau.",

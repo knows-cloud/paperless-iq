@@ -1249,6 +1249,7 @@
   "contracts.review.accept": "Accetta",
   "contracts.review.addsTag": "Accettando si aggiunge il tag «{tag}», perché un campo incerto resta vuoto.",
   "contracts.review.before": "Prima:",
+  "contracts.review.cancellation": "Proposto per una conferma di disdetta, collegata e citata qui sotto.",
   "contracts.review.cannotKeep": "Il valore attuale non è tra le opzioni e non può essere mantenuto accettando. Scegli un valore, rifiuta o riavvia l’elaborazione.",
   "contracts.review.change": "Modifica",
   "contracts.review.conflict": "Modificato a mano in Paperless dopo la creazione della proposta: {fields}. Non è stato scritto nulla. Controlla e accetta di nuovo.",

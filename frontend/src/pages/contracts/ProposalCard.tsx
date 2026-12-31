@@ -58,6 +58,9 @@ export function ProposalCard({
       <Text size="sm" mb="md" style={{ overflowWrap: "anywhere" }}>
         {t("contracts.review.target")} {documentLink(proposal.document_id)}
       </Text>
+      {proposal.source === "cancellation" && (
+        <Text size="sm" mb="md">{t("contracts.review.cancellation")}</Text>
+      )}
 
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" mb="md">
         {FIELD_ORDER.filter(name => name in proposal.fields).map(name => (

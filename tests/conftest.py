@@ -13,6 +13,8 @@ Hypothesis policy
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -53,12 +55,14 @@ def _isolate_process_state():
     and the outcome of later tests depends on the order they run in.
     """
     from backend import custom_field_values, keystore
+    from backend.contracts import proposals
     from backend.main import _settings_svc, app
 
     config = _settings_svc._config
     app_state = dict(app.state._state)
     entity_cache = dict(custom_field_values.entity_cache)
     machine_key = keystore._CACHE
+    proposals.deciding = asyncio.Lock()  # a contended lock stays bound to its test's loop
     yield
     _settings_svc._config = config
     app.state._state.clear()

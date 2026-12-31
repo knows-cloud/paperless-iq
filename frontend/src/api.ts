@@ -172,6 +172,8 @@ export interface ContractProposal {
   current: Record<string, string>;
   flags: string[];
   status: ContractProposalStatus;
+  /** What asked: a backfill run, or the analysis of a cancellation confirmation. */
+  source: "backfill" | "cancellation";
   error: string | null;
   decided_at: string | null;
   decided_by: string | null;

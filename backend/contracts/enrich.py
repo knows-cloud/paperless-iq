@@ -1,6 +1,7 @@
 """Adds the contract fields to the suggestion of a contract-like document (D-68).
 
 Only the suggestion changes: review, approval and auto-apply write it like any other field.
+A cancellation confirmation also proposes ``inaktiv`` for its contract's document (D-72).
 """
 
 from __future__ import annotations
@@ -17,9 +18,17 @@ from typing import Any
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.contracts import fields, ownership, store
+from backend.contracts import fields, ownership, proposals, store
 from backend.contracts.extraction import extract_terms
-from backend.contracts.selection import ContractDocument, contract_values, normalise_number
+from backend.contracts.ownership import accepts, field_value
+from backend.contracts.selection import (
+    ContractDocument,
+    contract_key,
+    contract_values,
+    newest_first,
+    newest_per_contract,
+    normalise_number,
+)
 from backend.contracts.terms import UNCERTAIN, Term
 from backend.llm_output import MAX_QUOTE_CHARS
 from backend.models import MetadataSuggestion, PaperlessIQConfig, iso_date
@@ -47,23 +56,6 @@ def _without_contract_fields(suggestion: MetadataSuggestion) -> MetadataSuggesti
         "confidence_json": keep_notes(suggestion.confidence_json),
         "evidence_json": keep_notes(suggestion.evidence_json),
     })
-
-
-def field_value(document: Mapping[str, Any], field_id: int) -> str:
-    """The document's value of a custom field as text; "" if it has none."""
-    entries: list[dict[str, Any]] = document.get("custom_fields") or []
-    for entry in entries:
-        if entry["field"] == field_id and entry["value"] is not None:
-            return str(entry["value"]).strip()
-    return ""
-
-
-def accepts(definition: Mapping[str, Any], value: str) -> bool:
-    """False for a select field without this option: approval would write an empty value."""
-    if definition["data_type"] != "select":
-        return True
-    options: list[dict[str, Any]] = definition["extra_data"].get("select_options") or []
-    return same_ignoring_case(value, [str(o.get("label", "")) for o in options]) is not None
 
 
 def _document_date(value: object) -> date | None:
@@ -199,7 +191,29 @@ class ContractEnricher:
                 analyzed = replace(analyzed, terms=unclear)
 
         values, review = contract_values(analyzed, others, today=today)
+        if analyzed.cancellation and not await self._propose_cancellation(analyzed, others, definitions):
+            review = True
         return await self._add(suggestion, document, definitions, values, review=review)
+
+    async def _propose_cancellation(
+        self,
+        confirmation: ContractDocument,
+        others: list[ContractDocument],
+        definitions: Mapping[str, Mapping[str, Any]],
+    ) -> bool:
+        """False if a person has to look: the contract is unclear, or a proposal was rejected."""
+        if confirmation.terms[fields.STATUS].value != fields.STATUS_INACTIVE:
+            return False
+        # ``others`` is empty without a correspondent or a number.
+        target = newest_per_contract(others, past_ends=True).get(contract_key(confirmation))
+        if target is None:
+            return False
+        # A target newer than the confirmation means the contract runs again.
+        if newest_first([confirmation, target])[0] is confirmation:
+            return await proposals.propose_cancellation(
+                confirmation, target, definitions, self._paperless.get_document
+            )
+        return True
 
     async def _has_other_contract_document(
         self, analyzed: ContractDocument, config: PaperlessIQConfig
