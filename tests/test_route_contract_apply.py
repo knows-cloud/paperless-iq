@@ -297,6 +297,7 @@ async def test_a_value_set_by_hand_since_is_not_overwritten(module: _Module, pap
 
     response = await _accept(module, proposal)
     assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "changed_by_hand"  # what the page keys on
     assert response.json()["detail"]["fields"] == ["Vertragsende"]
     assert paperless.patches == []
     refreshed = (await _proposals(module))[0]

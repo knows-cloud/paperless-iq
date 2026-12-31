@@ -202,6 +202,7 @@ async def accept(  # noqa: PLR0913 -- the request's parts, one caller
         row.updated_at = datetime.now(UTC)
         await session.commit()
         raise DecisionError(HTTPStatus.CONFLICT, {
+            "code": "changed_by_hand",  # the page offers these fields for a new decision
             "message": "Changed by hand since the proposal was built; nothing was written.",
             "fields": conflicts,
         })
