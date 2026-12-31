@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from datetime import date
 from functools import partial
 from http import HTTPStatus
@@ -53,9 +53,8 @@ def _log_failure(what: str, exc: Exception) -> None:
     )
 
 
-async def _listed(paperless: PaperlessNGXClient, config: PaperlessIQConfig) -> dict[int, str]:
+async def _listed(paperless: PaperlessNGXClient, types: Collection[int]) -> dict[int, str]:
     """``id → content hash`` of every contract-like document."""
-    types = config.contract_document_type_ids
     if not types:
         return {}  # an empty filter would list every document
     listed: dict[int, str] = {}
@@ -70,13 +69,13 @@ async def _listed(paperless: PaperlessNGXClient, config: PaperlessIQConfig) -> d
 
 async def pending_count(paperless: PaperlessNGXClient, config: PaperlessIQConfig) -> int:
     """How many LLM calls a run started now would make."""
-    listed = await _listed(paperless, config)
+    listed = await _listed(paperless, config.contract_document_type_ids)
     known = await store.content_hashes()
     return sum(known.get(document_id) != digest for document_id, digest in listed.items())
 
 
 async def _contract_document(
-    paperless: PaperlessNGXClient, document_id: int, config: PaperlessIQConfig
+    paperless: PaperlessNGXClient, document_id: int, types: Collection[int]
 ) -> dict[str, Any] | None:
     """The document as it is now; None if it was deleted or is no longer contract-like."""
     try:
@@ -85,7 +84,7 @@ async def _contract_document(
         if exc.response.status_code == HTTPStatus.NOT_FOUND:
             return None
         raise
-    return document if document.get("document_type") in config.contract_document_type_ids else None
+    return document if document.get("document_type") in types else None
 
 
 class Backfill:
@@ -105,51 +104,50 @@ class Backfill:
         """The caller checks ``running`` first."""
         self._cancel = False
         self.status = BackfillStatus(state="running")
-        self._task = spawn(self._run(app, paperless))
+        # Fixed for the run: a selection cleared meanwhile would make every stored result obsolete.
+        types = frozenset(self._get_config().contract_document_type_ids)
+        self._task = spawn(self._run(app, paperless, types))
 
     def cancel(self) -> None:
         """Stop after the current document."""
         self._cancel = True
 
-    async def wait(self) -> None:
-        if self._task is not None:
-            await self._task
-
-    async def _run(self, app: AppState, paperless: PaperlessNGXClient) -> None:
+    async def _run(self, app: AppState, paperless: PaperlessNGXClient, types: Collection[int]) -> None:
         try:
-            self.status.state = await self._scan(app, paperless)
+            self.status.state = await self._scan(app, paperless, types)
         except Exception as exc:
             _log_failure("Contract backfill stopped", exc)
             self.status.state = "failed"
 
-    async def _scan(self, app: AppState, paperless: PaperlessNGXClient) -> State:
-        listed = await _listed(paperless, self._get_config())
+    async def _scan(self, app: AppState, paperless: PaperlessNGXClient, types: Collection[int]) -> State:
+        listed = await _listed(paperless, types)
         known = await store.content_hashes()
-        for document_id in known.keys() - listed.keys():
-            # Asked again: an analysis may have saved a new document since the list was read.
-            if await _contract_document(paperless, document_id, self._get_config()) is None:
-                await store.delete(document_id)
+        gone = known.keys() - listed.keys()
         needs_call = {document_id for document_id, digest in listed.items() if known.get(document_id) != digest}
         self.status.total, self.status.pending = len(listed), len(needs_call)
         definitions = {d["name"].casefold(): d for d in await paperless.list_custom_field_definitions()}
 
         failures = 0
-        for document_id in sorted(listed):
+        for document_id in [*sorted(gone), *sorted(listed)]:
             # Switched off: the cancel route answers 404 then, so the run has to end by itself.
             if self._cancel or not self._get_config().contracts_enabled:
                 return "cancelled"
             try:
-                called = await self._read(app, paperless, document_id, definitions)
+                if document_id not in gone:
+                    await self._read(app, paperless, document_id, types, definitions)
+                # Asked again: an analysis may have saved a new document since the list was read.
+                elif await _contract_document(paperless, document_id, types) is None:
+                    await store.delete(document_id)
             except Exception as exc:
                 _log_failure(f"Contract backfill failed for document {document_id}", exc)
+                self.status.total += document_id in gone  # an old row counts only when it fails
                 self.status.failed += 1
                 failures += 1
                 if failures == _MAX_FAILURES_IN_A_ROW:
                     return "failed"
             else:
-                self.status.done += 1
-                if called:  # a skipped document says nothing about the provider
-                    failures = 0
+                self.status.done += document_id not in gone
+                failures = 0
             if document_id in needs_call:
                 self.status.pending -= 1
         return "done"
@@ -159,14 +157,15 @@ class Backfill:
         app: AppState,
         paperless: PaperlessNGXClient,
         document_id: int,
+        types: Collection[int],
         definitions: Mapping[str, Mapping[str, Any]],
-    ) -> bool:
-        """Bring the row of one document up to date; True if that took an LLM call."""
+    ) -> None:
+        """Bring the row of one document up to date."""
         config = self._get_config()
-        document = await _contract_document(paperless, document_id, config)
+        document = await _contract_document(paperless, document_id, types)
         if document is None:
             await store.delete(document_id)
-            return False
+            return
         digest = content_hash(document.get("content") or "")
         unchanged = await store.stored(document_id, text_hash=digest) is not None
         provider = _llm_provider(app.providers, config)
@@ -174,10 +173,8 @@ class Backfill:
         if unchanged:
             # Correspondent, date and number can change without a new text.
             await store.save(await read(), text_hash=digest)
-            return False
-        if app.ollama_queue is None:
+        elif app.ollama_queue is None:
             await read()
         else:
             # One entry per document, so that new documents are analyzed in between.
             await app.ollama_queue.submit_background(read, label=f"Reading contract terms of doc {document_id}")
-        return True

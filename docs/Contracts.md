@@ -128,7 +128,7 @@ button for it yet; it is started through the API:
 
 The answer is `{"state", "total", "done", "failed", "pending"}`. `state` is `idle`, `running`,
 `done`, `failed` or `cancelled`; `total`, `done` and `failed` count the documents of the current or
-last scan.
+last scan. A scan uses the document types selected when it starts.
 
 - **Cost:** `pending` is the number of LLM calls still to make, one per document. Ask with `GET`
   before you start. While no scan runs, that lists all contract documents in Paperless, so it takes
@@ -140,10 +140,13 @@ last scan.
   a cancel, failure or restart, start again. After a restart the state reads `idle`. Documents are
   read again if their text changed or a new version of PIQ reads them differently.
 - A document that fails is counted, logged and skipped; the next scan tries it again. After 5
-  failures in a row the scan stops with `failed` (usually the LLM provider is down).
+  failures in a row the scan stops with `failed` (usually the LLM provider or Paperless is down).
 - A scan removes what was kept about documents that were deleted or no longer have a contract
-  document type. A document whose contract type is only suggested, not yet applied, counts as
-  such; it is read again when needed.
+  document type. If that cannot be checked, it is kept and counts as failed (and in `total`).
+- A document whose contract type is only suggested, not yet applied, counts as not having it.
+  Unless its Vertragsnummer field is set in Paperless, it is then missing from its contract until
+  it is analyzed again, or a scan runs after the type was applied. A cancellation confirmation
+  never gets that field, so its contract looks uncancelled during that time.
 - A second start while a scan runs answers 409, a start without selected document types 400.
   Switching the module off ends a running scan.
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -65,6 +65,8 @@ class _Paperless:
             for i, text in enumerate(texts, 1)
         }
         self.methods: set[str] = set()
+        self.broken: set[int] = set()  # these answer 500
+        self.on_get: Callable[[], None] = lambda: None  # runs on every request for one document
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.methods.add(request.method)
@@ -73,6 +75,9 @@ class _Paperless:
             return httpx.Response(200, json={"results": [], "next": None})
         if parts == ["documents"]:  # ignores the filter, like a Paperless that does not know it
             return httpx.Response(200, json={"results": list(self.documents.values()), "next": None})
+        self.on_get()
+        if int(parts[1]) in self.broken:
+            return httpx.Response(500)
         document = self.documents.get(int(parts[1]))
         return httpx.Response(200, json=document) if document else httpx.Response(404)
 
@@ -209,12 +214,74 @@ async def test_five_failures_in_a_row_stop_the_run(module: _Module) -> None:
     module.use(paperless)
     await module.run()
 
-    # Failures around the stored document 1 are still "in a row": skipping it calls no provider.
-    for document_id, text in ((0, "kaputt 0"), *((i, f"kaputt {i}") for i in range(2, 8))):
-        paperless.documents[document_id] = paperless.documents[1] | {"id": document_id, "content": text}
+    for document_id in range(2, 8):
+        paperless.documents[document_id] = paperless.documents[1] | {
+            "id": document_id, "content": f"kaputt {document_id}",
+        }
     status = await module.run()
     assert (status["state"], status["done"], status["failed"]) == ("failed", 1, 5)
-    assert module.provider.read[1:] == [f"kaputt {i}" for i in (0, 2, 3, 4, 5)]
+    assert module.provider.read[1:] == [f"kaputt {i}" for i in range(2, 7)]
+
+
+@pytest.mark.asyncio
+async def test_scattered_failures_do_not_add_up_across_skipped_documents(module: _Module) -> None:
+    paperless = _Paperless(*(f"Vertrag {'kaputt ' if i % 2 else ''}{i}" for i in range(1, 11)))
+    module.use(paperless)
+    assert _counts(await module.run()) == ("done", 5, 10, 5, 5)
+
+    paperless.documents[11] = paperless.documents[2] | {"id": 11, "content": "Vertrag 11"}
+    assert _counts(await module.run()) == ("done", 6, 11, 5, 5)
+    assert 11 in await _rows()
+
+
+@pytest.mark.asyncio
+async def test_clearing_the_types_during_a_run_keeps_the_stored_results(module: _Module) -> None:
+    paperless = _Paperless("Vertrag A", "Vertrag B", "Vertrag C")
+    module.use(paperless)
+    await module.run()
+
+    paperless.documents[1]["content"] = "Vertrag A, Nachtrag"
+    module.provider.release.clear()
+    await module.start()
+    await module.reading(4)
+    module.config.contract_document_type_ids = []
+    module.provider.release.set()
+
+    assert (await module.finished())["state"] == "done"
+    assert set(await _rows()) == {1, 2, 3}
+
+
+@pytest.mark.asyncio
+async def test_a_failing_check_of_an_old_row_does_not_stop_the_run(module: _Module) -> None:
+    paperless = _Paperless("Vertrag A", "Vertrag B")
+    module.use(paperless)
+    await module.run()
+
+    paperless.documents[1]["document_type"] = OTHER_TYPE
+    paperless.broken = {1}
+    paperless.documents[3] = paperless.documents[2] | {"id": 3, "content": "Vertrag C"}
+    assert _counts(await module.run()) == ("done", 2, 3, 1, 0)
+    assert set(await _rows()) == {1, 2, 3}  # not known to be gone, so kept
+
+
+@pytest.mark.asyncio
+async def test_the_removal_of_old_rows_stops_like_the_rest(module: _Module) -> None:
+    paperless = _Paperless(*(f"Vertrag {i}" for i in range(1, 8)))
+    module.use(paperless)
+    await module.run()
+    for document in paperless.documents.values():
+        document["document_type"] = OTHER_TYPE
+
+    paperless.broken = set(paperless.documents)
+    assert _counts(await module.run()) == ("failed", 0, 5, 5, 0)
+
+    paperless.broken = set()
+    paperless.on_get = lambda: setattr(module.config, "contracts_enabled", False)
+    await module.start()
+    await _scan_ended()
+    module.config.contracts_enabled = True
+    assert (await module.status())["state"] == "cancelled"
+    assert len(await _rows()) == 6  # only the document being checked was removed
 
 
 @pytest.mark.asyncio

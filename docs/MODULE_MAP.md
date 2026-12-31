@@ -70,7 +70,7 @@ Lines: 1. Public: none
 
 One-off scan that reads the existing contract documents into ``contract_documents``.
 
-Lines: 183. Public: `BackfillStatus`, `pending_count()`, `Backfill`
+Lines: 180. Public: `BackfillStatus`, `pending_count()`, `Backfill`
 
 ## `backend/contracts/enrich.py`
 
