@@ -22,8 +22,8 @@ The setup needs the permission to change settings. The user behind `PAPERLESS_TO
 be allowed to view and add custom fields and tags. Paperless IQ creates these fields nowhere
 else.
 
-API: `GET` and `POST /api/contracts/setup`. Module routes added later answer 404 while the
-module is off; only these two do not.
+API: `GET` and `POST /api/contracts/setup`. The other module routes answer 404 while the module
+is off; only these two do not.
 
 ## Fields
 
@@ -112,6 +112,40 @@ Nothing is remembered while the module is off.
 - Values that were on a document before this was introduced count as yours.
 - Paperless IQ never empties a field. A value it wrote stays if a later analysis finds none.
 - The Vertragsnummer field still names the contract, also when Paperless IQ wrote it.
+
+## Reading existing documents
+
+Analysis only covers documents from now on. The **backfill** reads the contract documents that
+are already in Paperless (those of the selected document types) and keeps what it read in
+`contract_documents`. **It writes nothing to Paperless** and creates no suggestions. There is no
+button for it yet; it is started through the API:
+
+| Route | Permission | What it does |
+|---|---|---|
+| `GET /api/contracts/backfill` | view queue or approve | State and counts of the scan |
+| `POST /api/contracts/backfill` | approve | Start a scan |
+| `POST /api/contracts/backfill/cancel` | approve | Stop after the current document |
+
+The answer is `{"state", "total", "done", "failed", "pending"}`. `state` is `idle`, `running`,
+`done`, `failed` or `cancelled`; `total`, `done` and `failed` count the documents of the current or
+last scan.
+
+- **Cost:** `pending` is the number of LLM calls still to make, one per document. Ask with `GET`
+  before you start. While no scan runs, that lists all contract documents in Paperless, so it takes
+  a moment.
+- The calls go one at a time through the same queue as analysis, so new documents are analyzed
+  in between.
+- **Resuming:** each document is saved as soon as it is read. A document whose text was read
+  before is skipped without an LLM call (correspondent, date and number are refreshed), so after
+  a cancel, failure or restart, start again. After a restart the state reads `idle`. Documents are
+  read again if their text changed or a new version of PIQ reads them differently.
+- A document that fails is counted, logged and skipped; the next scan tries it again. After 5
+  failures in a row the scan stops with `failed` (usually the LLM provider is down).
+- A scan removes what was kept about documents that were deleted or no longer have a contract
+  document type. A document whose contract type is only suggested, not yet applied, counts as
+  such; it is read again when needed.
+- A second start while a scan runs answers 409, a start without selected document types 400.
+  Switching the module off ends a running scan.
 
 ## When is a value certain?
 

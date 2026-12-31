@@ -72,7 +72,7 @@ def _document_date(value: object) -> date | None:
     return date.fromisoformat(day) if day else None
 
 
-def _text_hash(text: str) -> str:
+def content_hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -85,6 +85,36 @@ def _printed_number(
     definition = definitions.get(fields.CONTRACT_NUMBER.casefold())
     held = _field_value(document, definition["id"]) if definition else ""
     return held if normalise_number(held) else terms[fields.CONTRACT_NUMBER].value or ""
+
+
+async def read_document(
+    document: Mapping[str, Any],
+    definitions: Mapping[str, Mapping[str, Any]],
+    provider: LLMProvider,
+    config: PaperlessIQConfig,
+    today: date,
+) -> ContractDocument:
+    """The stored result of a document with its metadata as of now, or a fresh one (saved)."""
+    content: str = document.get("content") or ""
+    document_date = _document_date(document.get("created"))
+    if known := await store.stored(document["id"], text_hash=content_hash(content)):
+        number = normalise_number(_printed_number(document, definitions, known.terms)) or None
+        return replace(
+            known, correspondent_id=document.get("correspondent"), number=number, document_date=document_date
+        )
+    terms, cancellation = await extract_terms(
+        provider, content, today=today, max_chars=config.context_window_chars, document_id=document["id"]
+    )
+    read = ContractDocument(
+        document_id=document["id"],
+        correspondent_id=document.get("correspondent"),
+        number=normalise_number(_printed_number(document, definitions, terms)) or None,
+        document_date=document_date,
+        terms=terms,
+        cancellation=cancellation,
+    )
+    await store.save(read, text_hash=content_hash(content))
+    return read
 
 
 class ContractEnricher:
@@ -157,7 +187,7 @@ class ContractEnricher:
             terms=terms,
             cancellation=cancellation,
         )
-        await store.save(analyzed, text_hash=_text_hash(content))
+        await store.save(analyzed, text_hash=content_hash(content))
 
         others: list[ContractDocument] = []
         if analyzed.correspondent_id is not None:
@@ -222,38 +252,10 @@ class ContractEnricher:
                 or document.get("document_type") not in config.contract_document_type_ids
             ):
                 continue
-            other = await self._read(document, definitions, provider, config, today)
+            other = await read_document(document, definitions, provider, config, today)
             if other.number == number:
                 others.append(replace(other, correspondent_id=analyzed.correspondent_id))
         return others
-
-    async def _read(
-        self,
-        document: Mapping[str, Any],
-        definitions: Mapping[str, Mapping[str, Any]],
-        provider: LLMProvider,
-        config: PaperlessIQConfig,
-        today: date,
-    ) -> ContractDocument:
-        """The stored result of another document, or a fresh one, with its number as of now."""
-        content: str = document.get("content") or ""
-        document_date = _document_date(document.get("created"))
-        if known := await store.stored(document["id"], text_hash=_text_hash(content)):
-            number = normalise_number(_printed_number(document, definitions, known.terms)) or None
-            return replace(known, number=number, document_date=document_date)
-        terms, cancellation = await extract_terms(
-            provider, content, today=today, max_chars=config.context_window_chars, document_id=document["id"]
-        )
-        read = ContractDocument(
-            document_id=document["id"],
-            correspondent_id=document.get("correspondent"),
-            number=normalise_number(_printed_number(document, definitions, terms)) or None,
-            document_date=document_date,
-            terms=terms,
-            cancellation=cancellation,
-        )
-        await store.save(read, text_hash=_text_hash(content))
-        return read
 
     async def _add(
         self,
