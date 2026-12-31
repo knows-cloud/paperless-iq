@@ -59,7 +59,7 @@ Each module exposes `make_router(require_perm)` (`documents.py` also takes the a
 All background loops; `lifespan()` creates the tasks.
 - `_automation_loop(app, poll_interval)` — the **inbox poller** (continuous; processes every inbox-tagged document each poll)
 - `_cron_loop(name, get_expr, run_job)` — generic **cron-driven** loop (croniter); re-reads its expression each tick so settings changes apply without a restart (D-02). Drives `_run_scheduler_batch` (`schedule_cron`), `_run_scheduled_grooming_scan` (`grooming_scan_cron`, incremental) and the Firefly jobs
-- `_make_analysis_callbacks(app, session, label)` — the per-document analyse→enqueue→(auto-approve) closures shared by the poller and the batch job
+- `_make_analysis_callbacks(app, session, label)` — the per-document analyse→enqueue→(auto-approve) closures shared by the poller and the batch job; `auto_apply.py` says which suggestions wait for a human instead (D-73)
 - `_daily_reembed_loop`, `_content_drift_loop`, `_embed_health_monitor`, `_audit_cleanup_loop`
 - `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 
@@ -82,14 +82,14 @@ Command line harness with three runs, `python -m backend.eval retrieval` (see [D
 
 Key responsibilities:
 - `analyze(document_id)` — full pipeline: fetch metadata, build prompt, call LLM, parse JSON, apply creation policy, persist suggestion
-- `_fetch_entity_context()` → `tuple[str, list[str], list[str], list[str]]` — fetches all tags / correspondents / document types from Paperless NGX in parallel, returns both the formatted prompt string and the raw lists (to avoid duplicate API calls in `_apply_creation_policy`)
+- `_fetch_entity_context()` → `tuple[str, list[str], list[str], list[str]]` — fetches all tags / correspondents / document types from Paperless NGX, returns both the formatted prompt string and the raw lists (to avoid duplicate API calls in `_apply_creation_policy`); raises `AnalysisError` if one of the three cannot be read (D-73)
 - `entity_hints.py` — grooming descriptions and exclusions for those lists, matched by entity ID; `_apply_creation_policy` still gets the complete lists (D-48)
 - `_build_field_instructions()` — assembles per-field instruction text from `config.field_descriptions`
 - `analysis_prompt.py` — puts the prompt together, stable parts first and the document text last; `default_prompt.py` holds the built-in template and the old ones it replaces (D-55)
 - `name_matching.py` — `normalise_name` and `resolve_to_existing`, used by the creation policy and grooming dedup (D-49)
 - `past_corrections.py` — lists the latest corrections for related documents in the prompt, never those of the analyzed document (D-51)
 - `current_metadata.py` — the prompt section with what is already on the document
-- `llm_output.py` — the output schema, its prompt texts, the reply parser and how a parsed answer becomes a suggestion, with confidence and checked quotes per field (D-53)
+- `llm_output.py` — the output schema, its prompt texts, the reply parser and how a parsed answer becomes a suggestion, with confidence and checked quotes per field (D-53); `AnalysisError` for a reply that must not become a suggestion (D-73)
 - `suggestion_feedback.py` — what an approve or reject records: per-field feedback and the acceptance rate (D-50), grooming dismissals (D-23)
 - `suggestion_rows.py` — converts between `SuggestionORM` and `MetadataSuggestion`
 - `_apply_creation_policy(suggestion, …, all_tags, all_correspondents, all_document_types)` — accepts pre-fetched entity lists as keyword args to skip redundant API calls; falls back to fetching individually if not provided

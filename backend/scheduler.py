@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService, creation_policy_map
 from backend.audit_log import AuditLogService
+from backend.auto_apply import MustWaitError, reason_to_wait
 from backend.database import AsyncSessionLocal
 from backend.discovery.service import _extract_memories_from_session
 from backend.grooming import GroomingService
@@ -73,6 +74,8 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
             queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
             enqueued = await queue_svc.enqueue(suggestion)
             if config.auto_apply:
+                if reason := reason_to_wait(enqueued):
+                    raise MustWaitError(reason)
                 # LLM now outputs the complete desired tag set (current state
                 # was passed to it), so merge_tags=False is correct.
                 # creation policies filter unknown entities before enqueue;
@@ -87,6 +90,8 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
                 logger.info("%s auto-approved suggestion for doc %d.", label, doc_id)
             else:
                 logger.info("%s enqueued suggestion for doc %d.", label, doc_id)
+        except MustWaitError as exc:
+            logger.warning("%s left the suggestion for doc %d pending: %s.", label, doc_id, exc)
         except Exception:
             logger.exception("%s analysis failed for doc %d", label, doc_id)
 

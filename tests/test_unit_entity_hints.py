@@ -31,7 +31,7 @@ _LISTS = {
 class _Provider:
     def __init__(self, answer: dict[str, Any] | None = None) -> None:
         self.prompt = ""
-        self.answer = answer or {}
+        self.answer = answer or {"title": "t"}
 
     async def embed(self, text: str, *, is_query: bool = False) -> list[float]:
         return [1.0, 0.5, 0.25]

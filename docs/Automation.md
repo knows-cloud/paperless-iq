@@ -17,6 +17,8 @@ The inbox poller continuously watches your Paperless-NGX instance for documents 
 2. Each new document is analysed and a suggestion is created in the queue.
 3. If **Auto-apply** is enabled, the suggestion is applied to Paperless immediately without manual review. The inbox tag is removed from the document after successful processing.
 
+A [failed analysis](Document-Analysis.md) leaves no suggestion, only a log entry. The poller does not try the document again (a scheduled batch may, once): analyze it on the **Manual** page.
+
 The poller only processes documents it hasn't seen before. Already-processed documents are tracked in an internal database and won't be re-analysed by the poller (though you can always trigger manual re-analysis from the Manual page).
 
 ---
@@ -82,6 +84,8 @@ If the webhook is registered, document updates (metadata changes from Paperless 
 ## Auto-apply
 
 When **Auto-apply** is on, every suggestion produced by the inbox poller or batch job is written directly back to Paperless-NGX without any human review step. Suggestions still appear in the Queue page, but they arrive pre-approved.
+
+The exception: a suggestion that would leave the document without tags stays **pending** for you to decide. See [Auto-apply](Document-Analysis.md#auto-apply).
 
 **Recommended approach:** start with auto-apply **off** while you tune your prompts and creation policies. Once the suggestions look consistently good for your archive, enable auto-apply for hands-off operation.
 

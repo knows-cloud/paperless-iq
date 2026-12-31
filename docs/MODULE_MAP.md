@@ -28,7 +28,7 @@ Lines: 33. Public: `build_analysis_prompt()`
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 567. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 572. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -40,7 +40,7 @@ Lines: 70. Public: `AppState`, `get_app_state()`
 
 Approval queue service for Paperless IQ.
 
-Lines: 589. Public: `creation_policy_map()`, `ApprovalQueueService`
+Lines: 597. Public: `creation_policy_map()`, `ApprovalQueueService`
 
 ## `backend/audit_log.py`
 
@@ -53,6 +53,12 @@ Lines: 301. Public: `AuditLogService`, `rows_to_csv()`
 Authentication and access-control helpers for Paperless IQ.
 
 Lines: 271. Public: `create_session()`, `get_session_user()`, `revoke_session()`, `check_login_rate_limit()`, `check_webhook_secret()`, `check_ng_admin_status()`, `PaperlessUnreachableError`, `validate_paperless_credentials()`, `require_auth()`
+
+## `backend/auto_apply.py`
+
+When auto-apply must leave a suggestion in the queue (D-73).
+
+Lines: 18. Public: `MustWaitError`, `reason_to_wait()`
 
 ## `backend/background.py`
 
@@ -484,7 +490,7 @@ Lines: 91. Public: `get_machine_key()`
 
 The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
 
-Lines: 228. Public: `build_output_schema()`, `parse_llm_response()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
+Lines: 254. Public: `AnalysisError`, `build_output_schema()`, `parse_llm_response()`, `require_usable_reply()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
 
 ## `backend/main.py`
 
@@ -676,7 +682,7 @@ Lines: 329. Public: `LoginBody`, `PiqUserUpdate`, `make_router()`
 
 Background loops and cron jobs; started by the lifespan in ``main.py`` (D-02).
 
-Lines: 397. Public: none
+Lines: 402. Public: none
 
 ## `backend/settings_service.py`
 
