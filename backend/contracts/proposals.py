@@ -5,6 +5,7 @@ Built from ``contract_documents`` at the end of a backfill. Paperless is only re
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -40,7 +41,7 @@ Status = Literal["pending", "accepted", "rejected", "failed"]
 Source = Literal["backfill", "cancellation"]
 _SOURCE: Source = "backfill"
 # Nobody has decided these: a run updates them, or removes them when nothing is left to propose.
-_OPEN: tuple[Status, ...] = ("pending", "failed")
+OPEN: tuple[Status, ...] = ("pending", "failed")
 NO_NUMBER = "no_number"
 
 
@@ -56,6 +57,14 @@ class ProposedField(BaseModel):
 
 
 _FIELDS = TypeAdapter(dict[str, ProposedField])
+
+
+def proposed_fields(row: ContractProposalORM) -> dict[str, ProposedField]:
+    return _FIELDS.validate_json(row.proposed_json)
+
+
+def _values(entries: Mapping[str, ProposedField]) -> dict[str, str | None]:
+    return {name: f.value for name, f in entries.items() if f.state == "value"}
 
 
 class ContractProposal(BaseModel):
@@ -93,9 +102,8 @@ class _Draft:
 
     @property
     def fingerprint(self) -> str:
-        proposed = {name: f.value for name, f in self.fields.items() if f.state == "value"}
         return hashlib.sha256(
-            json.dumps([self.document_id, proposed], sort_keys=True).encode()
+            json.dumps([self.document_id, _values(self.fields)], sort_keys=True).encode()
         ).hexdigest()
 
 
@@ -150,12 +158,24 @@ def _from_documents(
     return entries
 
 
-def _shown(definition: Mapping[str, Any], held: str) -> str:
+def shown(definition: Mapping[str, Any], held: str) -> str:
     if definition["data_type"] == "date":
         return iso_date(held[:10]) or held
     if definition["data_type"] == "select":
         return ownership.option_label(definition, held) or held
     return held
+
+
+def current_values(
+    document: Mapping[str, Any], definitions: Mapping[str, Mapping[str, Any]]
+) -> dict[str, str]:
+    """What the document holds in the contract fields, as shown to the reviewer."""
+    return {
+        name: shown(definition, held)
+        for name in fields.FIELDS
+        if (definition := definitions.get(name.casefold()))
+        and (held := field_value(document, definition["id"]))
+    }
 
 
 async def _draft(
@@ -169,15 +189,12 @@ async def _draft(
     found = _from_documents(target, documents, today)
     written = await ownership.written(target.document_id)
     entries: dict[str, ProposedField] = {}
-    current: dict[str, str] = {}
     change = False
     for name in fields.FIELDS:
         definition = definitions.get(name.casefold())
         if definition is None:
             continue
         held = field_value(document, definition["id"])
-        if held:
-            current[name] = _shown(definition, held)
         if (entry := found.get(name)) is None:
             continue
         if not ownership.may_write(definition, held, written.get(name)):
@@ -196,18 +213,28 @@ async def _draft(
     if not change:
         return None
     flags = [] if target.number else [NO_NUMBER]
-    return _Draft(target.document_id, entries, current, flags)
+    return _Draft(target.document_id, entries, current_values(document, definitions), flags)
+
+
+def _answered(row: ContractProposalORM, draft: _Draft) -> bool:
+    """An accepted proposal asks again only for another document or a new value: what the
+    reviewer changed or left empty was decided too."""
+    return (
+        row.status == "accepted"
+        and row.document_id == draft.document_id
+        and _values(draft.fields).items() <= _values(proposed_fields(row)).items()
+    )
 
 
 async def _save(key: str, draft: _Draft) -> None:
-    """Insert or update; a decided proposal comes back only if it proposes something else."""
+    """Insert or update; a decided proposal comes back only if it asks something new."""
     row_type = ContractProposalORM
     async with AsyncSessionLocal() as db:
         row = await db.scalar(select(row_type).where(row_type.contract_key == key))
         if row is None:
             row = row_type(contract_key=key)
             db.add(row)
-        elif row.status not in _OPEN and row.fingerprint == draft.fingerprint:
+        elif row.status not in OPEN and (row.fingerprint == draft.fingerprint or _answered(row, draft)):
             return
         row.document_id = draft.document_id
         row.proposed_json = _FIELDS.dump_json(draft.fields).decode()
@@ -223,7 +250,7 @@ async def _remove_open(*, keep: set[str]) -> None:
     row = ContractProposalORM
     async with AsyncSessionLocal() as db:
         await db.execute(delete(row).where(
-            row.source == _SOURCE, row.status.in_(_OPEN), row.contract_key.not_in(keep)
+            row.source == _SOURCE, row.status.in_(OPEN), row.contract_key.not_in(keep)
         ))
         await db.commit()
 
@@ -238,10 +265,12 @@ async def generate(
     *,
     today: date,
     stopped: Callable[[], bool],
+    deciding: asyncio.Lock,
 ) -> tuple[int, int] | None:
     """Bring the proposals in line with the stored documents.
 
     ``fetch`` returns a contract document as it is in Paperless now, None if it is gone.
+    ``deciding`` is the lock accept and reject hold: rows are only touched between decisions.
     Returns how many contracts state no term and how many failed; None if ``stopped``.
     """
     if missing := [name for name in fields.FIELDS if name.casefold() not in definitions]:
@@ -258,19 +287,22 @@ async def generate(
         if stopped():
             return None
         try:
-            document = await fetch(target.document_id)
-            if document and (
-                draft := await _draft(target, contracts[key], document, definitions, today)
-            ):
-                await _save(_key(key), draft)
-                keep.add(_key(key))
+            # Reading is locked too: during an accept, PIQ's values are not yet recorded as its own.
+            async with deciding:
+                document = await fetch(target.document_id)
+                if document and (
+                    draft := await _draft(target, contracts[key], document, definitions, today)
+                ):
+                    await _save(_key(key), draft)
+                    keep.add(_key(key))
         except Exception as exc:
             store.log_failure(
                 logger, f"Contract proposal failed for document {target.document_id}", exc
             )
             keep.add(_key(key))  # not known to be obsolete
             failed += 1
-    await _remove_open(keep=keep)
+    async with deciding:
+        await _remove_open(keep=keep)
     return len(contracts) - len(targets), failed
 
 
@@ -300,7 +332,7 @@ async def proposal_page(
             select(row).where(*where).order_by(row.updated_at.desc(), row.id.desc())
             .offset((page - 1) * page_size).limit(page_size)
         ))
-    parsed = [_FIELDS.validate_json(r.proposed_json) for r in rows]
+    parsed = [proposed_fields(r) for r in rows]
     ids = {r.document_id for r in rows}
     ids |= {f.source_document_id for p in parsed for f in p.values() if f.source_document_id}
     documents = await _documents_by_id(paperless, ids)

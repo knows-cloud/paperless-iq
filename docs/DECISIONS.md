@@ -77,7 +77,8 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-67 | Code, not the model, decides whether a contract term is certain | A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. |
 | D-68 | Contract terms go on one document per contract | Analyzing a document changes only its own suggestion. |
 | D-69 | PIQ overwrites only the contract values it wrote | Ask `ownership.may_write` with the value Paperless holds now before writing a contract field. |
-| D-70 | A backfill run proposes, one proposal per contract | A decided proposal is reopened only by a changed fingerprint. |
+| D-70 | A backfill run proposes, one proposal per contract | A decided proposal is reopened only by a changed fingerprint, an accepted one only by another target or a new value. |
+| D-71 | Accepting a proposal is the only backfill write | Check against Paperless right before the PATCH; on any doubt write nothing. |
 
 ---
 
@@ -845,10 +846,22 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-70 · A backfill run proposes, one proposal per contract
 
-**Decision:** At the end of a backfill, `contracts.proposals.generate` groups `contract_documents` by contract and keeps one row per contract in `contract_proposals` (unique contract key). Grouping, target and value sources are those of D-68 (`selection.py`), with one addition: an end date that has passed counts as a stated term, so the contract is shown, with the date and without a value. `Vertragsstatus` is `inaktiv` if a cancellation confirmation is newer than the target, `aktiv` while the contract is open-ended or ends today or later, else uncertain. A proposal exists only while it would change something: an empty field to fill (also by the reviewer) or a value to replace that PIQ may overwrite (D-69). Reruns: the fingerprint is the target document plus the proposed values. A pending or failed proposal is updated in place, and removed once nothing is left to propose; an accepted or rejected one becomes pending again only if the fingerprint changed (as D-23: a decision is an answer).
+**Decision:** At the end of a backfill, `contracts.proposals.generate` groups `contract_documents` by contract and keeps one row per contract in `contract_proposals` (unique contract key). Grouping, target and value sources are those of D-68 (`selection.py`), with one addition: an end date that has passed counts as a stated term, so the contract is shown, with the date and without a value. `Vertragsstatus` is `inaktiv` if a cancellation confirmation is newer than the target, `aktiv` while the contract is open-ended or ends today or later, else uncertain. A proposal exists only while it would change something: an empty field to fill (also by the reviewer) or a value to replace that PIQ may overwrite (D-69). Reruns: the fingerprint is the target document plus the proposed values. A pending or failed proposal is updated in place, and removed once nothing is left to propose; a rejected one becomes pending again only if the fingerprint changed, an accepted one only for another target document or a proposed value it did not have (as D-23: a decision is an answer). The fingerprint alone would reopen an accepted proposal the reviewer edited, because an edited field is a human's and drops out of the next draft.
 
 **Rationale:** Reviewing per document would show the same contract many times. Without the fingerprint every run would ask the same question again.
 
 **Limits:** The fingerprint covers what is proposed, so a rejected proposal also returns when a value drops out of it: a field a human has since set, or an end date that has passed. Without a term there is no proposal, also if the end date is mentioned but unclear; the run counts these contracts. A contract whose key changes (number or correspondent corrected) is a new proposal. Uncertain fields are not part of the fingerprint.
 
-**Rule:** A decided proposal is reopened only by a changed fingerprint.
+**Rule:** A decided proposal is reopened only by a changed fingerprint, an accepted one only by another target or a new value.
+
+---
+
+## D-71 · Accepting a proposal is the only backfill write
+
+**Decision:** `contracts.apply.accept` reads the target document again, then sends one PATCH (custom fields merged with the existing ones, plus the tag `Fristen prüfen` for fields left uncertain). What the reviewer put in `edits` is a human's value (record dropped; kept for an emptied field, as in D-69); what was accepted unchanged is recorded as PIQ's. A field that already holds the value to be written is left alone: no conflict, nothing written, nothing recorded as PIQ's. Otherwise a value that is not PIQ's to overwrite is a conflict, unless the reviewer edited the field and saw exactly that value on the proposal. A field or option Paperless does not offer, or a missing tag, refuses the whole proposal. Accept and reject share one lock with the scan (created in `make_router`): the scan reads, drafts and saves a contract, or removes rows, only between decisions.
+
+**Rationale:** The proposal can be weeks old. A half-written proposal or a silently dropped value would look reviewed. The equal-value case lets a write that succeeded but timed out be retried. Without the lock, a scan during the PATCH could store a newer draft that accept then marked as accepted, or remove the row being decided.
+
+**Limits:** Paperless has no conditional write, so a change between the check and the PATCH is lost. The request carries no proposal version: what is stored at the time of the call is written, also if a scan updated it after the reviewer loaded it. Nor is it checked against today's date: an end date that has passed since the scan is written as proposed. If Paperless applied a write but answered with an error or timed out, the change gets no provenance record and no audit entry, also after a retry, which finds nothing to change: those values count as a human's. A scan before the retry treats them so too, and removes the `failed` proposal if nothing else is left to change.
+
+**Rule:** Check against Paperless right before the PATCH; on any doubt write nothing. Whatever else writes `contract_proposals` takes the same lock.

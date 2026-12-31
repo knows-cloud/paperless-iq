@@ -26,5 +26,25 @@ RENEWAL_OPEN_ENDED = "unbefristet"
 STATUS_ACTIVE = "aktiv"
 STATUS_INACTIVE = "inaktiv"
 
+# The labels of the fields that only take these.
+OPTIONS = {
+    NOTICE_PERIOD: (
+        NOTICE_12_MONTHS,
+        NOTICE_6_MONTHS,
+        NOTICE_3_MONTHS,
+        NOTICE_1_MONTH,
+        NOTICE_14_DAYS,
+        NOTICE_1_DAY,
+    ),
+    RENEWAL: (
+        RENEWAL_12_MONTHS,
+        RENEWAL_24_MONTHS,
+        RENEWAL_MONTHLY,
+        RENEWAL_ENDS,
+        RENEWAL_OPEN_ENDED,
+    ),
+    STATUS: (STATUS_ACTIVE, STATUS_INACTIVE),
+}
+
 # Tag for a document with a field that is mentioned but not certain.
 REVIEW_TAG = "Fristen prüfen"

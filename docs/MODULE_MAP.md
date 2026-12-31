@@ -66,11 +66,17 @@ Contracts (optional, D-28): contract terms read from a document, certainty decid
 
 Lines: 1. Public: none
 
+## `backend/contracts/apply.py`
+
+The reviewer's decision on a proposal: the only way the backfill writes to Paperless (D-71).
+
+Lines: 247. Public: `AcceptBody`, `DecisionError`, `reject()`, `accept()`
+
 ## `backend/contracts/backfill.py`
 
 One-off scan that reads the existing contract documents into ``contract_documents``
 
-Lines: 181. Public: `BackfillStatus`, `pending_count()`, `Backfill`
+Lines: 184. Public: `BackfillStatus`, `pending_count()`, `Backfill`
 
 ## `backend/contracts/enrich.py`
 
@@ -88,25 +94,25 @@ Lines: 104. Public: `extract_terms()`
 
 Names and option labels of the contract custom fields, exactly as in Paperless-NGX.
 
-Lines: 30. Public: none
+Lines: 50. Public: none
 
 ## `backend/contracts/ownership.py`
 
 Which contract values PIQ may overwrite: only the ones it wrote itself (D-69).
 
-Lines: 113. Public: `may_write()`, `option_label()`, `holds()`, `written()`, `record_approved()`
+Lines: 129. Public: `may_write()`, `option_label()`, `holds()`, `written()`, `record_approved()`, `replace_records()`
 
 ## `backend/contracts/proposals.py`
 
 The ``contract_proposals`` table: one reviewable proposal per contract (D-70).
 
-Lines: 333. Public: `ProposedField`, `ContractProposal`, `ProposalPage`, `generate()`, `proposal_page()`
+Lines: 365. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `ProposalPage`, `shown()`, `current_values()`, `generate()`, `proposal_page()`
 
 ## `backend/contracts/router.py`
 
 HTTP routes of the contracts module (D-28).
 
-Lines: 121. Public: `make_router()`
+Lines: 174. Public: `Decision`, `make_router()`
 
 ## `backend/contracts/selection.py`
 
@@ -118,7 +124,7 @@ Lines: 132. Public: `ContractDocument`, `normalise_number()`, `contract_key()`, 
 
 Check which custom fields and tag the contracts module needs, and create the missing ones.
 
-Lines: 117. Public: `FieldSetup`, `SetupStatus`, `check_setup()`, `create_missing()`
+Lines: 96. Public: `FieldSetup`, `SetupStatus`, `check_setup()`, `create_missing()`
 
 ## `backend/contracts/store.py`
 
@@ -142,7 +148,7 @@ Lines: 63. Public: `current_metadata_section()`
 
 Convert custom field names and values into the Paperless NGX patch format.
 
-Lines: 221. Public: `merge_with_document_fields()`, `resolve_custom_fields()`
+Lines: 230. Public: `forget_definitions()`, `merge_with_document_fields()`, `resolve_custom_fields()`
 
 ## `backend/database.py`
 

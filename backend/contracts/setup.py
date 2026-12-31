@@ -26,31 +26,10 @@ class _FieldSpec:
 
 _SPECS = (
     _FieldSpec(fields.CONTRACT_END, ("date",)),
-    _FieldSpec(
-        fields.NOTICE_PERIOD,
-        ("select",),
-        (
-            fields.NOTICE_12_MONTHS,
-            fields.NOTICE_6_MONTHS,
-            fields.NOTICE_3_MONTHS,
-            fields.NOTICE_1_MONTH,
-            fields.NOTICE_14_DAYS,
-            fields.NOTICE_1_DAY,
-        ),
-    ),
-    _FieldSpec(
-        fields.RENEWAL,
-        ("string", "select"),
-        (
-            fields.RENEWAL_12_MONTHS,
-            fields.RENEWAL_24_MONTHS,
-            fields.RENEWAL_MONTHLY,
-            fields.RENEWAL_ENDS,
-            fields.RENEWAL_OPEN_ENDED,
-        ),
-    ),
+    _FieldSpec(fields.NOTICE_PERIOD, ("select",), fields.OPTIONS[fields.NOTICE_PERIOD]),
+    _FieldSpec(fields.RENEWAL, ("string", "select"), fields.OPTIONS[fields.RENEWAL]),
     _FieldSpec(fields.CONTRACT_NUMBER, ("string",)),
-    _FieldSpec(fields.STATUS, ("select",), (fields.STATUS_ACTIVE, fields.STATUS_INACTIVE)),
+    _FieldSpec(fields.STATUS, ("select",), fields.OPTIONS[fields.STATUS]),
 )
 
 
