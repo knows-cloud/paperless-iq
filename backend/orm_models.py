@@ -306,6 +306,28 @@ class ContractFieldWriteORM(Base):
     written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class ContractProposalORM(Base):
+    """The proposed contract values of one contract, waiting for review (D-70)."""
+
+    __tablename__ = "contract_proposals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    contract_key: Mapped[str] = mapped_column(String(280), nullable=False, unique=True)
+    document_id: Mapped[int] = mapped_column(Integer, nullable=False)  # where the values go
+    proposed_json: Mapped[str] = mapped_column(Text, nullable=False)
+    current_json: Mapped[str] = mapped_column(Text, nullable=False)  # in Paperless when proposed
+    flags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    # pending | accepted | rejected | failed
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)  # backfill | cancellation
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(150), nullable=True)
+
+
 # ── Firefly III module (D-28) ────────────────────────────────────────────────
 
 

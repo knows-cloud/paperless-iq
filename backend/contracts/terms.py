@@ -18,6 +18,8 @@ from backend.contracts import fields
 from backend.llm_output import comparable
 
 State = Literal["value", "absent", "uncertain"]
+# Why a term is uncertain; a reviewer is shown it.
+Reason = Literal["low_confidence", "quote_not_found", "not_proven", "past_end_date", "open_ended"]
 
 
 class Answer(BaseModel):
@@ -32,7 +34,9 @@ class Answer(BaseModel):
 class Term:
     state: State
     value: str | None = None
-    quote: str = field(default="", compare=False)  # what proves a value
+    quote: str = field(default="", compare=False)  # what proves a value, or what an uncertain one rests on
+    reason: Reason | None = field(default=None, compare=False)
+    stated: str | None = field(default=None, compare=False)  # the date of an end that was not taken
 
 
 ABSENT = Term("absent")
@@ -295,10 +299,13 @@ def _gate(answer: Answer, text: str, derive: Callable[[Answer, list[str]], str |
     if not answer.value.strip() and not answer.quote.strip():
         return ABSENT
     passages = _passages(answer.quote, text)
-    if answer.confidence.strip().casefold() != "high" or not passages:
-        return UNCERTAIN
-    value = derive(answer, passages)
-    return Term("value", value, answer.quote) if value else UNCERTAIN
+    if not passages:  # the model's own words, not the document's: nothing to show
+        return Term("uncertain", reason="quote_not_found")
+    if answer.confidence.strip().casefold() != "high":
+        return Term("uncertain", quote=answer.quote, reason="low_confidence")
+    if value := derive(answer, passages):
+        return Term("value", value, answer.quote)
+    return Term("uncertain", quote=answer.quote, reason="not_proven")
 
 
 def _stated(
@@ -371,5 +378,6 @@ def decide(answers: dict[str, Answer], text: str, *, cancellation_confirmed: boo
         terms[fields.CONTRACT_END] = ABSENT  # "unbefristet" quoted as the end is not an unclear date
     # A past end is never rolled forward; an open-ended contract has no end unless cancelled.
     elif end.value and (date.fromisoformat(end.value) < today or open_ended):
-        terms[fields.CONTRACT_END] = UNCERTAIN
+        reason: Reason = "past_end_date" if date.fromisoformat(end.value) < today else "open_ended"
+        terms[fields.CONTRACT_END] = Term("uncertain", quote=end.quote, reason=reason, stated=end.value)
     return terms

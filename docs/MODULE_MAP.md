@@ -68,15 +68,15 @@ Lines: 1. Public: none
 
 ## `backend/contracts/backfill.py`
 
-One-off scan that reads the existing contract documents into ``contract_documents``.
+One-off scan that reads the existing contract documents into ``contract_documents``
 
-Lines: 180. Public: `BackfillStatus`, `pending_count()`, `Backfill`
+Lines: 181. Public: `BackfillStatus`, `pending_count()`, `Backfill`
 
 ## `backend/contracts/enrich.py`
 
 Adds the contract fields to the suggestion of a contract-like document (D-68).
 
-Lines: 299. Public: `content_hash()`, `read_document()`, `ContractEnricher`
+Lines: 299. Public: `field_value()`, `accepts()`, `content_hash()`, `read_document()`, `ContractEnricher`
 
 ## `backend/contracts/extraction.py`
 
@@ -94,19 +94,25 @@ Lines: 30. Public: none
 
 Which contract values PIQ may overwrite: only the ones it wrote itself (D-69).
 
-Lines: 106. Public: `may_write()`, `written()`, `record_approved()`
+Lines: 113. Public: `may_write()`, `option_label()`, `holds()`, `written()`, `record_approved()`
+
+## `backend/contracts/proposals.py`
+
+The ``contract_proposals`` table: one reviewable proposal per contract (D-70).
+
+Lines: 333. Public: `ProposedField`, `ContractProposal`, `ProposalPage`, `generate()`, `proposal_page()`
 
 ## `backend/contracts/router.py`
 
 HTTP routes of the contracts module (D-28).
 
-Lines: 108. Public: `make_router()`
+Lines: 121. Public: `make_router()`
 
 ## `backend/contracts/selection.py`
 
 Which document of a contract carries its terms, and which values it gets (D-68). Pure.
 
-Lines: 95. Public: `ContractDocument`, `normalise_number()`, `contract_key()`, `newest_per_contract()`, `contract_values()`
+Lines: 132. Public: `ContractDocument`, `normalise_number()`, `contract_key()`, `newest_per_contract()`, `newest_first()`, `stated_values()`, `contract_status()`, `contract_values()`
 
 ## `backend/contracts/setup.py`
 
@@ -118,13 +124,13 @@ Lines: 117. Public: `FieldSetup`, `SetupStatus`, `check_setup()`, `create_missin
 
 The ``contract_documents`` table: what was read from each contract-like document.
 
-Lines: 84. Public: `save()`, `stored()`, `content_hashes()`, `delete()`, `ids_with_number()`
+Lines: 106. Public: `log_failure()`, `save()`, `stored()`, `documents()`, `content_hashes()`, `delete()`, `ids_with_number()`
 
 ## `backend/contracts/terms.py`
 
 The certainty gate: what the model read becomes a value only if the text proves it (D-67).
 
-Lines: 375. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
+Lines: 383. Public: `Answer`, `Term`, `map_notice_period()`, `map_renewal()`, `map_end_date()`, `decide()`
 
 ## `backend/current_metadata.py`
 
@@ -148,7 +154,7 @@ Lines: 49. Public: `Base`, `get_session()`
 
 Programmatic Alembic migration runner used at application startup.
 
-Lines: 176. Public: `run_migrations()`
+Lines: 179. Public: `run_migrations()`
 
 ## `backend/default_prompt.py`
 
@@ -508,7 +514,7 @@ Lines: 219. Public: `Priority`, `OllamaQueue`
 
 SQLAlchemy ORM models for Paperless IQ.
 
-Lines: 467. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `ContractFieldWriteORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
+Lines: 489. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `ContractFieldWriteORM`, `ContractProposalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
 
 ## `backend/paperless_client.py`
 

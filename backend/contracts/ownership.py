@@ -33,17 +33,24 @@ def may_write(definition: Mapping[str, Any], current: str, recorded: str | None)
     """
     if not current:
         return recorded is None
-    if recorded is None:
-        return False
+    return recorded is not None and holds(definition, current, recorded)
+
+
+def option_label(definition: Mapping[str, Any], option_id: str) -> str | None:
+    """The label of a select option; Paperless holds its ID on the document."""
+    options: list[dict[str, Any]] = definition["extra_data"].get("select_options") or []
+    return next((str(o.get("label", "")) for o in options if str(o.get("id")) == option_id), None)
+
+
+def holds(definition: Mapping[str, Any], current: str, value: str) -> bool:
+    """Whether the non-empty ``current`` of Paperless is ``value`` (a select field: its label)."""
     if definition["data_type"] == "date":
         day = iso_date(current[:10])
-        return day is not None and day == iso_date(recorded[:10])
+        return day is not None and day == iso_date(value[:10])
     if definition["data_type"] == "select":
-        # Paperless holds the option ID, the record the label.
-        options: list[dict[str, Any]] = definition["extra_data"].get("select_options") or []
-        label = next((str(o.get("label", "")) for o in options if str(o.get("id")) == current), None)
-        return label is not None and label.strip().casefold() == recorded.casefold()
-    return current == recorded
+        label = option_label(definition, current)
+        return label is not None and label.strip().casefold() == value.casefold()
+    return current == value
 
 
 async def written(document_id: int) -> dict[str, str]:

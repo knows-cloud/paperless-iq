@@ -1,4 +1,5 @@
-"""One-off scan that reads the existing contract documents into ``contract_documents``.
+"""One-off scan that reads the existing contract documents into ``contract_documents``
+and then proposes their values per contract (``proposals``).
 
 Paperless is only read. What a run has read is committed per document, so the next run
 continues where one stopped; only the run's state and counts live in memory.
@@ -16,11 +17,10 @@ from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel
-from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app_state import AppState
 from backend.background import spawn
-from backend.contracts import store
+from backend.contracts import proposals, store
 from backend.contracts.enrich import content_hash, read_document
 from backend.models import PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
@@ -42,15 +42,7 @@ class BackfillStatus(BaseModel):
     done: int = 0
     failed: int = 0
     pending: int = 0  # documents that still need an LLM call
-
-
-def _log_failure(what: str, exc: Exception) -> None:
-    # A ValueError here quotes the LLM reply and a database error its parameters:
-    # both would put document text in the log.
-    logger.warning(
-        "%s (%s).", what, type(exc).__name__,
-        exc_info=not isinstance(exc, (ValueError, SQLAlchemyError)),
-    )
+    without_term: int = 0  # contracts whose documents state no term: no proposal
 
 
 async def _listed(paperless: PaperlessNGXClient, types: Collection[int]) -> dict[int, str]:
@@ -116,7 +108,7 @@ class Backfill:
         try:
             self.status.state = await self._scan(app, paperless, types)
         except Exception as exc:
-            _log_failure("Contract backfill stopped", exc)
+            store.log_failure(logger, "Contract backfill stopped", exc)
             self.status.state = "failed"
 
     async def _scan(self, app: AppState, paperless: PaperlessNGXClient, types: Collection[int]) -> State:
@@ -129,8 +121,7 @@ class Backfill:
 
         failures = 0
         for document_id in [*sorted(gone), *sorted(listed)]:
-            # Switched off: the cancel route answers 404 then, so the run has to end by itself.
-            if self._cancel or not self._get_config().contracts_enabled:
+            if self._stopped():
                 return "cancelled"
             try:
                 if document_id not in gone:
@@ -139,7 +130,7 @@ class Backfill:
                 elif await _contract_document(paperless, document_id, types) is None:
                     await store.delete(document_id)
             except Exception as exc:
-                _log_failure(f"Contract backfill failed for document {document_id}", exc)
+                store.log_failure(logger, f"Contract backfill failed for document {document_id}", exc)
                 self.status.total += document_id in gone  # an old row counts only when it fails
                 self.status.failed += 1
                 failures += 1
@@ -150,7 +141,17 @@ class Backfill:
                 failures = 0
             if document_id in needs_call:
                 self.status.pending -= 1
-        return "done"
+
+        fetch = partial(_contract_document, paperless, types=types)
+        outcome = await proposals.generate(definitions, fetch, today=date.today(), stopped=self._stopped)
+        if outcome is None:
+            return "cancelled"
+        self.status.without_term, broken = outcome
+        return "failed" if broken else "done"
+
+    def _stopped(self) -> bool:
+        # Switched off: the cancel route answers 404 then, so the run has to end by itself.
+        return self._cancel or not self._get_config().contracts_enabled
 
     async def _read(
         self,

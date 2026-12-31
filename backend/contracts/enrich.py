@@ -49,7 +49,7 @@ def _without_contract_fields(suggestion: MetadataSuggestion) -> MetadataSuggesti
     })
 
 
-def _field_value(document: Mapping[str, Any], field_id: int) -> str:
+def field_value(document: Mapping[str, Any], field_id: int) -> str:
     """The document's value of a custom field as text; "" if it has none."""
     entries: list[dict[str, Any]] = document.get("custom_fields") or []
     for entry in entries:
@@ -58,7 +58,7 @@ def _field_value(document: Mapping[str, Any], field_id: int) -> str:
     return ""
 
 
-def _accepts(definition: Mapping[str, Any], value: str) -> bool:
+def accepts(definition: Mapping[str, Any], value: str) -> bool:
     """False for a select field without this option: approval would write an empty value."""
     if definition["data_type"] != "select":
         return True
@@ -83,7 +83,7 @@ def _printed_number(
 ) -> str:
     """The document's contract number: its own field, else the certain one from the text."""
     definition = definitions.get(fields.CONTRACT_NUMBER.casefold())
-    held = _field_value(document, definition["id"]) if definition else ""
+    held = field_value(document, definition["id"]) if definition else ""
     return held if normalise_number(held) else terms[fields.CONTRACT_NUMBER].value or ""
 
 
@@ -236,7 +236,7 @@ class ContractEnricher:
                 # Checked again: a Paperless that does not know the filter returns everything.
                 ids |= {
                     d["id"] for d in page
-                    if normalise_number(_field_value(d, number_field["id"])) == number
+                    if normalise_number(field_value(d, number_field["id"])) == number
                 }
 
         others: list[ContractDocument] = []
@@ -273,10 +273,10 @@ class ContractEnricher:
         written = await ownership.written(suggestion.document_id)
         for name, (value, quote) in values.items():
             definition = definitions.get(name.casefold())
-            if definition is None or not _accepts(definition, value):
+            if definition is None or not accepts(definition, value):
                 missing.append(name)
                 continue
-            if not ownership.may_write(definition, _field_value(document, definition["id"]), written.get(name)):
+            if not ownership.may_write(definition, field_value(document, definition["id"]), written.get(name)):
                 continue  # a human's (D-69)
             key = definition["name"]
             custom[key] = value

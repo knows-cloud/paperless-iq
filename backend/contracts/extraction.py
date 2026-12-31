@@ -17,7 +17,7 @@ from backend.protocols import LLMProvider
 _MAX_TOKENS = 1500
 
 # Bump when the prompt or the gate changes what is read: stored results are then read again.
-EXTRACTION_VERSION = 1
+EXTRACTION_VERSION = 2
 
 
 # ASCII keys, because not every provider accepts umlauts in property names.

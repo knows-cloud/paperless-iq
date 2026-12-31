@@ -1,7 +1,8 @@
 # Contracts
 
 An optional module (off by default) that reads contract terms from documents. When a
-contract document is analyzed, the terms become part of its suggestion.
+contract document is analyzed, the terms become part of its suggestion. For the documents
+already in Paperless, a backfill proposes the values per contract.
 
 ## Setup
 
@@ -117,8 +118,9 @@ Nothing is remembered while the module is off.
 
 Analysis only covers documents from now on. The **backfill** reads the contract documents that
 are already in Paperless (those of the selected document types) and keeps what it read in
-`contract_documents`. **It writes nothing to Paperless** and creates no suggestions. There is no
-button for it yet; it is started through the API:
+`contract_documents`. At the end it creates [proposals](#proposals) per contract. **It writes
+nothing to Paperless** and creates no suggestions. There is no button for it yet; it is started
+through the API:
 
 | Route | Permission | What it does |
 |---|---|---|
@@ -126,9 +128,10 @@ button for it yet; it is started through the API:
 | `POST /api/contracts/backfill` | approve | Start a scan |
 | `POST /api/contracts/backfill/cancel` | approve | Stop after the current document |
 
-The answer is `{"state", "total", "done", "failed", "pending"}`. `state` is `idle`, `running`,
-`done`, `failed` or `cancelled`; `total`, `done` and `failed` count the documents of the current or
-last scan. A scan uses the document types selected when it starts.
+The answer is `{"state", "total", "done", "failed", "pending", "without_term"}`. `state` is
+`idle`, `running`, `done`, `failed` or `cancelled`; `total`, `done` and `failed` count the
+documents of the current or last scan, `without_term` the contracts that got no proposal because
+no document states a term. A scan uses the document types selected when it starts.
 
 - **Cost:** `pending` is the number of LLM calls still to make, one per document. Ask with `GET`
   before you start. While no scan runs, that lists all contract documents in Paperless, so it takes
@@ -149,6 +152,39 @@ last scan. A scan uses the document types selected when it starts.
   never gets that field, so its contract looks uncancelled during that time.
 - A second start while a scan runs answers 409, a start without selected document types 400.
   Switching the module off ends a running scan.
+
+## Proposals
+
+A scan that reads to the end (not cancelled, not stopped by failures) groups what was read by
+contract and keeps **one proposal per contract** for review. Nothing is written to Paperless, and
+there is no way to accept or reject a proposal yet.
+
+- Contracts, the target document and where each value comes from are the same as
+  [in analysis](#what-happens-when-a-document-is-analyzed), with these differences:
+  - A contract without a Vertragsnummer is not held back: each such document gets its own
+    proposal, flagged `no_number`.
+  - A target whose end date has passed still counts: the proposal shows the stated date, without a
+    value. It is never rolled forward.
+  - Vertragsstatus is `inaktiv` if a cancellation confirmation is newer than the target (a
+    contract that states a term again afterwards counts as running), `aktiv` while it is
+    open-ended or ends today or later, else uncertain.
+- A contract whose documents state no certain or past end date and are not open-ended gets no
+  proposal; the scan counts it (`without_term`).
+- A field is `value` (with quote and source document), `uncertain` (no value; quote, `reason` and
+  for an end date the `stated` date, so you can fill it in) or `owned` (yours, shown with its
+  current value, [never proposed](#which-values-paperless-iq-may-overwrite)).
+- `reason` is `low_confidence`, `quote_not_found`, `not_proven`, `past_end_date` or `open_ended`.
+- There is a proposal only if something would change: an empty field to fill, or a different value
+  where Paperless IQ may overwrite.
+- **Running again** updates a pending proposal and removes it when nothing is left to change. An
+  accepted or rejected one comes back only if its target document or a proposed value changed.
+- A field or select option missing in Paperless is not proposed (warning in the log). If a
+  proposal cannot be built, the others are, and the scan ends as `failed`.
+
+`GET /api/contracts/proposals?status=&page=&page_size=` (view queue or approve) lists them, last
+updated first: `status` is `pending`, `accepted`, `rejected` or `failed`, all if left out. Each item
+has the fields, the values Paperless held when it was built, the correspondent name and the
+document titles.
 
 ## When is a value certain?
 
