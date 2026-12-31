@@ -20,6 +20,15 @@ entity_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 CACHE_TTL = 60.0  # seconds
 
 
+def _definitions_key(pc: PaperlessNGXClient) -> str:
+    return f"{pc.base_url}:custom_fields_defs"
+
+
+def forget_definitions(pc: PaperlessNGXClient) -> None:
+    """Make the next resolve read the field definitions from Paperless again."""
+    entity_cache.pop(_definitions_key(pc), None)
+
+
 def _format_custom_field_value(value: Any, data_type: str) -> Any:  # noqa: PLR0911 - moved unchanged
     """Format a custom field value to match Paperless NGX expectations.
 
@@ -104,7 +113,7 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
     ``sent`` receives ``{name: value}`` for every name in the result (``None``: sent as
     null); a skipped name is not in it.
     """
-    cache_key = f"{pc.base_url}:custom_fields_defs"
+    cache_key = _definitions_key(pc)
     now = time.monotonic()
     cached = entity_cache.get(cache_key)
     if cached and (now - cached[0]) < CACHE_TTL:

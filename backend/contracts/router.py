@@ -7,17 +7,23 @@ other module route must answer 404 then.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Generator
+from contextlib import contextmanager
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
+from backend.contracts import apply
 from backend.contracts.backfill import Backfill, BackfillStatus, pending_count
 from backend.contracts.proposals import ProposalPage, Status, proposal_page
 from backend.contracts.setup import SetupStatus, check_setup, create_missing
+from backend.database import get_session
 from backend.models import PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
 
@@ -43,6 +49,52 @@ async def _with_paperless[T](request: Request, action: Callable[[PaperlessNGXCli
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Paperless NGX request failed ({reason}).",
         ) from exc
+
+
+class Decision(BaseModel):
+    id: int
+    status: Status
+
+
+@contextmanager
+def _decision_errors() -> Generator[None]:
+    try:
+        yield
+    except apply.DecisionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+def _add_decisions(router: APIRouter, dependencies: list[Any]) -> None:
+    deciding = asyncio.Lock()  # a double click must not write and log twice
+
+    @router.post("/proposals/{proposal_id}/accept", dependencies=dependencies)
+    async def accept_proposal(
+        request: Request,
+        proposal_id: int,
+        session: Annotated[AsyncSession, Depends(get_session)],
+        body: Annotated[apply.AcceptBody | None, Body()] = None,
+    ) -> Decision:
+        """Write the proposal, with the reviewer's edits, to its target document."""
+        with _decision_errors():
+            async with deciding:
+                await _with_paperless(request, lambda p: apply.accept(
+                    session, p, proposal_id, body.edits if body else {},
+                    actor=getattr(request.state, "user", None),
+                    vector_store=get_app_state(request.app).vector_store,
+                ))
+        return Decision(id=proposal_id, status="accepted")
+
+    @router.post("/proposals/{proposal_id}/reject", dependencies=dependencies)
+    async def reject_proposal(
+        request: Request,
+        proposal_id: int,
+        session: Annotated[AsyncSession, Depends(get_session)],
+    ) -> Decision:
+        """Discard the proposal; Paperless is not touched."""
+        with _decision_errors():
+            async with deciding:
+                await apply.reject(session, proposal_id, actor=getattr(request.state, "user", None))
+        return Decision(id=proposal_id, status="rejected")
 
 
 def make_router(
@@ -118,4 +170,5 @@ def make_router(
             request, lambda p: proposal_page(p, status=state, page=page, page_size=page_size)
         )
 
+    _add_decisions(router, module_route("can_approve"))
     return router

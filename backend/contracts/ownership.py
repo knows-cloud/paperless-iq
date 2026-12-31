@@ -6,7 +6,7 @@ about to write a contract field asks ``may_write`` with the value Paperless hold
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -97,17 +97,33 @@ async def record_approved(
     }
     if not (touched := (before.keys() | after.keys()) - skipped - emptied):
         return
+    unchanged = {
+        name: after[name]
+        for name in before.keys() & given.keys()
+        if before[name] == after[name]
+        or (name in _OPTION_FIELDS and before[name].casefold() == after[name].casefold())
+    }
+    await replace_records(session, document_id, touched=touched, values=unchanged, source=source)
+
+
+async def replace_records(
+    session: AsyncSession,
+    document_id: int,
+    *,
+    touched: Collection[str],
+    values: Mapping[str, str],
+    source: str,
+) -> None:
+    """Forget the ``touched`` fields of a document, then remember ``values`` as PIQ's (no commit)."""
     await session.execute(delete(ContractFieldWriteORM).where(
         ContractFieldWriteORM.document_id == document_id,
         ContractFieldWriteORM.field_name.in_(touched),
     ))
-    for name in before.keys() & given.keys():
-        old, new = before[name], after[name]
-        if old == new or (name in _OPTION_FIELDS and old.casefold() == new.casefold()):
-            session.add(ContractFieldWriteORM(
-                document_id=document_id,
-                field_name=name,
-                value=new,
-                source=source,
-                written_at=datetime.now(UTC),
-            ))
+    for name, value in values.items():
+        session.add(ContractFieldWriteORM(
+            document_id=document_id,
+            field_name=name,
+            value=value,
+            source=source,
+            written_at=datetime.now(UTC),
+        ))
