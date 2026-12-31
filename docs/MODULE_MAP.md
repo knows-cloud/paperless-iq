@@ -70,7 +70,7 @@ Lines: 1. Public: none
 
 The reviewer's decision on a proposal: the only way the backfill writes to Paperless (D-71).
 
-Lines: 247. Public: `AcceptBody`, `DecisionError`, `reject()`, `accept()`
+Lines: 248. Public: `AcceptBody`, `DecisionError`, `reject()`, `accept()`
 
 ## `backend/contracts/backfill.py`
 
@@ -664,7 +664,7 @@ Lines: 606. Public: `ReindexSinceRequest`, `make_router()`
 
 HTTP routes for auth (login, logout, current user) and PIQ user permissions.
 
-Lines: 326. Public: `LoginBody`, `PiqUserUpdate`, `make_router()`
+Lines: 329. Public: `LoginBody`, `PiqUserUpdate`, `make_router()`
 
 ## `backend/scheduler.py`
 
