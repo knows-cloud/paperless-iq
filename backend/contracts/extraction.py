@@ -6,12 +6,10 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from backend.analyzer import (
-    _parse_llm_response,  # pyright: ignore[reportPrivateUsage]  # same JSON extraction as the analysis
-    truncate_to_context_window,
-)
+from backend.analyzer import truncate_to_context_window
 from backend.contracts import fields
 from backend.contracts.terms import Answer, Term, decide
+from backend.llm_output import parse_llm_response
 from backend.protocols import LLMProvider
 
 _MAX_TOKENS = 1500
@@ -88,7 +86,7 @@ async def extract_terms(
     """
     text = truncate_to_context_window(content, max_chars, document_id)
     raw = await provider.complete(_PROMPT + text, _MAX_TOKENS, output_schema=_SCHEMA)
-    reply = _Reply.model_validate(_parse_llm_response(raw, structured_output_attempted=True))
+    reply = _Reply.model_validate(parse_llm_response(raw, structured_output_attempted=True))
     terms = decide(
         {
             fields.CONTRACT_END: reply.vertragsende,

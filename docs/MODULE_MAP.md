@@ -28,7 +28,7 @@ Lines: 33. Public: `build_analysis_prompt()`
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 600. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 567. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -88,7 +88,7 @@ Lines: 313. Public: `content_hash()`, `read_document()`, `ContractEnricher`
 
 One LLM call that reads the contract terms of one document.
 
-Lines: 104. Public: `extract_terms()`
+Lines: 102. Public: `extract_terms()`
 
 ## `backend/contracts/fields.py`
 
@@ -484,7 +484,7 @@ Lines: 91. Public: `get_machine_key()`
 
 The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
 
-Lines: 193. Public: `build_output_schema()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
+Lines: 228. Public: `build_output_schema()`, `parse_llm_response()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
 
 ## `backend/main.py`
 

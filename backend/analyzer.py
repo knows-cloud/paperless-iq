@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import logging
-import re
 from typing import Any
 
 from backend.analysis_prompt import build_analysis_prompt
 from backend.current_metadata import current_metadata_section
 from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
-from backend.llm_output import add_field_notes, build_output_schema, build_suggestion
+from backend.llm_output import add_field_notes, build_output_schema, build_suggestion, parse_llm_response
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
@@ -87,37 +85,6 @@ def truncate_to_context_window(
         return text[:max_chars]
     tail = keep * 3 // 10
     return text[: keep - tail] + _TRUNCATION_MARKER + text[len(text) - tail :]
-
-
-def _parse_llm_response(raw: str, *, structured_output_attempted: bool = False) -> dict[str, Any]:
-    """Extract a JSON object from the LLM response.
-
-    When ``structured_output_attempted`` is True and strict json.loads fails,
-    logs a warning — structured output should have guaranteed valid JSON.
-    Falls back to regex extraction in all cases.
-    """
-    raw = raw.strip()
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
-        pass
-
-    if structured_output_attempted:
-        logger.warning(
-            "Structured output was requested but LLM response is not valid JSON — "
-            "falling back to regex extraction. Response: %.200s", raw,
-        )
-
-    # Try to extract a JSON object from within markdown code fences or prose
-    match = re.search(r"\{.*\}", raw, re.DOTALL)
-    if match:
-        try:
-            return json.loads(match.group())
-        except json.JSONDecodeError:
-            pass
-
-    logger.warning("Could not parse LLM response as JSON; returning empty suggestion.")
-    return {}
 
 
 async def _apply_creation_policy(
@@ -492,7 +459,7 @@ class DocumentAnalyzer:
         )
         logger.info("LLM response for doc %d: %d chars", document_id, len(raw_response))
 
-        parsed = _parse_llm_response(raw_response, structured_output_attempted=True)
+        parsed = parse_llm_response(raw_response, structured_output_attempted=True)
 
         suggestion = build_suggestion(
             document_id=document_id,

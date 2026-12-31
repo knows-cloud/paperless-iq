@@ -27,10 +27,10 @@ from backend.analyzer import (
     DocumentAnalyzer,
     _apply_creation_policy,
     build_suggestion,
-    _parse_llm_response,
     resolve_prompt_template,
     truncate_to_context_window,
 )
+from backend.llm_output import parse_llm_response
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
 

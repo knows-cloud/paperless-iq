@@ -89,7 +89,7 @@ Key responsibilities:
 - `name_matching.py` — `normalise_name` and `resolve_to_existing`, used by the creation policy and grooming dedup (D-49)
 - `past_corrections.py` — lists the latest corrections for related documents in the prompt, never those of the analyzed document (D-51)
 - `current_metadata.py` — the prompt section with what is already on the document
-- `llm_output.py` — the output schema, its prompt texts and how a parsed answer becomes a suggestion, with confidence and checked quotes per field (D-53)
+- `llm_output.py` — the output schema, its prompt texts, the reply parser and how a parsed answer becomes a suggestion, with confidence and checked quotes per field (D-53)
 - `suggestion_feedback.py` — what an approve or reject records: per-field feedback and the acceptance rate (D-50), grooming dismissals (D-23)
 - `suggestion_rows.py` — converts between `SuggestionORM` and `MetadataSuggestion`
 - `_apply_creation_policy(suggestion, …, all_tags, all_correspondents, all_document_types)` — accepts pre-fetched entity lists as keyword args to skip redundant API calls; falls back to fetching individually if not provided

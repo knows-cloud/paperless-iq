@@ -10,12 +10,12 @@ from typing import Any, cast
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import update as sa_update
 
-from backend.analyzer import _parse_llm_response  # pyright: ignore[reportPrivateUsage]  # the one JSON reply parser
 from backend.database import AsyncSessionLocal
 from backend.discovery.prompts import (
     _REWRITE_PROMPT,  # pyright: ignore[reportPrivateUsage]  # package-internal
     _REWRITE_SCHEMA,  # pyright: ignore[reportPrivateUsage]  # package-internal
 )
+from backend.llm_output import parse_llm_response
 from backend.memory_store import MemoryStore
 from backend.models import PaperlessIQConfig
 from backend.name_matching import resolve_to_existing
@@ -77,7 +77,7 @@ async def rewrite_question(
     )
     try:
         raw = await asyncio.wait_for(provider.complete(prompt, 1000, output_schema=_REWRITE_SCHEMA), timeout=timeout)
-        reply = SelfQuery.model_validate(_parse_llm_response(raw))
+        reply = SelfQuery.model_validate(parse_llm_response(raw))
         if 0 < len(reply.search_query) <= _MAX_QUERY_CHARS:
             return reply
         logger.warning("Discovery: the rewrite reply holds no usable search query")

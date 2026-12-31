@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 from backend.models import MetadataSuggestion, iso_date
+
+logger = logging.getLogger(__name__)
 
 # Part of every analysis prompt: Ollama does not show the schema to the model.
 NOTES_INSTRUCTION = """
@@ -122,6 +126,37 @@ def build_output_schema(
         "required": ["title", "tags"],
         "additionalProperties": False,
     }
+
+
+def parse_llm_response(raw: str, *, structured_output_attempted: bool = False) -> dict[str, Any]:
+    """Extract a JSON object from the LLM response.
+
+    When ``structured_output_attempted`` is True and strict json.loads fails,
+    logs a warning — structured output should have guaranteed valid JSON.
+    Falls back to regex extraction in all cases.
+    """
+    raw = raw.strip()
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        pass
+
+    if structured_output_attempted:
+        logger.warning(
+            "Structured output was requested but LLM response is not valid JSON — "
+            "falling back to regex extraction. Response: %.200s", raw,
+        )
+
+    # Try to extract a JSON object from within markdown code fences or prose
+    match = re.search(r"\{.*\}", raw, re.DOTALL)
+    if match:
+        try:
+            return json.loads(match.group())
+        except json.JSONDecodeError:
+            pass
+
+    logger.warning("Could not parse LLM response as JSON; returning empty suggestion.")
+    return {}
 
 
 def build_suggestion(  # noqa: PLR0913, PLR0917 - one argument per provenance column
