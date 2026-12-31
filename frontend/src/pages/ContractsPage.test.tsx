@@ -41,6 +41,7 @@ const proposal = (override: Partial<ContractProposal> = {}): ContractProposal =>
   current: { Vertragsende: "2998-01-31", Vertragsstatus: "aktiv" },
   flags: [],
   status: "pending",
+  source: "backfill",
   error: null,
   decided_at: null,
   decided_by: null,
@@ -182,6 +183,22 @@ describe("ContractsPage accept", () => {
 describe("ContractsPage refusals", () => {
   const conflict = new ApiError("Changed by hand", 409, {
     code: "changed_by_hand", fields: ["Vertragsende"],
+  });
+
+  it("shows the confirmation behind a cancellation proposal", async () => {
+    vi.mocked(api.getContractProposals).mockResolvedValue(page(proposal({
+      source: "cancellation",
+      fields: {
+        Vertragsnummer: field({ value: "X-1" }),
+        Vertragsstatus: field({ value: "inaktiv", quote: "your cancellation", source_document_id: 3 }),
+      },
+    })));
+    const card = await open();
+
+    expect(card.getByText(i18n.t("contracts.review.cancellation"))).toBeTruthy();
+    expect(card.getByText("“your cancellation”")).toBeTruthy();
+    const link = card.getByRole("link", { name: "Sample letter" });
+    expect(link.getAttribute("href")).toBe("http://paperless.example.com/documents/3/details");
   });
 
   it("names the field changed in Paperless, reloads and then keeps the current value", async () => {

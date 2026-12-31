@@ -76,13 +76,13 @@ Lines: 267. Public: `DecisionBody`, `AcceptBody`, `DecisionError`, `reject()`, `
 
 One-off scan that reads the existing contract documents into ``contract_documents``
 
-Lines: 184. Public: `BackfillStatus`, `pending_count()`, `Backfill`
+Lines: 183. Public: `BackfillStatus`, `pending_count()`, `Backfill`
 
 ## `backend/contracts/enrich.py`
 
 Adds the contract fields to the suggestion of a contract-like document (D-68).
 
-Lines: 299. Public: `field_value()`, `accepts()`, `content_hash()`, `read_document()`, `ContractEnricher`
+Lines: 313. Public: `content_hash()`, `read_document()`, `ContractEnricher`
 
 ## `backend/contracts/extraction.py`
 
@@ -100,19 +100,19 @@ Lines: 50. Public: none
 
 Which contract values PIQ may overwrite: only the ones it wrote itself (D-69).
 
-Lines: 129. Public: `may_write()`, `option_label()`, `holds()`, `written()`, `record_approved()`, `replace_records()`
+Lines: 147. Public: `may_write()`, `field_value()`, `accepts()`, `option_label()`, `holds()`, `written()`, `record_approved()`, `replace_records()`
 
 ## `backend/contracts/proposals.py`
 
-The ``contract_proposals`` table: one reviewable proposal per contract (D-70).
+The ``contract_proposals`` table: one reviewable proposal per contract.
 
-Lines: 365. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `ProposalPage`, `shown()`, `current_values()`, `generate()`, `proposal_page()`
+Lines: 442. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `ProposalPage`, `shown()`, `current_values()`, `propose_cancellation()`, `generate()`, `proposal_page()`
 
 ## `backend/contracts/router.py`
 
 HTTP routes of the contracts module (D-28).
 
-Lines: 175. Public: `Decision`, `make_router()`
+Lines: 173. Public: `Decision`, `make_router()`
 
 ## `backend/contracts/selection.py`
 

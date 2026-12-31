@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.contracts import fields
 from backend.database import AsyncSessionLocal
 from backend.models import iso_date
+from backend.name_matching import same_ignoring_case
 from backend.orm_models import ContractFieldWriteORM, SuggestionORM
 from backend.settings_service import _settings_svc  # pyright: ignore[reportPrivateUsage]  # package-internal
 
@@ -34,6 +35,23 @@ def may_write(definition: Mapping[str, Any], current: str, recorded: str | None)
     if not current:
         return recorded is None
     return recorded is not None and holds(definition, current, recorded)
+
+
+def field_value(document: Mapping[str, Any], field_id: int) -> str:
+    """The document's value of a custom field as text; "" if it has none."""
+    entries: list[dict[str, Any]] = document.get("custom_fields") or []
+    for entry in entries:
+        if entry["field"] == field_id and entry["value"] is not None:
+            return str(entry["value"]).strip()
+    return ""
+
+
+def accepts(definition: Mapping[str, Any], value: str) -> bool:
+    """False for a select field without this option: approval would write an empty value."""
+    if definition["data_type"] != "select":
+        return True
+    options: list[dict[str, Any]] = definition["extra_data"].get("select_options") or []
+    return same_ignoring_case(value, [str(o.get("label", "")) for o in options]) is not None
 
 
 def option_label(definition: Mapping[str, Any], option_id: str) -> str | None:

@@ -75,10 +75,11 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-65 | Discovery's debug view comes with the answer, for Paperless admins | Scores for diagnosis go into the debug reply, not into the log; only the debug view may depend on the diagnostic `Candidate` fields. |
 | D-66 | The grooming scan flags only scored documents that clearly stand out | No score, no suggestion: never put a number in place of a missing score. |
 | D-67 | Code, not the model, decides whether a contract term is certain | A contract value needs a quote that proves it; whatever is not fully understood is `uncertain`, never the nearest option. |
-| D-68 | Contract terms go on one document per contract | Analyzing a document changes only its own suggestion. |
+| D-68 | Contract terms go on one document per contract | Analyzing a document writes to no other document. |
 | D-69 | PIQ overwrites only the contract values it wrote | Ask `ownership.may_write` with the value Paperless holds now before writing a contract field. |
 | D-70 | A backfill run proposes, one proposal per contract | A decided proposal is reopened only by a changed fingerprint, an accepted one only by another target or a new value. |
 | D-71 | Accepting a proposal is the only backfill write | Check against Paperless right before the PATCH; on any doubt write nothing. |
+| D-72 | A cancellation confirmation only proposes | A change to another document than the analyzed one is a proposal, also with auto-apply on. |
 
 ---
 
@@ -828,7 +829,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Limits:** Analyzing a newer document does not remove the values of the older one. A document without a correspondent is its own contract. `Vertragsstatus` is set from the dates and known cancellations, not from the model's answer, which can only withhold it.
 
-**Rule:** Analyzing a document changes only its own suggestion. Contract values are rated `high` and quoted only from the analyzed text (D-53).
+**Rule:** Analyzing a document writes to no other document: it changes only its own suggestion, and a cancellation confirmation adds a proposal (D-72). Contract values are rated `high` and quoted only from the analyzed text (D-53).
 
 ---
 
@@ -858,10 +859,22 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-71 · Accepting a proposal is the only backfill write
 
-**Decision:** Accept and reject name the version the reviewer saw (`updated_at`, required); a row that changed since is refused (`proposal_changed`) before anything else is read or written. `contracts.apply.accept` reads the target document again, then sends one PATCH (custom fields merged with the existing ones, plus the tag `Fristen prüfen` for fields left uncertain). What the reviewer put in `edits` is a human's value (record dropped; kept for an emptied field, as in D-69); what was accepted unchanged is recorded as PIQ's. A field that already holds the value to be written is left alone: no conflict, nothing written, nothing recorded as PIQ's. Otherwise a value that is not PIQ's to overwrite is a conflict, unless the reviewer edited the field and saw exactly that value on the proposal. A field or option Paperless does not offer, or a missing tag, refuses the whole proposal. Accept and reject share one lock with the scan (created in `make_router`): the scan reads, drafts and saves a contract, or removes rows, only between decisions.
+**Decision:** Accept and reject name the version the reviewer saw (`updated_at`, required); a row that changed since is refused (`proposal_changed`) before anything else is read or written. `contracts.apply.accept` reads the target document again, then sends one PATCH (custom fields merged with the existing ones, plus the tag `Fristen prüfen` for fields left uncertain). What the reviewer put in `edits` is a human's value (record dropped; kept for an emptied field, as in D-69); what was accepted unchanged is recorded as PIQ's. A field that already holds the value to be written is left alone: no conflict, nothing written, nothing recorded as PIQ's. Otherwise a value that is not PIQ's to overwrite is a conflict, unless the reviewer edited the field and saw exactly that value on the proposal. A field or option Paperless does not offer, or a missing tag, refuses the whole proposal. Accept, reject, the scan and a cancellation (D-72) share one lock (`proposals.deciding`): rows are read, drafted and saved, or removed, only between decisions.
 
 **Rationale:** The proposal can be weeks old, and a scan can change its target document or values while a page shows it. A half-written proposal or a silently dropped value would look reviewed. The equal-value case lets a write that succeeded but timed out be retried. Without the lock, a scan during the PATCH could store a newer draft that accept then marked as accepted, or remove the row being decided.
 
 **Limits:** Paperless has no conditional write, so a change between the check and the PATCH is lost. A proposal is not checked against today's date: an end date that has passed since the scan is written as proposed. If Paperless applied a write but answered with an error or timed out, the change gets no provenance record and no audit entry, also after a retry, which finds nothing to change: those values count as a human's. A scan before the retry treats them so too, and removes the `failed` proposal if nothing else is left to change.
 
 **Rule:** Check against Paperless right before the PATCH; on any doubt write nothing. Whatever else writes `contract_proposals` takes the same lock.
+
+---
+
+## D-72 · A cancellation confirmation only proposes
+
+**Decision:** When the analyzed document is a provider's cancellation confirmation, `ContractEnricher` calls `proposals.propose_cancellation`, which creates or updates the contract's row in `contract_proposals` (source `cancellation`) with `Vertragsstatus = inaktiv` for the target of D-68 (a passed end counts). Nothing goes into any suggestion for that document. It needs a certain cancellation, correspondent, Vertragsnummer and a target; otherwise the confirmation's own suggestion gets the tag `Fristen prüfen`. No proposal for a status a human owns (D-69), one already `inaktiv`, or a target newer than the confirmation. An open proposal for the same target keeps its other fields; one for another target is replaced by the status alone. A decided row is reopened unless it already asked for `inaktiv` on this target. A later scan keeps the status of an open cancellation row even if it no longer sees the confirmation, and reopens a decided one only for another target or a change besides what the document holds.
+
+**Rationale:** The write goes to a document nobody is looking at, so a person decides it, whatever auto-apply says. The confirmation's own contract type is often only suggested, and a scan then drops it from `contract_documents`: without the carry-over it would turn the pending `inaktiv` back into `aktiv`.
+
+**Limits:** A later scan that would fill other fields reopens a rejected proposal, `inaktiv` included. A status proposal stays open after a newer contract document arrives, until a scan or the reviewer settles it, and also after the confirmation is deleted: reject it. If creating the proposal fails, the analysis returns without contract values and only the log says so; analyze the confirmation again.
+
+**Rule:** A change to another document than the analyzed one is a proposal, also with auto-apply on.

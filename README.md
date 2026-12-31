@@ -204,6 +204,7 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 ### Contracts (optional module)
 - **Contract terms** — end date, notice period, renewal, contract number and status, filled only when the text proves them; uncertain ones stay empty and get a tag
 - **On analysis** — the terms are part of the normal suggestion for documents of the selected types
+- **Cancellations** — a provider's confirmation proposes `inaktiv` for the contract's newest document; you decide it on the Contracts page, also with auto-apply on
 - **Review of existing contracts** — a read-only run over the documents already in Paperless, then accept, edit or reject per contract on the Contracts page; values set by hand are never overwritten unasked
 - See the [Contracts guide](docs/Contracts.md)
 

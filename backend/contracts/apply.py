@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.audit_log import AuditLogService
 from backend.background import spawn
 from backend.contracts import fields, ownership, proposals
-from backend.contracts.enrich import accepts, field_value
+from backend.contracts.ownership import accepts, field_value
 from backend.custom_field_values import forget_definitions, merge_with_document_fields
 from backend.document_meta import document_meta
 from backend.indexing import schedule_reembed

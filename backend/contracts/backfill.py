@@ -82,9 +82,8 @@ async def _contract_document(
 class Backfill:
     """The one job slot of the scan."""
 
-    def __init__(self, get_config: Callable[[], PaperlessIQConfig], deciding: asyncio.Lock) -> None:
+    def __init__(self, get_config: Callable[[], PaperlessIQConfig]) -> None:
         self._get_config = get_config
-        self._deciding = deciding  # held by accept and reject; see proposals.generate
         self._task: asyncio.Task[None] | None = None
         self._cancel = False
         self.status = BackfillStatus()
@@ -145,7 +144,7 @@ class Backfill:
 
         fetch = partial(_contract_document, paperless, types=types)
         outcome = await proposals.generate(
-            definitions, fetch, today=date.today(), stopped=self._stopped, deciding=self._deciding
+            definitions, fetch, today=date.today(), stopped=self._stopped
         )
         if outcome is None:
             return "cancelled"

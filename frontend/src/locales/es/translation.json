@@ -1249,6 +1249,7 @@
   "contracts.review.accept": "Aceptar",
   "contracts.review.addsTag": "Al aceptar se añade la etiqueta «{tag}», porque un campo dudoso queda vacío.",
   "contracts.review.before": "Antes:",
+  "contracts.review.cancellation": "Propuesto por una confirmación de cancelación, enlazada y citada abajo.",
   "contracts.review.cannotKeep": "El valor actual no es una de las opciones y no se puede conservar al aceptar. Elige un valor, rechaza o vuelve a iniciar la ejecución.",
   "contracts.review.change": "Cambiar",
   "contracts.review.conflict": "Cambiado a mano en Paperless desde que se creó la propuesta: {fields}. No se ha escrito nada. Revísalo y acepta de nuevo.",
