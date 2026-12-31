@@ -201,8 +201,14 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 - **Import status** — bank import health from Prometheus metrics or a JSON document
 - **Permission-gated** — requires the `can_firefly` permission flag; every write is recorded in the audit log
 
+### Contracts (optional module)
+- **Contract terms** — end date, notice period, renewal, contract number and status, filled only when the text proves them; uncertain ones stay empty and get a tag
+- **On analysis** — the terms are part of the normal suggestion for documents of the selected types
+- **Review of existing contracts** — a read-only run over the documents already in Paperless, then accept, edit or reject per contract on the Contracts page; values set by hand are never overwritten unasked
+- See the [Contracts guide](docs/Contracts.md)
+
 ### Settings
-Settings are organised into ten tabs:
+Settings are organised into tabs:
 
 | Tab | Contents |
 |-----|----------|
@@ -216,6 +222,7 @@ Settings are organised into ten tabs:
 | **Access Control** | Per-user permission flags (including `can_groom`, `can_firefly`), NG admin sync toggle, maintenance actions (reindex, reset tracking, backfill vector metadata) |
 | **Library & Grooming** | Enable grooming, dedup thresholds, mismatch scan schedule and limits |
 | **Firefly III** | Enable module, URL and token, time zone, schedules, rule re-run, counterparty rule group, import status source, CSV data exchange |
+| **Contracts** | Enable module, document types that are contracts, setup of the custom fields and the tag |
 
 ### UI & UX
 - **Responsive mobile layout** — sidebar slides in from the left as a drawer on small screens; a backdrop overlay and auto-close on navigation

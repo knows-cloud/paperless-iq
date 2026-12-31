@@ -142,6 +142,53 @@ export interface ContractSetupStatus {
   tag_exists: boolean;
 }
 
+export interface ContractBackfillStatus {
+  state: "idle" | "running" | "done" | "failed" | "cancelled";
+  total: number;
+  done: number;
+  failed: number;
+  /** Documents that still need an LLM call. */
+  pending: number;
+  without_term: number;
+}
+
+export type ContractProposalStatus = "pending" | "accepted" | "rejected" | "failed";
+
+export interface ContractProposedField {
+  state: "value" | "uncertain" | "owned";
+  value: string | null;
+  quote: string;
+  source_document_id: number | null;
+  reason: "low_confidence" | "quote_not_found" | "not_proven" | "past_end_date" | "open_ended" | null;
+  stated: string | null;
+}
+
+export interface ContractProposal {
+  id: number;
+  document_id: number;
+  correspondent_name: string | null;
+  document_titles: Record<string, string>;
+  fields: Record<string, ContractProposedField>;
+  current: Record<string, string>;
+  flags: string[];
+  status: ContractProposalStatus;
+  error: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
+  /** The version a decision refers to; send it back unchanged. */
+  updated_at: string;
+}
+
+export interface ContractProposalPage {
+  items: ContractProposal[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+/** What the reviewer changed; ``null`` empties the field. */
+export type ContractEdits = Record<string, string | null>;
+
 export interface FireflyTestResult {
   status: "ok" | "error";
   detail?: string;
@@ -377,6 +424,8 @@ export interface UserPermissions {
   can_settings: boolean;
   can_groom: boolean;
   can_firefly: boolean;
+  /** Module switch, only in the response of ``/piq-users/me``. */
+  contracts_enabled?: boolean;
   updated_at?: string | null;
   has_piq_record?: boolean;
 }
@@ -704,6 +753,19 @@ export const api = {
     request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
   getContractSetup: () => request<ContractSetupStatus>("/contracts/setup"),
   createContractSetup: () => request<ContractSetupStatus>("/contracts/setup", { method: "POST" }),
+  getContractBackfill: () => request<ContractBackfillStatus>("/contracts/backfill"),
+  startContractBackfill: () => request<ContractBackfillStatus>("/contracts/backfill", { method: "POST" }),
+  cancelContractBackfill: () => request<ContractBackfillStatus>("/contracts/backfill/cancel", { method: "POST" }),
+  getContractProposals: (status: ContractProposalStatus | null, page: number) =>
+    request<ContractProposalPage>(`/contracts/proposals?page=${page}&page_size=20${status ? `&status=${status}` : ""}`),
+  acceptContractProposal: (id: number, updatedAt: string, edits: ContractEdits) =>
+    request<unknown>(`/contracts/proposals/${id}/accept`, {
+      method: "POST", body: JSON.stringify({ updated_at: updatedAt, edits }),
+    }),
+  rejectContractProposal: (id: number, updatedAt: string) =>
+    request<unknown>(`/contracts/proposals/${id}/reject`, {
+      method: "POST", body: JSON.stringify({ updated_at: updatedAt }),
+    }),
   enqueueSuggestion: (suggestion: MetadataSuggestionResponse) =>
     request<MetadataSuggestionResponse>("/queue", { method: "POST", body: JSON.stringify(suggestion) }),
 

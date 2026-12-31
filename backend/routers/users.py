@@ -183,6 +183,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 "can_settings": True,
                 "can_groom": grooming_enabled,
                 "can_firefly": firefly_enabled,
+                "contracts_enabled": _settings_svc.config.contracts_enabled,
             }
 
         username = getattr(request.state, "user", None)
@@ -203,6 +204,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                     "can_settings": False,
                     "can_groom": False,
                     "can_firefly": False,
+                    "contracts_enabled": _settings_svc.config.contracts_enabled,
                 }
             config = _settings_svc.config
             effective_all = row.ng_admin and config.sync_ng_admins
@@ -219,6 +221,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 "can_settings": effective_all or row.can_settings,
                 "can_groom": ((effective_all or row.can_groom) and grooming_enabled),
                 "can_firefly": ((effective_all or row.can_firefly) and firefly_enabled),
+                "contracts_enabled": config.contracts_enabled,
             }
 
 

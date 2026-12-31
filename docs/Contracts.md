@@ -40,6 +40,58 @@ Names and options are the ones used for the custom fields in Paperless-NGX.
 
 The tag for a document with an uncertain field is `Fristen prüfen`.
 
+## Reviewing the existing contracts
+
+For the documents already in Paperless, you work on the **Contracts** page. Its navigation entry
+appears while the module is on, for users who may view the queue or approve (reload the app after
+switching the module on). Without the permission to approve, the page is read-only.
+
+### 1. Set up
+
+Do the [setup](#setup): select the document types, create the fields and the tag, switch the
+module on. While it is off, the page (`#contracts`) only points to the settings.
+
+### 2. Read the existing documents (backfill)
+
+The panel **Existing documents** shows how many documents still need an LLM call. **Start
+backfill** asks you to confirm that number. While the run is going you see its progress and can
+cancel it. **The run writes nothing to Paperless.** When it ends, one proposal per contract
+appears below. [Details](#reading-existing-documents).
+
+### 3. Check a proposal
+
+Each card is one contract: correspondent, contract number and the **target document** the values
+would be written to. Per field you see the value in Paperless (as it was when the proposal was
+built), the proposed value, the quote from the text, and the source document if it is another
+one. Titles link to Paperless.
+
+- **Edit** a value in the input below it: a date for Vertragsende, the fixed options for
+  Kündigungsfrist, Verlängerung and Vertragsstatus, text for Vertragsnummer. Emptying an input
+  empties the field, and the card says so.
+- **Uncertain** fields are empty and give the reason and the quote. Fill them in, or leave them:
+  accepting then adds the tag `Fristen prüfen`, and the card says so.
+- **Set by hand** marks a value of your own. It is shown read-only; **Change** turns it into an
+  input, **Leave as it is** takes that back.
+- **No contract number** marks a proposal that stands for a single document.
+
+### 4. Accept or reject
+
+**Accept** writes the card to the target document. Only what you actually changed counts as
+[your value](#which-values-paperless-iq-may-overwrite). **Reject** discards the proposal and
+leaves Paperless untouched. Each contract is decided on its own; there is no accept-all.
+
+- **Proposal changed meanwhile** (a backfill run or another attempt to accept it updated it):
+  nothing is written. The card says so and reloads; check it and decide again.
+- **Changed by hand meanwhile:** nothing is written. The card names the fields and reloads.
+  Their inputs show the current value, or what you had entered before. Accept again to write
+  what the input shows; an input you empty now empties the field. A current value that is not
+  one of the options (for example a free-text Verlängerung) cannot be kept this way: choose an
+  option, reject, or run the backfill again, which then treats the field as yours.
+- **Write failed:** the proposal moves to the status filter **Failed**, where you can accept it
+  again.
+
+The filter shows pending proposals by default, and accepted, rejected or failed ones on request.
+
 ## What happens when a document is analyzed
 
 This applies to every analysis (manual, vision, inbox, scheduled, re-analysis) while the module
@@ -119,8 +171,8 @@ Nothing is remembered while the module is off.
 Analysis only covers documents from now on. The **backfill** reads the contract documents that
 are already in Paperless (those of the selected document types) and keeps what it read in
 `contract_documents`. At the end it creates [proposals](#proposals) per contract. **It writes
-nothing to Paperless** and creates no suggestions. There is no button for it yet; it is started
-through the API:
+nothing to Paperless** and creates no suggestions. It is started on the
+[Contracts page](#reviewing-the-existing-contracts), or through the API:
 
 | Route | Permission | What it does |
 |---|---|---|
@@ -157,7 +209,8 @@ no document states a term. A scan uses the document types selected when it start
 
 A scan that reads to the end (not cancelled, not stopped by failures) groups what was read by
 contract and keeps **one proposal per contract** for review. A scan writes nothing to Paperless;
-only [accepting](#accepting-and-rejecting) a proposal does. There is no page for it yet.
+only [accepting](#accepting-and-rejecting) a proposal does. You review them on the
+[Contracts page](#reviewing-the-existing-contracts).
 
 - Contracts, the target document and where each value comes from are the same as
   [in analysis](#what-happens-when-a-document-is-analyzed), with these differences:
@@ -197,7 +250,10 @@ correspondent name and the document titles.
 Both work on `pending` and `failed` proposals only, else 409. One proposal at a time; there is no
 accept-all.
 
-The body of accept is optional: `{"edits": {"<field name>": "value" | null}}`.
+Both take a JSON body with `updated_at`, the proposal's value from the list, unchanged. Accept
+takes `edits` too: `{"updated_at": "…", "edits": {"<field name>": "value" | null}}`. A proposal
+that changed since (every scan updates the open ones) answers 409 with `detail.code`
+`proposal_changed`: load it again.
 
 - Put **only the fields you changed** in `edits`. They count as yours: Paperless IQ will not
   overwrite them later, even if you send the proposed value. The other proposed values are
@@ -216,7 +272,8 @@ of the contract stay as they are, and so do its other custom fields.
 
 Accept answers 409 and writes nothing if
 
-- a field to be written was set by hand since the proposal was built (`detail.fields` names them).
+- a field to be written was set by hand since the proposal was built (`detail.code` is
+  `changed_by_hand`, `detail.fields` names them).
   The proposal then shows the current values: to replace one, or to keep it, put it in `edits`.
   A field that already holds the value to be written is no conflict.
 - the document is gone;

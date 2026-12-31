@@ -19,17 +19,19 @@ import ProcessingPage from "./pages/ProcessingPage";
 import LoginPage from "./pages/LoginPage";
 import LibraryPage from "./pages/LibraryPage";
 import FireflyPage from "./pages/FireflyPage";
+import ContractsPage from "./pages/ContractsPage";
 import { api, clearStoredToken } from "./api";
 import type { UserPermissions } from "./api";
 import VersionBadge from "./components/VersionBadge";
 
-type Page = "manual" | "queue" | "discovery" | "processing" | "audit" | "settings" | "library" | "firefly";
+type Page = "manual" | "queue" | "discovery" | "processing" | "audit" | "settings" | "library" | "firefly" | "contracts";
 
-const VALID_PAGES: Set<string> = new Set(["manual", "queue", "discovery", "processing", "audit", "settings", "library", "firefly"]);
+const VALID_PAGES: Set<string> = new Set(["manual", "queue", "discovery", "processing", "audit", "settings", "library", "firefly", "contracts"]);
 
 const NAV_ITEMS: Array<{ id: Page; labelKey: string; defaultIconName: string }> = [
   { id: "manual",     labelKey: "nav.analysis",   defaultIconName: "FileSearch"   },
   { id: "queue",      labelKey: "nav.queue",       defaultIconName: "ListCheck"    },
+  { id: "contracts",  labelKey: "nav.contracts",   defaultIconName: "FileDescription" },
   { id: "discovery",  labelKey: "nav.discovery",   defaultIconName: "Sparkles"     },
   { id: "processing", labelKey: "nav.processing",  defaultIconName: "Activity"     },
   { id: "audit",      labelKey: "nav.audit",       defaultIconName: "ClipboardList"},
@@ -102,7 +104,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onHashChange = () => setPage(getPageFromHash());
+    const onHashChange = () => {
+      const next = getPageFromHash();
+      setPage(next);
+      // The module may have been switched on in the settings since the permissions were loaded.
+      if (next === "contracts") api.getMyPermissions().then(setPermissions).catch(() => {});
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
@@ -149,7 +156,8 @@ export default function App() {
     if (!authRequired) return true;
     switch (id) {
       case "manual":     return perms.can_analyze;
-      case "queue":      return perms.can_view_queue || perms.can_approve;
+      case "queue":
+      case "contracts":  return perms.can_view_queue || perms.can_approve;
       case "discovery":  return perms.can_discover;
       case "processing": return perms.can_analyze || perms.can_settings;
       case "audit":      return perms.can_access;
@@ -191,7 +199,7 @@ export default function App() {
 
         {/* Nav items */}
         <Box p="xs" style={{ flex: 1 }}>
-          {NAV_ITEMS.filter(item => canViewPage(item.id)).map(item => (
+          {NAV_ITEMS.filter(item => canViewPage(item.id) && (item.id !== "contracts" || perms.contracts_enabled)).map(item => (
             <NavLink
               key={item.id}
               href={`#${item.id}`}
@@ -247,6 +255,9 @@ export default function App() {
           {page === "settings"   && canViewPage("settings")   && <SettingsPage />}
           {page === "library"    && canViewPage("library")    && <LibraryPage />}
           {page === "firefly"    && canViewPage("firefly")    && <FireflyPage />}
+          {page === "contracts"  && permissions && canViewPage("contracts") && (
+            <ContractsPage enabled={!!perms.contracts_enabled} canApprove={perms.can_approve} />
+          )}
         </Box>
       </AppShell.Main>
     </AppShell>

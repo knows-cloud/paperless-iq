@@ -129,6 +129,35 @@ async def test_get_my_permissions_open_auth_returns_all_true(app_client) -> None
     assert body["can_settings"] is True
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_get_my_permissions_reports_the_contracts_module(
+    app_client, db_engine, monkeypatch, enabled
+) -> None:
+    """The module switch is reported in open mode and for a signed-in user."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from backend.auth import create_session
+    from backend.main import _settings_svc
+
+    # /me and the access check of the middleware open their own sessions.
+    sessions = async_sessionmaker(db_engine)
+    monkeypatch.setattr("backend.routers.users.AsyncSessionLocal", sessions)
+    monkeypatch.setattr("backend.permissions.AsyncSessionLocal", sessions)
+    config = _settings_svc.config.model_copy(update={"contracts_enabled": enabled})
+    monkeypatch.setattr(_settings_svc, "_config", config)
+    assert (await app_client.get("/api/piq-users/me")).json()["contracts_enabled"] is enabled
+
+    await app_client.put("/api/piq-users/reviewer", json={
+        "can_access": True, "can_view_queue": True, "can_approve": True,
+        "can_analyze": False, "can_discover": False, "can_settings": False,
+    })
+    monkeypatch.setenv("PAPERLESS_URL", "http://paperless.example.com")
+    headers = {"Authorization": f"Bearer {create_session('reviewer')}"}
+    body = (await app_client.get("/api/piq-users/me", headers=headers)).json()
+    assert (body["can_approve"], body["contracts_enabled"]) == (True, enabled)
+
+
 # ---------------------------------------------------------------------------
 # GET /api/piq-users
 # ---------------------------------------------------------------------------

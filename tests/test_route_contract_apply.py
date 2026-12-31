@@ -87,7 +87,17 @@ def paperless(module: _Module) -> _Paperless:  # noqa: F811
 
 
 async def _accept(module: _Module, proposal: dict[str, Any], **edits: str | None) -> httpx.Response:  # noqa: F811
-    return await module.client.post(f"{URL}/{proposal['id']}/accept", json={"edits": edits})
+    body = {"updated_at": proposal["updated_at"], "edits": edits}
+    return await module.client.post(f"{URL}/{proposal['id']}/accept", json=body)
+
+
+async def _reject(module: _Module, proposal: dict[str, Any]) -> httpx.Response:  # noqa: F811
+    body = {"updated_at": proposal["updated_at"]}
+    return await module.client.post(f"{URL}/{proposal['id']}/reject", json=body)
+
+
+async def _reload(module: _Module) -> dict[str, Any]:  # noqa: F811
+    return (await _proposals(module))[0]
 
 
 async def _records() -> dict[str, str]:
@@ -117,7 +127,7 @@ async def test_accept_unchanged(module: _Module, paperless: _Paperless) -> None:
     paperless.documents[2]["tags"] = [ARCHIVE_TAG]
     proposal = (await _run(module))[2]
 
-    response = await module.client.post(f"{URL}/{proposal['id']}/accept")  # the body is optional
+    response = await _accept(module, proposal)
     assert response.json() == {"id": proposal["id"], "status": "accepted"}
     assert [document_id for document_id, _ in paperless.patches] == [2]  # not the older one
     assert paperless.held(2) == {
@@ -297,6 +307,7 @@ async def test_a_value_set_by_hand_since_is_not_overwritten(module: _Module, pap
 
     response = await _accept(module, proposal)
     assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "changed_by_hand"  # what the page keys on
     assert response.json()["detail"]["fields"] == ["Vertragsende"]
     assert paperless.patches == []
     refreshed = (await _proposals(module))[0]
@@ -304,8 +315,9 @@ async def test_a_value_set_by_hand_since_is_not_overwritten(module: _Module, pap
 
     # Now the reviewer has seen it and may replace it.
     paperless.hold(2, end="2998-07-31")
-    assert (await _accept(module, proposal, Vertragsende="2999-12-31")).status_code == 409  # changed again
-    assert (await _accept(module, proposal, Vertragsende="2999-12-31")).status_code == 200
+    again = await _accept(module, refreshed, Vertragsende="2999-12-31")
+    assert again.json()["detail"]["code"] == "changed_by_hand"  # changed again
+    assert (await _accept(module, await _reload(module), Vertragsende="2999-12-31")).status_code == 200
     assert paperless.held(2)[END] == "2999-12-31"
     assert "Vertragsende" not in await _records()
 
@@ -358,7 +370,7 @@ async def test_a_failed_write_can_be_retried(module: _Module, paperless: _Paperl
     assert await _audit() == {}
 
     paperless.patch_status, paperless.patch_applies = 200, True
-    assert (await _accept(module, proposal)).status_code == 200
+    assert (await _accept(module, failed)).status_code == 200
     assert paperless.held(2)[END] == "2999-12-31"
     accepted = (await _proposals(module))[0]
     assert (accepted["status"], accepted["error"]) == ("accepted", None)
@@ -384,7 +396,7 @@ async def test_an_accepted_proposal_returns_for_another_document(module: _Module
 async def test_a_rejected_proposal_returns_with_fewer_values(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
     _contract(paperless)
     proposal = (await _run(module))[2]
-    assert (await module.client.post(f"{URL}/{proposal['id']}/reject")).status_code == 200
+    assert (await _reject(module, proposal)).status_code == 200
     paperless.hold(2, notice="12-1")  # one value less to propose
     assert (await _run(module))[2]["status"] == "pending"
 
@@ -393,13 +405,41 @@ async def test_a_rejected_proposal_returns_with_fewer_values(module: _Module, pa
 async def test_reject(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
     _contract(paperless)
     proposal = (await _run(module))[2]
-    response = await module.client.post(f"{URL}/{proposal['id']}/reject")
+    response = await _reject(module, proposal)
     assert response.json() == {"id": proposal["id"], "status": "rejected"}
     assert await _status(module) == "rejected"
     assert paperless.patches == []
-    assert (await _accept(module, proposal)).status_code == 409
-    assert (await module.client.post(f"{URL}/{proposal['id']}/reject")).status_code == 409
-    assert (await module.client.post(f"{URL}/999/accept")).status_code == 404
+    rejected = await _reload(module)
+    assert "already rejected" in (await _accept(module, rejected)).json()["detail"]
+    assert (await _reject(module, rejected)).status_code == 409
+    assert (await _accept(module, {**rejected, "id": 999})).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_newer_target_document_is_not_written(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
+    _contract(paperless)
+    seen = (await _run(module))[2]
+    paperless.add(3, 2031, number="AB-1", end="30.06.3000")
+    await _run(module)  # the proposal now targets document 3
+
+    for response in (await _accept(module, seen), await _reject(module, seen)):
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "proposal_changed"  # what the page shows
+    assert paperless.patches == []
+    assert await _status(module) == "pending"
+
+
+@pytest.mark.asyncio
+async def test_a_hand_set_value_is_not_emptied_from_an_old_page(module: _Module, paperless: _Paperless) -> None:  # noqa: F811
+    _contract(paperless)
+    seen = (await _run(module))[2]
+    paperless.hold(2, end="2998-06-30")
+    assert (await _accept(module, seen)).status_code == 409  # stores what Paperless holds now
+
+    # The page could not reload: it still shows the field as empty.
+    response = await _accept(module, seen, Vertragsende=None)
+    assert response.json()["detail"]["code"] == "proposal_changed"
+    assert paperless.patches == []
 
 
 @pytest.mark.asyncio
@@ -415,8 +455,20 @@ async def test_reject(module: _Module, paperless: _Paperless) -> None:  # noqa: 
 async def test_invalid_edits(module: _Module, paperless: _Paperless, body: dict[str, Any]) -> None:  # noqa: F811
     _contract(paperless)
     proposal = (await _run(module))[2]
+    body = {"updated_at": proposal["updated_at"], **body}
     assert (await module.client.post(f"{URL}/{proposal['id']}/accept", json=body)).status_code == 422
     assert paperless.patches == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["accept", "reject"])
+async def test_a_decision_needs_the_version(module: _Module, paperless: _Paperless, action: str) -> None:  # noqa: F811
+    _contract(paperless)
+    url = f"{URL}/{(await _run(module))[2]['id']}/{action}"
+    assert (await module.client.post(url)).status_code == 422
+    assert (await module.client.post(url, json={})).status_code == 422
+    assert paperless.patches == []
+    assert await _status(module) == "pending"
 
 
 @pytest.mark.asyncio
@@ -442,16 +494,19 @@ async def test_permission_actor_and_module_switch(
     app.include_router(make_router(lambda: module.config, require_perm))
     get_app_state(app).paperless_client = get_app_state(module.app).paperless_client
     url = f"{URL}/{proposal['id']}/accept"
+    body = {"updated_at": proposal["updated_at"]}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         for action in ("accept", "reject"):
-            response = await client.post(f"{URL}/{proposal['id']}/{action}", headers={"x-user": "viewer"})
+            path = f"{URL}/{proposal['id']}/{action}"
+            response = await client.post(path, headers={"x-user": "viewer"}, json=body)
             assert response.status_code == 403
         assert paperless.patches == []
 
+        approver = {"x-user": "approver"}
         module.config.contracts_enabled = False
-        assert (await client.post(url, headers={"x-user": "approver"})).status_code == 404
+        assert (await client.post(url, headers=approver, json=body)).status_code == 404
         module.config.contracts_enabled = True
-        assert (await client.post(url, headers={"x-user": "approver"})).status_code == 200
+        assert (await client.post(url, headers=approver, json=body)).status_code == 200
     async with AsyncSessionLocal() as db:
         sources = {r.change_source for r in await db.scalars(select(AuditLogORM))}
         written_by = {r.source for r in await db.scalars(select(ContractFieldWriteORM))}

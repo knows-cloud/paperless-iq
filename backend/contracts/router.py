@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,13 +70,13 @@ def _add_decisions(router: APIRouter, dependencies: list[Any], deciding: asyncio
         request: Request,
         proposal_id: int,
         session: Annotated[AsyncSession, Depends(get_session)],
-        body: Annotated[apply.AcceptBody | None, Body()] = None,
+        body: apply.AcceptBody,
     ) -> Decision:
         """Write the proposal, with the reviewer's edits, to its target document."""
         with _decision_errors():
             async with deciding:
                 await _with_paperless(request, lambda p: apply.accept(
-                    session, p, proposal_id, body.edits if body else {},
+                    session, p, proposal_id, body,
                     actor=getattr(request.state, "user", None),
                     vector_store=get_app_state(request.app).vector_store,
                 ))
@@ -87,11 +87,12 @@ def _add_decisions(router: APIRouter, dependencies: list[Any], deciding: asyncio
         request: Request,
         proposal_id: int,
         session: Annotated[AsyncSession, Depends(get_session)],
+        body: apply.DecisionBody,
     ) -> Decision:
         """Discard the proposal; Paperless is not touched."""
         with _decision_errors():
             async with deciding:
-                await apply.reject(session, proposal_id, actor=getattr(request.state, "user", None))
+                await apply.reject(session, proposal_id, body, actor=getattr(request.state, "user", None))
         return Decision(id=proposal_id, status="rejected")
 
 
