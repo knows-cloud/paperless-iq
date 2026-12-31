@@ -191,6 +191,21 @@ export interface ContractProposalPage {
 /** What the reviewer changed; ``null`` empties the field. */
 export type ContractEdits = Record<string, string | null>;
 
+export interface ContractGap {
+  name: string;
+  frequency: PlanFrequency;
+  /** Median of the payments. */
+  amount: string;
+  last: string;
+}
+
+/** Recurring payments without a contract document. */
+export interface ContractGaps {
+  currency: string;
+  no_document: ContractGap[];
+  no_correspondent: ContractGap[];
+}
+
 export interface FireflyTestResult {
   status: "ok" | "error";
   detail?: string;
@@ -644,6 +659,7 @@ export const api = {
 
   testPaperlessConnection: () => request<ConnectionTestResult>("/paperless/test"),
   getFireflyInfo: () => request<FireflyInfo>("/firefly/info"),
+  getContractGaps: () => request<ContractGaps>("/firefly/contract-gaps"),
   getFireflyParsers: () => request<FireflyParser[]>("/firefly/parsers"),
   getFireflyProfiles: () => request<FireflyProfile[]>("/firefly/profiles"),
   createFireflyProfile: (name: string, parser: string) =>

@@ -27,6 +27,7 @@ from backend.models import PaperlessIQConfig
 logger = logging.getLogger(__name__)
 
 _CATEGORY_TTL = 60.0
+_PLANNING_TTL = 1800.0  # bookings change once a day; own writes update the cache in place
 
 
 def stored_token(config: PaperlessIQConfig) -> str:
@@ -153,6 +154,38 @@ class FireflyContext:
             return datetime.now(ZoneInfo(self.get_config().firefly_timezone)).date()
         except (ZoneInfoNotFoundError, ValueError):
             return datetime.now(UTC).date()
+
+    # ── Planning data ────────────────────────────────────────────────────────
+
+    async def planning_data(self, client: FireflyClient, refresh: bool = False) -> dict[str, Any]:
+        """Withdrawals of the last 25 months plus subscriptions, budgets and rules (cached 30 minutes)."""
+        today = self.today()
+        cached = self.planning_cache["data"]
+        if (not refresh and cached is not None and cached["today"] == today
+                and time.monotonic() - self.planning_cache["at"] < _PLANNING_TTL):
+            return cached
+        start = pl.window_start(today, pl.LOOKBACK_MONTHS)
+        groups = await client.list_transactions(start.isoformat(), today.isoformat(), "withdrawal")
+        bookings = pl.bookings_from_groups(groups)
+        data = {"today": today, "start": start, "bookings": bookings, "currency": pl.main_currency(bookings)}
+        await self.refresh_planning_lists(client, data)
+        self.planning_cache.update(at=time.monotonic(), data=data)
+        return data
+
+    async def refresh_planning_lists(self, client: FireflyClient, data: dict[str, Any]) -> None:
+        """Reload subscriptions, budgets and rules (fast) and recompute the streams."""
+        rules: list[dict[str, Any]] = []
+        for g in await client.list_rule_groups():
+            if (g.get("attributes") or {}).get("active", True):
+                rules += await client.list_group_rules(g["id"])
+        budget_start = pl.window_start(data["today"], pl.MAX_MONTHS)
+        data.update(
+            subscriptions=await client.list_subscriptions(),
+            budgets=await client.list_budgets(),
+            limits=await client.list_budget_limits(budget_start.isoformat(), data["today"].isoformat()),
+            rule_categories=pl.budget_rule_categories(rules),
+            streams=pl.detect_streams(data["bookings"]),
+        )
 
     # ── Categories ───────────────────────────────────────────────────────────
 

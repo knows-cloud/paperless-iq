@@ -112,7 +112,7 @@ Lines: 447. Public: `ProposedField`, `proposed_fields()`, `ContractProposal`, `P
 
 HTTP routes of the contracts module (D-28).
 
-Lines: 173. Public: `Decision`, `make_router()`
+Lines: 173. Public: `with_paperless()`, `Decision`, `make_router()`
 
 ## `backend/contracts/selection.py`
 
@@ -334,7 +334,7 @@ Lines: 422. Public: `ReviewError`, `edit_split()`, `unknown_categories()`, `chan
 
 HTTP routes of the Firefly III module (D-28).
 
-Lines: 59. Public: `make_router()`
+Lines: 61. Public: `make_router()`
 
 ## `backend/firefly/routes/__init__.py`
 
@@ -364,7 +364,13 @@ Lines: 82. Public: `register()`
 
 State and helpers shared by the Firefly route modules.
 
-Lines: 255. Public: `stored_token()`, `client_from_config()`, `JobRunner`, `bad_request()`, `bad_gateway()`, `actor()`, `busy()`, `FireflyContext`
+Lines: 288. Public: `stored_token()`, `client_from_config()`, `JobRunner`, `bad_request()`, `bad_gateway()`, `actor()`, `busy()`, `FireflyContext`
+
+## `backend/firefly/routes/contract_gaps.py`
+
+Recurring payments whose counterparty has no contract document in Paperless.
+
+Lines: 100. Public: `Gap`, `ContractGaps`, `register()`
 
 ## `backend/firefly/routes/counterparty_csv.py`
 
@@ -412,7 +418,7 @@ Lines: 82. Public: `ProfileCreate`, `UploadBody`, `register()`
 
 Planning: subscription and budget suggestions, checks and writes.
 
-Lines: 336. Public: `PlanningPreview`, `BudgetCreate`, `BudgetAmount`, `SubscriptionCreate`, `SubscriptionUpdate`, `register()`
+Lines: 304. Public: `PlanningPreview`, `BudgetCreate`, `BudgetAmount`, `SubscriptionCreate`, `SubscriptionUpdate`, `register()`
 
 ## `backend/firefly/routes/review_lists.py`
 

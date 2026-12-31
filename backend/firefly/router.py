@@ -17,6 +17,7 @@ from backend.firefly.routes import (
     automation,
     category_rules,
     connection,
+    contract_gaps,
     counterparty_csv,
     counterparty_merge,
     counterparty_rules,
@@ -51,6 +52,7 @@ def make_router(
     counterparty_csv.register(router, ctx)
     review_lists.register(router, ctx)
     planning.register(router, ctx)
+    contract_gaps.register(router, ctx)
     importer.register(router, ctx)
 
     router.scheduled_match = scheduled_match  # type: ignore[attr-defined]
