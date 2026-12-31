@@ -66,11 +66,17 @@ Contracts (optional, D-28): contract terms read from a document, certainty decid
 
 Lines: 1. Public: none
 
+## `backend/contracts/backfill.py`
+
+One-off scan that reads the existing contract documents into ``contract_documents``.
+
+Lines: 180. Public: `BackfillStatus`, `pending_count()`, `Backfill`
+
 ## `backend/contracts/enrich.py`
 
 Adds the contract fields to the suggestion of a contract-like document (D-68).
 
-Lines: 297. Public: `ContractEnricher`
+Lines: 299. Public: `content_hash()`, `read_document()`, `ContractEnricher`
 
 ## `backend/contracts/extraction.py`
 
@@ -94,7 +100,7 @@ Lines: 106. Public: `may_write()`, `written()`, `record_approved()`
 
 HTTP routes of the contracts module (D-28).
 
-Lines: 65. Public: `make_router()`
+Lines: 108. Public: `make_router()`
 
 ## `backend/contracts/selection.py`
 
@@ -112,7 +118,7 @@ Lines: 117. Public: `FieldSetup`, `SetupStatus`, `check_setup()`, `create_missin
 
 The ``contract_documents`` table: what was read from each contract-like document.
 
-Lines: 66. Public: `save()`, `stored()`, `ids_with_number()`
+Lines: 84. Public: `save()`, `stored()`, `content_hashes()`, `delete()`, `ids_with_number()`
 
 ## `backend/contracts/terms.py`
 

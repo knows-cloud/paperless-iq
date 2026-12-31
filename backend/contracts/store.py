@@ -6,6 +6,7 @@ import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -57,6 +58,23 @@ async def stored(document_id: int, *, text_hash: str) -> ContractDocument | None
         terms={name: Term(**term) for name, term in json.loads(row.extraction_json).items()},
         cancellation=row.cancellation,
     )
+
+
+async def content_hashes() -> dict[int, str | None]:
+    """``id → text hash`` of every saved document; None if an older extraction read it."""
+    row = ContractDocumentORM
+    async with AsyncSessionLocal() as db:
+        rows = await db.execute(select(row.document_id, row.text_hash, row.extraction_version))
+        return {
+            document_id: digest if version == EXTRACTION_VERSION else None
+            for document_id, digest, version in rows
+        }
+
+
+async def delete(document_id: int) -> None:
+    async with AsyncSessionLocal() as db:
+        await db.execute(sql_delete(ContractDocumentORM).where(ContractDocumentORM.document_id == document_id))
+        await db.commit()
 
 
 async def ids_with_number(number: str) -> list[int]:

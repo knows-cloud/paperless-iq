@@ -15,6 +15,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from backend.app_state import get_app_state
+from backend.contracts.backfill import Backfill, BackfillStatus, pending_count
 from backend.contracts.setup import SetupStatus, check_setup, create_missing
 from backend.models import PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
@@ -22,9 +23,7 @@ from backend.paperless_client import PaperlessNGXClient
 logger = logging.getLogger(__name__)
 
 
-async def _with_paperless(
-    request: Request, action: Callable[[PaperlessNGXClient], Awaitable[SetupStatus]]
-) -> SetupStatus:
+async def _with_paperless[T](request: Request, action: Callable[[PaperlessNGXClient], Awaitable[T]]) -> T:
     paperless = get_app_state(request.app).paperless_client
     if paperless is None:
         raise HTTPException(
@@ -33,7 +32,7 @@ async def _with_paperless(
     try:
         return await action(paperless)
     except httpx.HTTPError as exc:
-        logger.warning("Contracts setup: Paperless call failed: %r", exc)
+        logger.warning("Contracts: Paperless call failed: %r", exc)
         reason = (
             f"HTTP {exc.response.status_code}"
             if isinstance(exc, httpx.HTTPStatusError)
@@ -46,11 +45,26 @@ async def _with_paperless(
 
 
 def make_router(
-    get_config: Callable[[], PaperlessIQConfig],  # noqa: ARG001 - for the 404 gate of later routes
+    get_config: Callable[[], PaperlessIQConfig],
     require_perm: Callable[..., Any],
 ) -> APIRouter:
     router = APIRouter(prefix="/api/contracts", tags=["contracts"])
     settings_only = [Depends(require_perm("can_settings"))]
+    backfill = Backfill(get_config)
+
+    def require_enabled() -> None:
+        if not get_config().contracts_enabled:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contracts module is disabled.")
+
+    def module_route(*perms: str) -> list[Any]:
+        return [Depends(require_enabled), Depends(require_perm(*perms))]
+
+    async def backfill_status(request: Request) -> BackfillStatus:
+        current = backfill.status.model_copy()
+        if not backfill.running:  # a run counts down by itself; no need to list Paperless per poll
+            config = get_config()
+            current.pending = await _with_paperless(request, lambda p: pending_count(p, config))
+        return current
 
     @router.get("/setup", dependencies=settings_only)
     async def get_setup(request: Request) -> SetupStatus:
@@ -61,5 +75,34 @@ def make_router(
     async def post_setup(request: Request) -> SetupStatus:
         """Create what is missing in Paperless and return the new state."""
         return await _with_paperless(request, create_missing)
+
+    @router.get("/backfill", dependencies=module_route("can_view_queue", "can_approve"))
+    async def get_backfill(request: Request) -> BackfillStatus:
+        """The last or current scan and the LLM calls still to make."""
+        return await backfill_status(request)
+
+    @router.post("/backfill", dependencies=module_route("can_approve"))
+    async def post_backfill(request: Request) -> BackfillStatus:
+        """Read the existing contract documents in the background."""
+        app = get_app_state(request.app)
+        if backfill.running:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A backfill is already running.")
+        if not get_config().contract_document_type_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="No contract document types selected."
+            )
+        if app.paperless_client is None or app.providers is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Paperless NGX or the LLM provider is not configured.",
+            )
+        backfill.start(app, app.paperless_client)
+        return backfill.status.model_copy()
+
+    @router.post("/backfill/cancel", dependencies=module_route("can_approve"))
+    async def cancel_backfill(request: Request) -> BackfillStatus:
+        """Stop after the current document."""
+        backfill.cancel()
+        return await backfill_status(request)
 
     return router
