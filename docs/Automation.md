@@ -15,7 +15,7 @@ The inbox poller continuously watches your Paperless-NGX instance for documents 
 **How it works:**
 1. Every `poll_interval_seconds` (default: 10 s), the poller calls the Paperless-NGX API and fetches the documents with the inbox tag.
 2. Each one that is new or due for a retry is analysed, and a suggestion is created in the queue.
-3. If **Auto-apply** is enabled, the suggestion is applied to Paperless immediately without manual review. The inbox tag is removed from the document after successful processing.
+3. If **Auto-apply** is enabled, a suggestion that passes the [auto-apply rules](Document-Analysis.md#auto-apply) is applied to Paperless immediately without manual review; the others stay pending. The inbox tag is removed from the document after successful processing.
 
 A document counts as analysed once its suggestion is in the queue. Neither the poller nor the batch job analyses it again; you can always re-analyse it on the **Manual** page. If auto-apply then fails, the suggestion stays **pending**.
 
@@ -112,13 +112,9 @@ If the webhook is registered, document updates (metadata changes from Paperless 
 
 ## Auto-apply
 
-When **Auto-apply** is on, every suggestion produced by the inbox poller or batch job is written directly back to Paperless-NGX without any human review step. Suggestions still appear in the Queue page, but they arrive pre-approved.
-
-The exception: a suggestion that would leave the document without tags stays **pending** for you to decide. See [Auto-apply](Document-Analysis.md#auto-apply).
+When **Auto-apply** is on, a suggestion produced by the inbox poller or batch job is written directly back to Paperless-NGX without human review, if the model rated every field `high`. Everything else stays **pending** for you to decide. With **Suggestions to apply** set to all, the ratings are not checked. See [Auto-apply](Document-Analysis.md#auto-apply) for the exact rules.
 
 **Recommended approach:** start with auto-apply **off** while you tune your prompts and creation policies. Once the suggestions look consistently good for your archive, enable auto-apply for hands-off operation.
-
-**Partial automation:** you can enable auto-apply for some document types only by setting per-document-type analysis modes and using the Manual page for exceptions.
 
 ---
 

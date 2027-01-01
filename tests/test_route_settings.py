@@ -79,6 +79,17 @@ async def test_put_settings_invalid_value_returns_422(app_client) -> None:
 
 
 @pytest.mark.asyncio
+async def test_auto_apply_scope_is_confident_by_default_and_validated(app_client) -> None:
+    async with _no_persist():
+        assert (await app_client.get("/api/settings")).json()["auto_apply_scope"] == "confident"
+        resp = await app_client.put("/api/settings", json={"auto_apply_scope": "sometimes"})
+        assert resp.status_code == 422
+        resp = await app_client.put("/api/settings", json={"auto_apply_scope": "all"})
+        assert resp.status_code == 200
+        assert (await app_client.get("/api/settings")).json()["auto_apply_scope"] == "all"
+
+
+@pytest.mark.asyncio
 async def test_put_settings_invalid_does_not_change_in_memory_state(app_client) -> None:
     """A failed validation must leave in-memory settings unchanged."""
     before = (await app_client.get("/api/settings")).json()

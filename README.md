@@ -150,7 +150,7 @@ Most tools give you one knob. Paperless IQ gives you a control panel:
 - **Editable suggestions** — edit title, tags, correspondent, document type, storage path, document date, and custom fields inline before approving
 - **Keep existing tags** — merge suggested tags with a document's current tags instead of replacing them
 - **Batch actions** — approve or reject multiple suggestions at once
-- **Auto-apply mode** — opt-in bypass of the approval queue for fully automated pipelines
+- **Auto-apply mode** — opt-in: suggestions the model is sure about are written without review, the rest wait in the queue
 
 ### Discovery — Conversational Document Search
 - **RAG-powered chat** — ask natural language questions about your document archive; answers are grounded in your actual documents with inline source citations
@@ -434,7 +434,8 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `PIQ_INBOX_TAG_ID` | — | Paperless-NGX tag ID for the inbox |
-| `PIQ_AUTO_APPLY` | `false` | Skip the approval queue |
+| `PIQ_AUTO_APPLY` | `false` | Apply suggestions without review |
+| `PIQ_AUTO_APPLY_SCOPE` | `confident` | `confident`: only if every field is rated `high`; `all`: also unsure ones |
 | `PIQ_AUTOMATION_ENABLED` | `false` | Enable inbox polling and scheduled runs |
 | `PIQ_POLL_INTERVAL_SECONDS` | `10` | Inbox poll interval |
 | `PIQ_BATCH_SIZE` | `10` | Documents per group in a scheduled batch run |

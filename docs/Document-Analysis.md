@@ -30,7 +30,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 With the [contracts module](Contracts.md#what-happens-when-a-document-is-analyzed) on, one more step follows: the model's values for the five contract fields are dropped, and contract documents get them from a separate extraction.
 
-7. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on, it is applied immediately to Paperless and no manual review is needed.
+7. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on and the suggestion passes its [rules](#auto-apply), the inbox poller or batch job applies it to Paperless without manual review.
 
 ---
 
@@ -101,9 +101,18 @@ The **Queue** page lists every pending suggestion. For each document you can:
 
 ## Auto-apply
 
-When **Auto-apply** is enabled (Settings → Automation), the approval queue is bypassed — suggestions are applied to Paperless immediately after analysis. The queue still records them for audit purposes but they arrive pre-approved.
+When **Auto-apply** is enabled (Settings → Automation), the inbox poller, the batch job and retries of failed analyses apply suggestions to Paperless right after analysis. The queue still records them for audit purposes, and they arrive pre-approved. Analyses you start on the **Manual** page are never auto-applied.
 
-Auto-apply never removes all tags. A suggestion stays **pending** in the queue if it has no tags (the contracts module's `Fristen prüfen` alone does not count), or if none of its tags can be found or created in Paperless when it is written. The log says why. You can still approve it by hand, also with an empty tag list, which then removes all tags.
+**Suggestions to apply** decides which ones:
+
+- **Only if the model is sure of every field** (default): every field with a value (title, tags, correspondent, document type, storage path, document date and each custom field) must be rated `high`. One field rated lower, or not rated, keeps the whole suggestion **pending**; nothing is written in part. Contract fields added by the contracts module count as `high`.
+- **All, even unsure ones:** the ratings are not checked.
+
+With either choice, a suggestion stays **pending** if it has no tags (the contracts module's `Fristen prüfen` alone does not count), if it carries transcribed document text, or if none of its tags can be found or created in Paperless when it is written. The log says why. You can still approve it by hand, also with an empty tag list, which then removes all tags.
+
+Custom fields that the model left empty are removed from a suggestion before it is auto-applied, so the document keeps the values it has. A suggestion that waits in the queue keeps them, and approving it by hand clears those fields.
+
+The rating is the model's own judgement: `high` does not guarantee a correct value.
 
 Use auto-apply only after validating analysis quality on a sample of your documents. A mistake with auto-apply on can update metadata on many documents before you notice.
 

@@ -27,6 +27,7 @@ const SERVER = {
   paperless_public_url: "https://public.example.com",
   paperless_iq_internal_url: "https://internal.example.com",
   auto_apply: true,
+  auto_apply_scope: "all",
   automation_enabled: true,
   batch_size: 10,
   schedule_cron: "0 3 * * *",
@@ -87,6 +88,7 @@ describe("SettingsPage save merge", () => {
     // Switches are left out: a mounted but inactive one is sent as "on" (known app bug).
     expect(sent).toMatchObject({
       a_setting_without_any_input: "keep me",
+      auto_apply_scope: "all",
       batch_size: 10,
       schedule_cron: "0 3 * * *",
       paperless_public_url: "https://public.example.com",
@@ -110,6 +112,19 @@ describe("SettingsPage save merge", () => {
       batch_size: 25,
       schedule_cron: null,
     });
+  });
+
+  it("saves the auto-apply scope chosen in the select", async () => {
+    await loadPage();
+    openTab("automation");
+    const select = screen.getByLabelText<HTMLInputElement>(i18n.t("automation.autoApplyScope.label"), {
+      selector: "input",
+    });
+    select.focus();
+    fireEvent.click(select);
+    fireEvent.click(await screen.findByText(i18n.t("automation.autoApplyScope.confident")));
+
+    expect((await save()).auto_apply_scope).toBe("confident");
   });
 
   it("keeps an edit after switching to another tab", async () => {

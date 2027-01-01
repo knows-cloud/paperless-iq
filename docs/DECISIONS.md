@@ -83,6 +83,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-73 | A failed analysis is an error, auto-apply never empties the tags | No usable reply or no entity lists: raise, store nothing. An automated write never sends `tags: []`. |
 | D-74 | Automation records the outcome of each analysis and retries failures | A tracking row says nothing about an analysis; `analysis_status` does. Select documents only in `analysis_state.py`. |
 | D-75 | The model fills custom fields, it never invents them | Keep only names Paperless has. Approval never creates a custom field named like a built-in one. |
+| D-76 | Auto-apply writes only what the model is sure of | All of a suggestion or nothing. By default every valued field is rated `high`; automation never writes an empty custom field. |
 
 ---
 
@@ -921,3 +922,15 @@ A `failed` document can be retried by hand: one attempt each through the poller'
 **Limits:** A user can still rename a row in the queue to create a field of any other name. An existing field with a built-in name works as everywhere. If the definitions cannot be read, an existing field called `created` is not seen, and its date can become the document date.
 
 **Rule:** Keep only custom field names Paperless has. Approval never creates a custom field named like a built-in field.
+
+---
+
+## D-76 · Auto-apply writes only what the model is sure of
+
+**Decision:** `auto_apply_scope` is `confident` (default, also for existing installations) or `all`. With `confident`, `auto_apply.reason_to_wait` lets a suggestion through only if every field with a value (title, tags, correspondent, document type, storage path, created, each `cf:<name>`) is rated `high` in `confidence_json`; a missing rating is not `high` (D-53). One doubtful field keeps the whole suggestion `pending`. With either scope it waits without tags (D-73) or with transcribed document text, and empty custom fields are removed before an applied suggestion is queued. A waiting one keeps them. The contracts enricher rates its values `high`, because they passed its certainty gate (D-68). Bulk approve (D-54) is unchanged.
+
+**Rationale:** A correspondent rated `low` was written like one rated `high`, and an empty custom field cleared a value a person had set. A partly written suggestion would leave the rest without a card in the queue. Transcribed text has no rating.
+
+**Limits:** The rating is the model's own judgement and is not calibrated. A document date rescued from an invented field (D-75) is unrated, so it waits.
+
+**Rule:** An automated write is all of a suggestion or nothing. New conditions for waiting go into `reason_to_wait`, which names fields and never values. Code that adds a value to a suggestion rates it, or the suggestion waits.

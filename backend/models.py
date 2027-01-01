@@ -220,6 +220,8 @@ class PaperlessIQConfig(BaseModel):
     # Automation
     inbox_tag_id: int | None = None
     auto_apply: bool = False
+    # "confident": only suggestions rated "high" in every field are applied (D-76).
+    auto_apply_scope: Literal["confident", "all"] = "confident"
     poll_interval_seconds: int = 10
     batch_size: int = 10
     schedule_cron: str | None = None

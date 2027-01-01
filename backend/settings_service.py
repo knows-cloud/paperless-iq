@@ -130,6 +130,7 @@ _ENV_MAP: dict[str, tuple[str, type]] = {
     "storage_path_creation_policy": ("PIQ_STORAGE_PATH_CREATION_POLICY", str),
     "inbox_tag_id":                ("PIQ_INBOX_TAG_ID", int),
     "auto_apply":                  ("PIQ_AUTO_APPLY", bool),
+    "auto_apply_scope":            ("PIQ_AUTO_APPLY_SCOPE", str),
     "poll_interval_seconds":       ("PIQ_POLL_INTERVAL_SECONDS", int),
     "batch_size":                  ("PIQ_BATCH_SIZE", int),
     "schedule_cron":               ("PIQ_SCHEDULE_CRON", str),
