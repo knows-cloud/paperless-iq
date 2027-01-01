@@ -78,8 +78,8 @@ def _table_names(db_path) -> set[str]:
         con.close()
 
 
-# Head of the migration chain (001 → … → 016).
-_HEAD_REVISION = "016"
+# Head of the migration chain (001 → … → 017).
+_HEAD_REVISION = "017"
 
 
 def test_fresh_db_migrates_to_head(temp_db):
@@ -136,7 +136,7 @@ def test_empty_alembic_version_is_restamped(temp_db):
     assert _current_revision(temp_db) == _HEAD_REVISION
 
 
-@pytest.mark.parametrize("revision", ["010", "011", "012", "013", "014", "015", "016"])
+@pytest.mark.parametrize("revision", ["010", "011", "012", "013", "014", "015", "016", "017"])
 def test_unstamped_schema_still_gets_the_newer_columns(temp_db, revision):
     _run_migrations()
     _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), revision))

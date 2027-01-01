@@ -13,7 +13,7 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.analysis_state import record_success
+from backend.analysis_state import record_success, retry_claimed
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService, creation_policy_map
 from backend.audit_log import AuditLogService
@@ -105,6 +105,17 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
             )
 
     return fetch_inbox_docs, submit_for_analysis
+
+
+async def retry_failed_documents(app: FastAPI, doc_ids: list[int]) -> None:
+    """Retry documents reserved by ``claim_failed``, one after another."""
+    for doc_id in doc_ids:
+        try:
+            async with AsyncSessionLocal() as session:
+                _, submit_for_analysis = _make_analysis_callbacks(app, session, "Manual retry")
+                await retry_claimed(session, doc_id, submit_for_analysis)
+        except Exception:
+            logger.exception("Manual retry of document %d could not be recorded.", doc_id)
 
 
 async def _automation_loop(app: FastAPI, poll_interval: int) -> None:

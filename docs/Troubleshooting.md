@@ -98,6 +98,16 @@ A correct build with `rerank-local` is approximately **1.7 GB**.
 
 ---
 
+## A document is listed under "Failed analyses"
+
+Automation gave up on it after 5 attempts (see [Retries](Automation.md#retries)).
+
+1. Read the error in the list; the log has the full message.
+2. Fix the cause: provider unreachable or credentials expired (check Settings → AI Provider), Paperless not answering, or a reply the model could not format (try another model on the **Manual** page). See [Document Analysis](Document-Analysis.md).
+3. Click **Try again** on the Processing page, or **Try all again** after an outage.
+
+---
+
 ## Pending re-embeds aren't flushing (daily / manual mode)
 
 **Symptom:** the Processing page shows a count of pending re-embeds that isn't decreasing.

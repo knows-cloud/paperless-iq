@@ -250,7 +250,7 @@ export default function App() {
           {page === "manual"     && canViewPage("manual")     && <ManualPage />}
           {page === "queue"      && canViewPage("queue")      && <QueuePage />}
           {page === "discovery"  && canViewPage("discovery")  && <DiscoveryPage isAdmin={perms.ng_admin} />}
-          {page === "processing" && canViewPage("processing") && <ProcessingPage />}
+          {page === "processing" && canViewPage("processing") && <ProcessingPage canAnalyze={perms.can_analyze} />}
           {page === "audit"      && canViewPage("audit")      && <AuditPage />}
           {page === "settings"   && canViewPage("settings")   && <SettingsPage />}
           {page === "library"    && canViewPage("library")    && <LibraryPage />}

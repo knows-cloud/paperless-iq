@@ -437,7 +437,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 | `PIQ_AUTO_APPLY` | `false` | Skip the approval queue |
 | `PIQ_AUTOMATION_ENABLED` | `false` | Enable inbox polling and scheduled runs |
 | `PIQ_POLL_INTERVAL_SECONDS` | `10` | Inbox poll interval |
-| `PIQ_BATCH_SIZE` | `10` | Documents per scheduled batch |
+| `PIQ_BATCH_SIZE` | `10` | Documents per group in a scheduled batch run |
 | `PIQ_SCHEDULE_CRON` | — | Cron expression for batch runs |
 | `PIQ_AUDIT_RETENTION_DAYS` | `90` | Days before audit entries are pruned |
 

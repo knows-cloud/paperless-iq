@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, 
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
+from backend.analysis_state import record_manual_success
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService
 from backend.audit_log import AuditLogService
@@ -145,6 +146,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
                 queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
                 enqueued = await queue_svc.enqueue(suggestion)
                 suggestion = enqueued  # use the enqueued version (has DB-assigned fields)
+                await record_manual_success(session, body.document_id)
         except Exception:
             logger.warning("Failed to auto-enqueue suggestion for doc %d", body.document_id, exc_info=True)
 
@@ -232,6 +234,7 @@ def make_router(require_perm: Callable[..., Any], app: FastAPI) -> APIRouter:
                     original_ocr_content=result.original_ocr_content,
                     page_count=result.page_count,
                 )
+                await record_manual_success(session, body.document_id)
         except Exception:
             logger.warning(
                 "Failed to enqueue vision suggestion for doc %d", body.document_id, exc_info=True
