@@ -20,6 +20,12 @@ entity_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 CACHE_TTL = 60.0  # seconds
 
 
+# A new custom field of such a name would take the value meant for the built-in field.
+_BUILT_IN_NAMES = frozenset({
+    "title", "tags", "correspondent", "document type", "storage path", "created", "date / created", "content",
+})
+
+
 def _definitions_key(pc: PaperlessNGXClient) -> str:
     return f"{pc.base_url}:custom_fields_defs"
 
@@ -108,7 +114,7 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
     """Convert a {name: value} dict to Paperless NGX [{field: id, value: val}] format.
 
     When create_missing is True, creates custom field definitions that don't exist yet.
-    New fields are created as 'string' type by default.
+    New fields are created as 'string' type by default, never with the name of a built-in field.
 
     ``sent`` receives ``{name: value}`` for every name in the result (``None``: sent as
     null); a skipped name is not in it.
@@ -198,7 +204,7 @@ async def resolve_custom_fields(  # noqa: C901, PLR0912 - moved unchanged from a
             if sent is not None:
                 sent[name] = value
 
-        elif create_missing:
+        elif create_missing and name.strip().casefold().replace("_", " ") not in _BUILT_IN_NAMES:
             try:
                 created = await pc.create_entity(
                     "custom_fields", {"name": name, "data_type": "string"}

@@ -57,7 +57,8 @@ class _Paperless:
             )
         if self.down and path in ("/api/tags/", "/api/correspondents/", "/api/document_types/"):
             return httpx.Response(500)
-        results = [{"id": 1, "name": "Archive"}] if path == "/api/tags/" else []
+        names = {"/api/tags/": "Archive", "/api/custom_fields/": "Total"}
+        results = [{"id": 1, "name": names[path]}] if path in names else []
         return httpx.Response(200, json={"next": None, "results": results})
 
 

@@ -168,6 +168,53 @@ def parse_llm_response(raw: str, *, structured_output_attempted: bool = False) -
     return {}
 
 
+_DATE_FIELD_NAMES = ("created", "date / created")
+
+
+def keep_existing_custom_fields(parsed: object, definitions: list[dict[str, Any]]) -> Any:
+    """Drop the custom fields Paperless does not have and spell the others as it does.
+
+    A dropped "created" or "Date / Created" with a valid date becomes the document date,
+    unrated, unless the reply already has a valid one. A reply or ``custom_fields`` of the
+    wrong type passes through for D-73 to judge.
+    """
+    if not isinstance(parsed, dict) or not isinstance(custom := parsed.get("custom_fields"), dict):
+        return parsed
+    names = {cf["name"] for cf in definitions}
+    folded = {name.strip().casefold(): name for name in names}
+
+    def spelling(name: str) -> str | None:
+        return name if name in names else folded.get(name.strip().casefold())
+
+    kept: dict[str, Any] = {}
+    date = None
+    for name, value in custom.items():
+        if (existing := spelling(name)) is not None:
+            # Of two spellings of one field, an empty value must not clear the other one.
+            if value not in (None, "") or existing not in kept:
+                kept[existing] = value
+            continue
+        if name.strip().casefold() in _DATE_FIELD_NAMES:
+            date = iso_date(value) or date
+        logger.warning("Dropping custom field %r: Paperless has no field of that name.", name)
+
+    rescued = date if not iso_date(parsed.get("created")) else None
+    cleaned = parsed | {"custom_fields": kept}
+    if rescued:
+        cleaned["created"] = rescued
+    if isinstance(notes := parsed.get("field_notes"), list):
+        renamed: list[object] = []
+        for note in notes:
+            field = note.get("field") if isinstance(note, dict) else None
+            if rescued and field == "created":
+                continue  # it rated the value that was replaced
+            if isinstance(field, str) and field.startswith("cf:") and (existing := spelling(field[3:])):
+                note = note | {"field": f"cf:{existing}"}  # noqa: PLW2901 - the note as stored
+            renamed.append(note)
+        cleaned["field_notes"] = renamed
+    return cleaned
+
+
 def require_usable_reply(parsed: object) -> None:
     """Raise AnalysisError unless the parsed reply is an object with a value for some field.
 
