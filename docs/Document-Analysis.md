@@ -22,7 +22,7 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field, and for each field how sure it is (`high`, `medium`, `low`) and a short quote from the document. A quote that is not in the document text is discarded. The confidence is the model's own estimate, not a checked one. Both are stored with the suggestion and returned by the queue API (`confidence_json`, `evidence_json`), and the Queue page shows them.
 
-   The analysis **fails** if the reply is not a JSON object, has no value for any field or has a field of the wrong type, and if the tags, correspondents or document types cannot be read from Paperless. A failed analysis stores no suggestion and writes nothing; a re-analysis keeps the old suggestion.
+   The analysis **fails** if the reply is not a JSON object, has no value for any field or has a field of the wrong type, and if the tags, correspondents or document types cannot be read from Paperless. A failed analysis stores no suggestion and writes nothing; a re-analysis keeps the old suggestion. Automation [tries again](Automation.md#retries).
 
 6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 

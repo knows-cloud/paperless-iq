@@ -24,6 +24,12 @@ Assembly of the analysis prompt.
 
 Lines: 33. Public: `build_analysis_prompt()`
 
+## `backend/analysis_state.py`
+
+Which inbox documents are analyzed next, and what a run leaves behind (D-74).
+
+Lines: 166. Public: `due_documents()`, `analyze_document()`, `record_success()`
+
 ## `backend/analyzer.py`
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
@@ -166,7 +172,7 @@ Lines: 49. Public: `Base`, `get_session()`
 
 Programmatic Alembic migration runner used at application startup.
 
-Lines: 179. Public: `run_migrations()`
+Lines: 183. Public: `run_migrations()`
 
 ## `backend/default_prompt.py`
 
@@ -472,7 +478,7 @@ Lines: 67. Public: `compute_cohort_percentiles()`, `cohort_outliers()`, `cohort_
 
 Inbox monitor and automation scheduler for Paperless IQ.
 
-Lines: 173. Public: `InboxMonitor`, `Scheduler`
+Lines: 110. Public: `InboxMonitor`, `Scheduler`
 
 ## `backend/indexing.py`
 
@@ -532,7 +538,7 @@ Lines: 219. Public: `Priority`, `OllamaQueue`
 
 SQLAlchemy ORM models for Paperless IQ.
 
-Lines: 489. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `ContractFieldWriteORM`, `ContractProposalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
+Lines: 498. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `ContractFieldWriteORM`, `ContractProposalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
 
 ## `backend/paperless_client.py`
 
@@ -682,7 +688,7 @@ Lines: 329. Public: `LoginBody`, `PiqUserUpdate`, `make_router()`
 
 Background loops and cron jobs; started by the lifespan in ``main.py`` (D-02).
 
-Lines: 402. Public: none
+Lines: 411. Public: none
 
 ## `backend/settings_service.py`
 

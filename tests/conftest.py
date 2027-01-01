@@ -54,7 +54,7 @@ def _isolate_process_state():
     Without this a ``PUT /api/settings`` stays in ``backend.main._settings_svc``
     and the outcome of later tests depends on the order they run in.
     """
-    from backend import custom_field_values, keystore
+    from backend import analysis_state, custom_field_values, keystore
     from backend.contracts import proposals
     from backend.main import _settings_svc, app
 
@@ -63,7 +63,10 @@ def _isolate_process_state():
     entity_cache = dict(custom_field_values.entity_cache)
     machine_key = keystore._CACHE
     proposals.deciding = asyncio.Lock()  # a contended lock stays bound to its test's loop
+    running = set(analysis_state._running)
     yield
+    analysis_state._running.clear()
+    analysis_state._running.update(running)
     _settings_svc._config = config
     app.state._state.clear()
     app.state._state.update(app_state)

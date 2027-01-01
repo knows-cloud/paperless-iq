@@ -121,6 +121,15 @@ class DocumentTrackingORM(Base):
         DateTime(timezone=True), nullable=True
     )
     embedding_stored: Mapped[bool] = mapped_column(default=False)
+    # Outcome of the automated analysis; values and transitions: analysis_state.py.
+    analysis_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    analysis_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    next_analysis_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_analysis_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
     # Set when a re-embed is deferred (embed_refresh_mode != "immediate").
     # Cleared on successful re-embed. NULL = not dirty / immediate mode.
     reembed_dirty_since: Mapped[datetime | None] = mapped_column(

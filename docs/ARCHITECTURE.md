@@ -57,9 +57,10 @@ Each module exposes `make_router(require_perm)` (`documents.py` also takes the a
 
 ### `backend/scheduler.py`
 All background loops; `lifespan()` creates the tasks.
-- `_automation_loop(app, poll_interval)` — the **inbox poller** (continuous; processes every inbox-tagged document each poll)
+- `_automation_loop(app, poll_interval)` — the **inbox poller** (continuous; processes every due inbox-tagged document each poll)
 - `_cron_loop(name, get_expr, run_job)` — generic **cron-driven** loop (croniter); re-reads its expression each tick so settings changes apply without a restart (D-02). Drives `_run_scheduler_batch` (`schedule_cron`), `_run_scheduled_grooming_scan` (`grooming_scan_cron`, incremental) and the Firefly jobs
 - `_make_analysis_callbacks(app, session, label)` — the per-document analyse→enqueue→(auto-approve) closures shared by the poller and the batch job; `auto_apply.py` says which suggestions wait for a human instead (D-73)
+- `analysis_state.py` — which inbox documents `InboxMonitor` and `Scheduler` (`inbox_monitor.py`) analyze, and the outcome and retries it records in `document_tracking` (D-74)
 - `_daily_reembed_loop`, `_content_drift_loop`, `_embed_health_monitor`, `_audit_cleanup_loop`
 - `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 
@@ -159,7 +160,7 @@ SQLAlchemy 2 ORM declarations. Core tables (the `firefly_*` tables are described
 | `contract_field_writes` | Per document and contract field the value PIQ wrote last, with time and source (D-69) |
 | `contract_proposals` | One proposal per contract, from the backfill or a cancellation confirmation: target document, fields, current values, status, source, fingerprint (D-70, D-72) |
 | `audit_log` | Field-level change history |
-| `document_tracking` | Documents seen by the inbox monitor (first seen, last analyzed, `reembed_dirty_since` (pending deferred re-embed), `last_embedded_at` (vector last refreshed; drives content-drift reindex), `last_tag_ids_json` (tag IDs embedded last time; drives tag-drift reindex)) |
+| `document_tracking` | Documents seen by automation or indexing (first seen, last analyzed, `analysis_status` / `analysis_attempts` / `next_analysis_at` / `last_analysis_error` (D-74), `reembed_dirty_since` (pending deferred re-embed), `last_embedded_at` (vector last refreshed; drives content-drift reindex), `last_tag_ids_json` (tag IDs embedded last time; drives tag-drift reindex)) |
 | `settings` | Single-row JSON blob for `PaperlessIQConfig` |
 | `conversation_sessions` | Discovery chat sessions (verbatim turns + rolling summary) |
 | `user_memories` | Long-term memory facts |

@@ -345,7 +345,7 @@ documents.
 | Inbox tag | `inbox_tag_id` | `null` | The tag that marks "needs processing." Documents with it are picked up; suggestions exclude already-tagged (reviewed) docs. |
 | Auto-apply | `auto_apply` | `false` | When on, every suggestion the poller/scheduler produces is **approved automatically and immediately** — only a suggestion that would leave the document without tags waits for a human — and entities allowed by the creation policies are created in Paperless at that moment (audited as `change_source=automation`). Off = suggestions wait in the queue for human approval, and nothing is created until you approve. |
 | Poll interval (s) | `poll_interval_seconds` | `10` | How often the **inbox poller** checks for new documents. **Minimum 1** (validator-enforced). |
-| Batch size | `batch_size` | `10` | Documents processed per **scheduled** batch run. **Minimum 1** (validator-enforced). |
+| Batch size | `batch_size` | `10` | Group size of a **scheduled** batch run, which processes all due documents. **Minimum 1** (validator-enforced). |
 | Schedule (cron) | `schedule_cron` | `null` | Cron expression for **scheduled batch analysis** (separate from the always-on inbox poller). A real cron schedule (croniter) — e.g. `0 2 * * *` = 2 AM daily. Empty/null disables it. **Invalid expressions are rejected on save** (422). Edits apply within ~30s, no restart. |
 
 ---

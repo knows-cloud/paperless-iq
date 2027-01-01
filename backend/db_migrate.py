@@ -54,7 +54,7 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def _revision_from_009(inspector: Inspector, tables: set[str]) -> str:
+def _revision_from_009(inspector: Inspector, tables: set[str]) -> str:  # noqa: PLR0911 — one per revision
     """The revision of a database that has everything up to 009."""
     if "suggestion_feedback" not in tables:
         return "009"
@@ -67,7 +67,10 @@ def _revision_from_009(inspector: Inspector, tables: set[str]) -> str:
         return "012"
     if "contract_field_writes" not in tables:
         return "013"
-    return "015" if "contract_proposals" in tables else "014"
+    if "contract_proposals" not in tables:
+        return "014"
+    tracking = {c["name"] for c in inspector.get_columns("document_tracking")}
+    return "016" if "analysis_status" in tracking else "015"
 
 
 def _run_migrations_sync() -> None:
@@ -112,6 +115,7 @@ def _run_migrations_sync() -> None:
                 #   013 — contract_documents
                 #   014 — contract_field_writes
                 #   015 — contract_proposals
+                #   016 — document_tracking.analysis_status and the other analysis columns
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables

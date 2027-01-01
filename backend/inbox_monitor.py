@@ -1,7 +1,7 @@
 """Inbox monitor and automation scheduler for Paperless IQ.
 
 InboxMonitor polls Paperless NGX for documents bearing the configured
-Inbox_Tag and submits new (unseen) documents for analysis.
+Inbox_Tag and submits the documents that are due for analysis.
 
 Scheduler runs batch analysis at a configured cron interval.
 """
@@ -11,13 +11,11 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable, Coroutine
-from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.orm_models import DocumentTrackingORM
+from backend.analysis_state import Submit, analyze_document, due_documents
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +27,7 @@ class _InboxConsumer:
         self,
         session: AsyncSession,
         fetch_inbox_docs: Callable[[], Coroutine[Any, Any, list[int]]],
-        submit_for_analysis: Callable[[int], Coroutine[Any, Any, Any]],
+        submit_for_analysis: Submit,
     ) -> None:
         self._session = session
         self._fetch_inbox_docs = fetch_inbox_docs
@@ -37,69 +35,39 @@ class _InboxConsumer:
 
 
 class InboxMonitor(_InboxConsumer):
-    """Polls Paperless NGX for inbox-tagged documents and deduplicates submissions.
+    """Polls Paperless NGX for inbox-tagged documents.
 
-    The monitor tracks which documents have been seen in the local DB.
-    New documents are submitted to the provided analysis callback exactly once.
+    ``analysis_state`` decides which of them are due and records the outcome.
     """
 
     async def poll(self) -> list[int]:
-        """Poll for new inbox documents and submit unseen ones for analysis.
+        """Poll for inbox documents and submit the new ones and the due retries.
 
         Returns:
-            List of document IDs that were newly submitted.
+            List of document IDs that were submitted.
         """
         inbox_doc_ids = await self._fetch_inbox_docs()
         if not inbox_doc_ids:
             return []
 
-        # Find which ones we've already seen
-        stmt = select(DocumentTrackingORM.document_id).where(
-            DocumentTrackingORM.document_id.in_(inbox_doc_ids)
-        )
-        result = await self._session.execute(stmt)
-        seen_ids = {row[0] for row in result.all()}
-
-        new_ids = [did for did in inbox_doc_ids if did not in seen_ids]
-
         submitted: list[int] = []
-        now = datetime.now(UTC)
-
-        for doc_id in new_ids:
-            # Record as seen BEFORE submitting to prevent duplicates
-            tracking = DocumentTrackingORM(
-                document_id=doc_id,
-                first_seen_at=now,
-            )
-            self._session.add(tracking)
-            await self._session.commit()
-
-            await self._submit(doc_id)
-            submitted.append(doc_id)
-            logger.info("Submitted document %d for analysis.", doc_id)
-
+        for doc_id in await due_documents(self._session, inbox_doc_ids, include_seen=False):
+            if await analyze_document(self._session, doc_id, self._submit, include_seen=False):
+                submitted.append(doc_id)
         return submitted
-
-    async def mark_analyzed(self, document_id: int) -> None:
-        """Mark a document as analyzed after successful analysis."""
-        row = await self._session.get(DocumentTrackingORM, document_id)
-        if row:
-            row.last_analyzed_at = datetime.now(UTC)
-            await self._session.commit()
 
 
 class Scheduler(_InboxConsumer):
     """Batch analysis scheduler.
 
-    Fetches all unanalyzed inbox documents and submits them in batches
-    of the configured batch_size.
+    Submits all due inbox documents in batches of the configured batch_size.
     """
 
     def __init__(
         self,
         session: AsyncSession,
         fetch_inbox_docs: Callable[[], Coroutine[Any, Any, list[int]]],
-        submit_for_analysis: Callable[[int], Coroutine[Any, Any, Any]],
+        submit_for_analysis: Submit,
         batch_size: int = 10,
     ) -> None:
         super().__init__(session, fetch_inbox_docs, submit_for_analysis)
@@ -108,9 +76,6 @@ class Scheduler(_InboxConsumer):
     async def run_batch(self) -> list[list[int]]:
         """Run a scheduled batch analysis.
 
-        Fetches all inbox documents, filters out already-analyzed ones,
-        and processes them in batches of batch_size.
-
         Returns:
             List of batches, where each batch is a list of document IDs processed.
         """
@@ -118,48 +83,20 @@ class Scheduler(_InboxConsumer):
         if not inbox_doc_ids:
             return []
 
-        # Find already-analyzed documents
-        stmt = select(DocumentTrackingORM).where(
-            DocumentTrackingORM.document_id.in_(inbox_doc_ids)
-        )
-        result = await self._session.execute(stmt)
-        tracked = {row.document_id: row for row in result.scalars().all()}
-
-        # Filter to unanalyzed only
-        unanalyzed = [
-            did for did in inbox_doc_ids
-            if did not in tracked or tracked[did].last_analyzed_at is None
-        ]
-
-        if not unanalyzed:
-            logger.info("Scheduled run: no unanalyzed documents found.")
+        due = await due_documents(self._session, inbox_doc_ids, include_seen=True)
+        if not due:
+            logger.info("Scheduled run: no documents to analyze.")
             return []
 
-        # Process in batches
         batches: list[list[int]] = []
-        num_batches = math.ceil(len(unanalyzed) / self._batch_size)
-        now = datetime.now(UTC)
+        num_batches = math.ceil(len(due) / self._batch_size)
 
         for i in range(num_batches):
-            batch = unanalyzed[i * self._batch_size : (i + 1) * self._batch_size]
-            for doc_id in batch:
-                # Ensure tracking record exists
-                if doc_id not in tracked:
-                    tracking = DocumentTrackingORM(
-                        document_id=doc_id,
-                        first_seen_at=now,
-                    )
-                    self._session.add(tracking)
-                    await self._session.commit()
-
-                await self._submit(doc_id)
-
-                # Mark as analyzed
-                row = await self._session.get(DocumentTrackingORM, doc_id)
-                if row:
-                    row.last_analyzed_at = datetime.now(UTC)
-                    await self._session.commit()
-
+            batch = [
+                doc_id
+                for doc_id in due[i * self._batch_size : (i + 1) * self._batch_size]
+                if await analyze_document(self._session, doc_id, self._submit, include_seen=True)
+            ]
             batches.append(batch)
             logger.info(
                 "Scheduled batch %d/%d: processed %d documents.",
@@ -168,6 +105,6 @@ class Scheduler(_InboxConsumer):
 
         logger.info(
             "Scheduled run complete: %d documents in %d batches.",
-            len(unanalyzed), num_batches,
+            sum(len(batch) for batch in batches), num_batches,
         )
         return batches
