@@ -21,6 +21,9 @@ from backend.vectors.chunking import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, 
 
 logger = logging.getLogger(__name__)
 
+# Date filter keys → Chroma operator on ``created_ts``.
+_RANGE_OPERATORS = {"created_ts_gte": "$gte", "created_ts_lte": "$lte"}
+
 
 class ChromaVectorStore(_EmbeddingBackedStore):
     """Local persistent vector store backed by ChromaDB with chunked embeddings.
@@ -206,14 +209,18 @@ class ChromaVectorStore(_EmbeddingBackedStore):
     ) -> list[Candidate]:
         """Nearest chunks, scored ``1 - cosine_distance / 2``.
 
-        Chroma can filter on the scalar ``correspondent`` / ``document_type``
-        fields but not on tag ids (they live in ``tag_ids_json``, a JSON
-        string), so ``exclude_tag_id`` is applied after the search. The other filter keys
-        (``tag_ids``, ``created_ts_gte`` / ``created_ts_lte``) are ignored.
+        Chroma can filter on the scalar ``correspondent``, ``document_type`` and
+        ``created_ts`` fields (``created_ts_gte`` / ``created_ts_lte``; a chunk
+        without a date never matches), but not on tag ids (they live in
+        ``tag_ids_json``, a JSON string): the filter key ``tag_ids`` is ignored,
+        and ``exclude_tag_id`` is applied after the search.
         """
         clauses: list[dict[str, Any]] = []
         if entity_filter:
-            clauses = [{k: v} for k, v in self.applied_filters(entity_filter).items()]
+            clauses = [
+                {"created_ts": {_RANGE_OPERATORS[k]: v}} if k in _RANGE_OPERATORS else {k: v}
+                for k, v in self.applied_filters(entity_filter).items()
+            ]
         if exclude_doc_id is not None:
             clauses.append({"document_id": {"$ne": exclude_doc_id}})
         # Chroma wants exactly one condition per dict; several need ``$and``.
@@ -267,7 +274,8 @@ class ChromaVectorStore(_EmbeddingBackedStore):
 
 
     def applied_filters(self, entity_filter: dict[str, Any]) -> dict[str, Any]:
-        return {k: v for k, v in entity_filter.items() if k in ("correspondent", "document_type")}
+        scalar = ("correspondent", "document_type")
+        return {k: v for k, v in entity_filter.items() if k in scalar or k in _RANGE_OPERATORS}
 
     async def count(self) -> int:
         """Return the number of chunks in the store."""

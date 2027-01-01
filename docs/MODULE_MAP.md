@@ -754,7 +754,7 @@ Lines: 75. Public: `BedrockKnowledgeBaseStore`
 
 Local ChromaDB vector store.
 
-Lines: 369. Public: `ChromaVectorStore`
+Lines: 377. Public: `ChromaVectorStore`
 
 ## `backend/vectors/chunking.py`
 
