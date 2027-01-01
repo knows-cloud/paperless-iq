@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import unicodedata
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -38,6 +39,13 @@ class AnalysisError(Exception):
     The message is shown to users: it never contains the LLM reply or document text.
     """
 
+
+def select_option_labels(definition: Mapping[str, Any]) -> list[str]:
+    """The option labels of a select field definition, in the order of Paperless."""
+    options: list[dict[str, Any]] = (definition.get("extra_data") or {}).get("select_options", [])
+    return [option["label"] for option in options if option.get("label")]
+
+
 def build_output_schema(
     include_content: bool = False,
     custom_field_defs: list[dict[str, Any]] | None = None,
@@ -56,13 +64,7 @@ def build_output_schema(
             data_type = cf.get("data_type", "")
 
             if data_type == "select":
-                options = (cf.get("extra_data") or {}).get("select_options", [])
-
-                option_labels = [
-                    option["label"]
-                    for option in options
-                    if option.get("label")
-                ]
+                option_labels = select_option_labels(cf)
 
                 cf_properties[field_name] = {
                     "type": ["string", "null"],

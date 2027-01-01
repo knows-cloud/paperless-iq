@@ -117,6 +117,8 @@ In **Settings → Prompts & Fields**, you can give the LLM explicit instructions
 - `Storage Path`: "Use format `invoices/YYYY/MM-correspondent-title`"
 - Custom field `Contract End Date`: "Extract the contract termination date, not the signing date. Format as YYYY-MM-DD."
 
+The options of select custom fields are passed to the LLM automatically, written as in Paperless and never translated into the target language. You don't need to repeat them; an instruction is only useful to explain when to choose which, e.g. "`Yearly` also for contracts that renew every 12 months".
+
 These instructions are part of every analysis prompt. A `Date / Created` instruction must keep the format `YYYY-MM-DD`, otherwise the date is dropped. Per-document-type prompt templates let you go further — different instructions for invoices vs. contracts vs. letters.
 
 ---

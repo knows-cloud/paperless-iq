@@ -21,7 +21,8 @@ def build_analysis_prompt(
         f"IMPORTANT: All output values (title, tags, correspondent, document_type, "
         f"storage_path, custom field values) MUST be in {lang}. "
         f"Use {lang} language for all metadata values. "
-        f"Do NOT use English unless the original value is a proper noun or brand name."
+        f"Do NOT use English unless the original value is a proper noun or brand name. "
+        f"Options of select fields are the exception: copy them exactly as written, never translate them."
         if lang
         else ""
     )

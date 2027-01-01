@@ -72,6 +72,13 @@ def test_content_placeholder_receives_context_and_document_in_the_same_order() -
     assert prompt.endswith("CONTEXT\n\nDocument content:\nTEXT {x} Tail")
 
 
+def test_select_options_are_exempt_from_the_target_language() -> None:
+    rule = "Options of select fields are the exception: copy them exactly as written, never translate them."
+
+    assert rule in build_analysis_prompt("Head", "TEXT", "", "", "German")
+    assert rule not in build_analysis_prompt("Head", "TEXT", "", "", None)
+
+
 def test_truncation_keeps_head_and_tail_within_the_limit() -> None:
     text = "a" * 5000 + "b" * 5000
 

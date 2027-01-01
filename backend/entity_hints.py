@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import select
 
 from backend.database import AsyncSessionLocal
+from backend.llm_output import select_option_labels
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import EntityDescriptionORM
 from backend.similar_examples import one_line
@@ -107,8 +108,17 @@ def available_section(
     if storage_paths:
         lines.append(f"  Storage paths: {', '.join(storage_paths)}")
     if custom_field_defs:
-        cf_parts = [f"{cf['name']} ({cf['data_type']})" for cf in custom_field_defs]
+        cf_parts: list[str] = []
+        copy_rule = False
+        for cf in custom_field_defs:
+            kind = cf["data_type"]
+            if kind == "select" and (labels := select_option_labels(cf)):
+                kind += ", one of: " + " | ".join(f'"{label}"' for label in labels)
+                copy_rule = True
+            cf_parts.append(f"{cf['name']} ({kind})")
         lines.append(f"  Custom fields: {', '.join(cf_parts)}")
+        if copy_rule:
+            lines.append("  For a select field, copy one option exactly as written; leave the field out if none fits.")
     return "Available:\n" + "\n".join(lines) if lines else ""
 
 

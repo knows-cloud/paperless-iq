@@ -12,7 +12,7 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from backend.analyzer import DocumentAnalyzer
-from backend.entity_hints import EntityHints
+from backend.entity_hints import EntityHints, available_section
 from backend.models import MetadataSuggestion, PaperlessIQConfig
 from backend.orm_models import EntityDescriptionORM
 from backend.paperless_client import PaperlessNGXClient
@@ -21,6 +21,7 @@ from backend.vectors import QdrantVectorStore
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
 _LONG = "Policies, premium notices and claims. " * 10
+_COPY_RULE = "For a select field, copy one option exactly as written; leave the field out if none fits."
 _LISTS = {
     "/api/tags/": ["Inbox", "Insurance", "Club", "Hidden"],
     "/api/correspondents/": ["Example Insurance", "Example Bank"],
@@ -44,7 +45,14 @@ class _Provider:
         return json.dumps(self.answer)
 
 
+def _select(name: str, *labels: str | None) -> dict[str, Any]:
+    options = [{"id": f"id-{i}", "label": label} for i, label in enumerate(labels)]
+    return {"id": 1, "name": name, "data_type": "select", "extra_data": {"select_options": options}}
+
+
 def _paperless(request: httpx.Request) -> httpx.Response:
+    if request.url.path == "/api/custom_fields/":
+        return httpx.Response(200, json={"results": [_select("Interval", "Monthly", "Yearly")]})
     if request.url.path == "/api/documents/7/":
         # The excluded tag "Hidden" (4) is already on the document.
         return httpx.Response(200, json={"id": 7, "content": "annual insurance contract", "tags": [4]})
@@ -112,7 +120,9 @@ async def test_descriptions_are_listed_and_excluded_entities_are_not_offered() -
         "    - Club\n"
         '  Correspondents (text after "—" describes an entry and is not part of its name):\n'
         f"    - Example Insurance — {_LONG[:120].rstrip()}\n"
-        "  Document types: Invoice, Contract"
+        "  Document types: Invoice, Contract\n"
+        '  Custom fields: Interval (select, one of: "Monthly" | "Yearly")\n'
+        f"  {_COPY_RULE}"
     )
     # Current state is not an offer: leaving it out would remove the tag on approval.
     assert "Tags: Hidden" in provider.prompt.split("Current metadata")[1]
@@ -141,7 +151,58 @@ async def test_disabled_grooming_leaves_the_lists_as_they_were() -> None:
     assert _available(provider.prompt) == (
         "  Tags: Inbox, Insurance, Club, Hidden\n"
         "  Correspondents: Example Insurance, Example Bank\n"
-        "  Document types: Invoice, Contract"
+        "  Document types: Invoice, Contract\n"
+        '  Custom fields: Interval (select, one of: "Monthly" | "Yearly")\n'
+        f"  {_COPY_RULE}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_model_is_told_the_options_of_select_fields() -> None:
+    provider = _Provider()
+
+    await _analyze(provider)
+
+    assert 'Custom fields: Interval (select, one of: "Monthly" | "Yearly")' in _available(provider.prompt)
+
+
+def _custom_fields_section(*definitions: dict[str, Any]) -> str:
+    hints = {kind: EntityHints() for kind in ("tag", "correspondent", "document_type")}
+    return available_section(hints, ([], [], []), [], definitions)
+
+
+def test_options_are_listed_in_order_and_as_written_in_paperless() -> None:
+    labels = [f"Option {i}" for i in range(40, 0, -1)] + [" Every 2 Years "]
+    quoted = " | ".join(f'"{label}"' for label in labels)
+
+    assert _custom_fields_section(_select("Interval", *labels)) == (
+        f"Available:\n  Custom fields: Interval (select, one of: {quoted})\n  {_COPY_RULE}"
+    )
+
+
+def test_options_without_a_label_are_left_out() -> None:
+    section = _custom_fields_section(_select("Interval", "Monthly", None, "", "Yearly"))
+
+    assert '(select, one of: "Monthly" | "Yearly")' in section
+
+
+@pytest.mark.parametrize(
+    "extra_data", [None, {}, {"select_options": []}, {"select_options": [{"id": "a", "label": None}]}]
+)
+def test_a_select_field_without_options_has_no_list_and_no_copy_rule(extra_data: dict[str, Any] | None) -> None:
+    field = {"name": "Interval", "data_type": "select", "extra_data": extra_data}
+
+    assert _custom_fields_section(field) == "Available:\n  Custom fields: Interval (select)"
+
+
+def test_other_field_types_are_unchanged_and_the_copy_rule_appears_once() -> None:
+    amount = {"name": "Amount", "data_type": "monetary", "extra_data": {"default_currency": "EUR"}}
+
+    assert _custom_fields_section(amount) == "Available:\n  Custom fields: Amount (monetary)"
+    assert _custom_fields_section(amount, _select("Interval", "Yearly"), _select("State", "Open")) == (
+        "Available:\n"
+        '  Custom fields: Amount (monetary), Interval (select, one of: "Yearly"), State (select, one of: "Open")\n'
+        f"  {_COPY_RULE}"
     )
 
 
