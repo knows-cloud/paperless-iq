@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from typing import Annotated, Any
-from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -24,15 +23,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app_state import get_app_state
 from backend.database import AsyncSessionLocal, get_session
-from backend.discovery.citations import label_passages, resolve_citations
+from backend.discovery.citations import label_passages, public_deeplink, resolve_citations
 from backend.discovery.context import cap_per_document, fill_token_budget
 from backend.discovery.debug import debug_info
+from backend.discovery.filters import resolve_filters
 from backend.discovery.prompts import _DISCOVERY_DEFAULT_SYSTEM_PROMPT  # pyright: ignore[reportPrivateUsage]  # package-internal
 from backend.discovery.service import (
     _extract_memories_from_session,  # pyright: ignore[reportPrivateUsage]  # package-internal
     rewrite_question,
-    search_filter,
 )
+from backend.discovery.sessions import VERBATIM_WINDOW, StoredSession, save_turn
 from backend.eval.cases import CASES_FILE, CasesFileFullError, EvalCase, HistoryTurn, append_case
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
 from backend.permissions import is_admin
@@ -45,8 +45,6 @@ from backend.vectors import Candidate, SearchTrace
 
 logger = logging.getLogger(__name__)
 
-# How many recent turns to keep verbatim before compressing older ones.
-_DISCOVER_VERBATIM_WINDOW = 8
 _FIRST_QUESTION_TIMEOUT = 30  # seconds for the filter call of a first question (D-56)
 
 class DiscoverBody(BaseModel):
@@ -68,7 +66,7 @@ class FeedbackBody(BaseModel):
 
     question: str = Field(min_length=1, max_length=4000)
     expected_doc_ids: list[PositiveInt] = Field(min_length=1, max_length=20)
-    history: list[HistoryTurn] = Field([], max_length=_DISCOVER_VERBATIM_WINDOW)
+    history: list[HistoryTurn] = Field([], max_length=VERBATIM_WINDOW)
 
 
 class MemoryUpdateBody(BaseModel):
@@ -273,7 +271,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         else:
             # Phase 1 fallback: inline history from request body
             history = [
-                h for h in body.history[-_DISCOVER_VERBATIM_WINDOW:]
+                h for h in body.history[-VERBATIM_WINDOW:]
                 if h.get("role") in ("user", "assistant") and h.get("content", "").strip()
             ]
 
@@ -291,7 +289,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 timeout = min(timeout or _FIRST_QUESTION_TIMEOUT, _FIRST_QUESTION_TIMEOUT)
             rewrite = await rewrite_question(utility, body.question, history, stored_summary, timeout)
             search_question = rewrite.search_query
-            filters = await search_filter(rewrite, get_app_state(request.app).paperless_client)
+            paperless = get_app_state(request.app).paperless_client
+            filters = (await resolve_filters(rewrite, paperless)).entity_filter()
             if filters:  # the values are the user's data
                 logger.info("Discovery: filtering by %s", ", ".join(filters))
 
@@ -350,23 +349,11 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                 **debug,
             }
 
-        # Determine the public base URL for browser-facing deeplinks.
-        # PAPERLESS_URL is the internal Docker network address; paperless_public_url is what
-        # the user's browser can actually reach.
-        internal_base = os.getenv("PAPERLESS_URL", "").rstrip("/")
-        public_base = (config.paperless_public_url or "").rstrip("/")
-
-        def _public_deeplink(url: str) -> str:
-            """Rewrite an internal deeplink to use the public base URL."""
-            if public_base and internal_base and url.startswith(internal_base):
-                return public_base + url[len(internal_base):]
-            return url
-
         # The model reads at most three chunks per document, widened by their neighbours, up to
         # the token budget (D-61). The sources hold exactly the passages it reads (D-62).
         hits = cap_per_document(chunks)
         passages = fill_token_budget(await vs.with_neighbours(hits), hits, config.discovery_context_tokens)
-        context, sources = label_passages(passages, _public_deeplink)
+        context, sources = label_passages(passages, partial(public_deeplink, public_url=config.paperless_public_url))
         logger.info("Discovery: %d passages of %d documents in the context", len(passages), len(sources))
 
         lang = (config.target_language or "").strip()
@@ -417,68 +404,8 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
 
         answer = resolve_citations(answer, sources)
 
-        # ── Persist session ──────────────────────────────────────────────────────
-        # Auto-create a session ID on the first turn so memory extraction works
-        # even when the frontend didn't explicitly create a session upfront.
-        if session_id is None:
-            session_id = str(uuid4())
-
-        if session_id is not None:  # pyright: ignore[reportUnnecessaryComparison]  # runtime guard kept
-            new_turns: list[dict[str, str]] = [
-                *stored_turns,
-                {"role": "user", "content": body.question},
-                {"role": "assistant", "content": answer},
-            ]
-            new_summary = stored_summary
-
-            # When the verbatim window overflows, compress the oldest turns.
-            if len(new_turns) > _DISCOVER_VERBATIM_WINDOW:
-                to_compress = new_turns[:-_DISCOVER_VERBATIM_WINDOW]
-                new_turns   = new_turns[-_DISCOVER_VERBATIM_WINDOW:]
-                try:
-                    compress_parts: list[str] = []
-                    if stored_summary:
-                        compress_parts.append(f"[Prior summary]: {stored_summary}")
-                    compress_parts.append("\n".join(
-                        f"{'User' if t['role'] == 'user' else 'Assistant'}: {t['content'][:500]}"
-                        for t in to_compress
-                    ))
-                    summarize_prompt = (
-                        "Summarize this conversation excerpt in 4-6 concise sentences. "
-                        "Focus on what was asked, which documents were referenced, and any "
-                        "key facts established (names, dates, amounts, contract terms). "
-                        "Output ONLY the summary.\n\n"
-                        + "\n\n".join(compress_parts)
-                        + "\n\nSummary:"
-                    )
-                    new_summary = (await provider.complete(summarize_prompt, 300)).strip() or stored_summary
-                    logger.info("Discovery: compressed %d turns into summary", len(to_compress))
-                except Exception:
-                    logger.warning("Discovery: summarisation failed, keeping old summary", exc_info=True)
-                    new_summary = stored_summary
-
-            try:
-                async with AsyncSessionLocal() as db:
-                    existing = await db.get(ConversationSessionORM, session_id)
-                    if existing:
-                        await db.execute(
-                            sa_update(ConversationSessionORM)
-                            .where(ConversationSessionORM.id == session_id)
-                            .values(
-                                turns=new_turns,
-                                summary=new_summary,
-                                updated_at=datetime.now(UTC),
-                            )
-                        )
-                    else:
-                        db.add(ConversationSessionORM(
-                            id=session_id,
-                            turns=new_turns,
-                            summary=new_summary,
-                        ))
-                    await db.commit()
-            except Exception:
-                logger.warning("Discovery: failed to persist session %s", session_id, exc_info=True)
+        stored = StoredSession(session_id, stored_turns, stored_summary)
+        session_id = await save_turn(stored, body.question, answer, provider)
 
         return {
             "answer": answer,

@@ -190,7 +190,7 @@ Lines: 1. Public: none
 
 Passage labels of the Discovery context and the citations of the answer (D-62).
 
-Lines: 94. Public: `Passage`, `Source`, `label_passages()`, `resolve_citations()`
+Lines: 108. Public: `Passage`, `Source`, `public_deeplink()`, `label_passages()`, `resolve_citations()`
 
 ## `backend/discovery/context.py`
 
@@ -204,6 +204,12 @@ The admin's debug view of one Discovery search (D-65).
 
 Lines: 42. Public: `debug_info()`
 
+## `backend/discovery/filters.py`
+
+The filters a Discovery question asks for, resolved against Paperless (D-57).
+
+Lines: 105. Public: `ResolvedFilters`, `resolve_filters()`
+
 ## `backend/discovery/prompts.py`
 
 Prompts of Discovery.
@@ -214,13 +220,19 @@ Lines: 63. Public: none
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 523. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 450. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 
 Discovery business logic, independent of the HTTP routes.
 
-Lines: 233. Public: `SelfQuery`, `rewrite_question()`, `search_filter()`
+Lines: 191. Public: `SelfQuery`, `rewrite_question()`
+
+## `backend/discovery/sessions.py`
+
+Storing the turns of a Discovery conversation.
+
+Lines: 97. Public: `StoredSession`, `save_turn()`
 
 ## `backend/document_meta.py`
 

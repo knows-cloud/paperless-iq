@@ -44,6 +44,7 @@ def session_factory(db_engine, monkeypatch):
     """The route stores sessions through ``AsyncSessionLocal``; point it at the test database."""
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr("backend.discovery.router.AsyncSessionLocal", factory)
+    monkeypatch.setattr("backend.discovery.sessions.AsyncSessionLocal", factory)
     return factory
 
 

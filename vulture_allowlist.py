@@ -26,6 +26,10 @@ _.written_at  # contract_field_writes: kept for tracing a write
 _.last_analyzed_at  # document_tracking: read by migration 016 and for tracing
 _.last_analysis_error  # document_tracking: kept for diagnosing a failed analysis
 
+# ResolvedFilters: kept for the Discovery list mode; until then only tests read them.
+_.unmatched
+_.entities_unavailable
+
 # Dataclass field filled from the vector payload; tests read it.
 _.tag_ids_json
 
