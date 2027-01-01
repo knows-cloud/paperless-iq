@@ -567,11 +567,11 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 ## D-44 · The suggestion eval analyzes through the application's service, blind and read-only
 
-**Decision:** `python -m backend.eval suggestions` runs `ManualAnalysisService` on documents without the inbox tag. Its Paperless client returns only ID and OCR text for a document and refuses every request but `GET`. A wrapper around the vector store passes the document's own ID as `exclude_doc_id` to `query_similar_metadata`.
+**Decision:** `python -m backend.eval suggestions` runs `ManualAnalysisService` on documents without the inbox tag. Its Paperless client returns only ID and OCR text for a document and refuses every request but `GET`. A wrapper around the vector store passes the document's own ID as `exclude_doc_id` to `query_similar_metadata`. Per confidence level (D-53) it counts right, wrong and "no reference" (the document has no value) values; the tag list is one value. How many documents auto-apply would write comes from `auto_apply.reason_to_wait` on the unchanged suggestion (D-76).
 
 **Rationale:** The current metadata of a curated document is the expected answer. If it reaches the prompt, directly or because the indexed document is its own nearest neighbour, the figures measure copying.
 
-**Rule:** The client hands out an allow list of document keys. Add a key only if a new, not yet reviewed document would have it too. Never copy analysis logic into `backend/eval/`.
+**Rule:** The client hands out an allow list of document keys. Add a key only if a new, not yet reviewed document would have it too. Never copy analysis or auto-apply logic into `backend/eval/`.
 
 ---
 
@@ -675,7 +675,7 @@ A date the model put into an invented custom field can fill a missing `created` 
 
 **Rationale:** One list instead of an object per field keeps the schema within Anthropic's limits on optional parameters and union types. Listed last, the notes are written after the values they judge. The instruction is also in the prompt text because Ollama does not show the schema to the model. The analysis gets a larger output budget: a reply cut off inside the notes would lose the whole suggestion.
 
-**Not done:** Confidence is the model's own judgement and is not verified; a dropped quote does not lower it. A quote that occurs in the document need not support the value.
+**Not done:** Confidence is the model's own judgement and is not verified at analysis time; `python -m backend.eval suggestions` measures how often each level is right (D-44), and nothing adjusts the rating from that. A dropped quote does not lower it. A quote that occurs in the document need not support the value.
 
 **Rule:** Never store a quote that is not in the document text. Treat a field without a confidence as not assessed, never as `high`.
 
@@ -931,6 +931,6 @@ A `failed` document can be retried by hand: one attempt each through the poller'
 
 **Rationale:** A correspondent rated `low` was written like one rated `high`, and an empty custom field cleared a value a person had set. A partly written suggestion would leave the rest without a card in the queue. Transcribed text has no rating.
 
-**Limits:** The rating is the model's own judgement and is not calibrated. A document date rescued from an invented field (D-75) is unrated, so it waits.
+**Limits:** The rating is the model's own judgement and is not calibrated (measure it with the suggestion eval, D-44). A document date rescued from an invented field (D-75) is unrated, so it waits.
 
 **Rule:** An automated write is all of a suggestion or nothing. New conditions for waiting go into `reason_to_wait`, which names fields and never values. Code that adds a value to a suggestion rates it, or the suggestion waits.

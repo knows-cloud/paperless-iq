@@ -185,6 +185,18 @@ The table on stdout shows document IDs, figures and the **names of your custom f
 | `earlier corrections used` | Documents whose prompt listed earlier corrections. 0 means the run says nothing about their effect |
 | `similar search failed`, `errors` | A failed analysis counts as a miss. Either of the two makes the exit code 1 |
 
+### Can `high` be trusted?
+
+Below the metrics, the table shows how often the model was right at each confidence level (`high`, `medium`, `low`, `unrated`), over all values and per field. Read it before you turn on [auto-apply](#auto-apply).
+
+- A cell `9/10 +2` means: 10 suggested values could be checked and 9 were right; 2 more were suggested where the document has no value. Those are neither right nor wrong (**no reference**). `share correct` is 9/10 as a number.
+- Correspondent, document type, storage path, custom fields and tags are scored, compared as in the metrics above. **Tags count as one value**, as they have one rating and are written as one list: right only if the suggested set is exactly the document's set, without the inbox tag.
+- Title and date are not scored, although the `confident` rule checks their rating too. A failed analysis counts in no level.
+- `pass the confident rule`: analysed documents that auto-apply would write with `auto_apply_scope = confident`, whatever your settings are now.
+- `no scored value wrong`: of those, the documents without a wrong value. Their values without a reference, titles and dates are unchecked, so this is an upper bound for "written correctly".
+
+Limits: the run is blind, while in the inbox the model also sees the metadata a document already has. The contracts module and Vision mode are not part of it. With few values in a cell the share says little, so raise `--n`. The JSON file has the same figures under `confidence` and `confident_gate`, and `ratings` and `passes_gate` per case.
+
 Check stderr for warnings: if Paperless does not return its entity lists or the LLM answer cannot be read, the scores are too low although `errors` is 0.
 
 The LLM's answers vary between runs, so compare differences over enough documents.
