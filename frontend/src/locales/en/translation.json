@@ -391,6 +391,8 @@
   "aiProvider.search.qdrantSparseLanguage.auto": "Automatic (from the output language)",
   "aiProvider.search.qdrantSparseLanguage.label": "Keyword search language",
   "aiProvider.search.qdrantSparseLanguage.tip": "Stop words and word stemming of the keyword (BM25) half of hybrid search. Choose the language of your documents. Automatic uses the output language and falls back to English.",
+  "aiProvider.search.questionAnalysis.description": "Discovery: one additional short call to the Utility model per new conversation, so that e.g. a sender or a year in the first question already filters the search.",
+  "aiProvider.search.questionAnalysis.label": "Read search filters from the first question",
   "aiProvider.search.title": "Similarity Search Tuning",
   "aiProvider.search.overfetch.label": "Overfetch Multiplier",
   "aiProvider.search.overfetch.tip": "Candidate chunks fetched = top_n × this. Higher values improve recall at the cost of more post-processing.",

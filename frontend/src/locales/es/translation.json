@@ -391,6 +391,8 @@
   "aiProvider.search.qdrantSparseLanguage.auto": "Automático (según el idioma de salida)",
   "aiProvider.search.qdrantSparseLanguage.label": "Idioma de la búsqueda por palabras clave",
   "aiProvider.search.qdrantSparseLanguage.tip": "Palabras vacías y lematización de la parte de palabras clave (BM25) de la búsqueda híbrida. Elija el idioma de sus documentos. El modo automático usa el idioma de salida y, si no, el inglés.",
+  "aiProvider.search.questionAnalysis.description": "Discovery: una breve llamada adicional al modelo auxiliar por cada conversación nueva, para que p. ej. un remitente o un año filtre la búsqueda ya en la primera pregunta.",
+  "aiProvider.search.questionAnalysis.label": "Leer filtros de búsqueda de la primera pregunta",
   "aiProvider.search.title": "Ajuste de búsqueda por similitud",
   "aiProvider.search.overfetch.label": "Multiplicador de sobreextracción",
   "aiProvider.search.overfetch.tip": "Chunks candidatos = top_n × este valor. Mayor = mejor recall.",

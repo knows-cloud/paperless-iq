@@ -391,6 +391,8 @@
   "aiProvider.search.qdrantSparseLanguage.auto": "Automatique (selon la langue de sortie)",
   "aiProvider.search.qdrantSparseLanguage.label": "Langue de la recherche par mots-clés",
   "aiProvider.search.qdrantSparseLanguage.tip": "Mots vides et racinisation de la partie mots-clés (BM25) de la recherche hybride. Choisissez la langue de vos documents. Le mode automatique utilise la langue de sortie, sinon l'anglais.",
+  "aiProvider.search.questionAnalysis.description": "Discovery : un court appel supplémentaire au modèle utilitaire par nouvelle conversation, pour que p. ex. un expéditeur ou une année filtre la recherche dès la première question.",
+  "aiProvider.search.questionAnalysis.label": "Lire les filtres de recherche dans la première question",
   "aiProvider.search.title": "Réglage de la recherche par similarité",
   "aiProvider.search.overfetch.label": "Multiplicateur de surextraction",
   "aiProvider.search.overfetch.tip": "Chunks candidats = top_n × cette valeur. Plus élevé = meilleur rappel.",

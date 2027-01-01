@@ -391,6 +391,8 @@
   "aiProvider.search.qdrantSparseLanguage.auto": "Automatisch (aus der Ausgabesprache)",
   "aiProvider.search.qdrantSparseLanguage.label": "Sprache der Stichwortsuche",
   "aiProvider.search.qdrantSparseLanguage.tip": "Stoppwörter und Wortstammbildung der Stichwortsuche (BM25) der Hybridsuche. Wählen Sie die Sprache Ihrer Dokumente. Automatisch nutzt die Ausgabesprache, sonst Englisch.",
+  "aiProvider.search.questionAnalysis.description": "Discovery: ein zusätzlicher kurzer Aufruf des Hilfsmodells pro neuer Unterhaltung, damit z. B. ein Absender oder ein Jahr schon in der ersten Frage die Suche filtert.",
+  "aiProvider.search.questionAnalysis.label": "Suchfilter aus der ersten Frage lesen",
   "aiProvider.search.title": "Ähnlichkeitssuche-Einstellungen",
   "aiProvider.search.overfetch.label": "Overfetch-Multiplikator",
   "aiProvider.search.overfetch.tip": "Kandidaten-Chunks = top_n × dieser Wert. Höher = besserer Recall bei mehr Nachverarbeitung.",

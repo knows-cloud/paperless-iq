@@ -63,7 +63,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-53 | Confidence and evidence per suggested field | Store a quote only if it is in the document text; a missing confidence is not `high`. |
 | D-54 | Bulk approve in the queue | By default only what is rated `high` in every field and destroys nothing unrated. |
 | D-55 | The analysis prompt has a fixed order | Stable parts first, document text last; the format comes from the output schema. |
-| D-56 | Follow-up questions are always rewritten before retrieval | With history: one utility-model call, then search and memories use its query. Without: no call. |
+| D-56 | Follow-up questions are always rewritten before retrieval | With history: one utility-model call, then search and memories use its query. Without: the call (if switched on) only supplies filters. |
 | D-57 | Self-query filters rank first and never empty the result | Filtered hits first, unfiltered fill-up; unresolved names are dropped. |
 | D-58 | The BM25 language follows the documents | Get it from `sparse_language(config)`; a change of the effective value asks for a re-index. |
 | D-59 | Min score is absolute; a reranker gets an over-fetched pool | Never threshold a fused score; pass `top_n_documents` to `query_chunks`. |
@@ -707,17 +707,17 @@ A date the model put into an invented custom field can fill a missing `created` 
 
 ## D-56 · Follow-up questions are always rewritten before retrieval
 
-**Decision:** When a Discovery question has history (stored session or inline `history`), `rewrite_question` turns it into a standalone search query with one call; memory retrieval and vector search use that query, the answer call keeps the question as typed. Without history there is no call. The call goes to the utility role (`ProviderRegistry.for_utility()`): `utility_model` on the LLM provider's endpoint and credentials, or the LLM model when empty (D-27). The reply is structured (`search_query` plus the filters of D-57); on any failure the question is searched as typed.
+**Decision:** When a Discovery question has history (stored session or inline `history`), `rewrite_question` turns it into a standalone search query with one call; memory retrieval and vector search use that query, the answer call keeps the question as typed. Without history the same call runs only if `discovery_question_analysis` is on (the default, also for existing installations): search and memories keep the question as typed, only the filters of the reply count, and it waits at most 30 s (`llm_timeout_seconds` if lower; `0` counts as 30). The call goes to the utility role (`ProviderRegistry.for_utility()`): `utility_model` on the LLM provider's endpoint and credentials, or the LLM model when empty (D-27). The reply is structured (`search_query` plus the filters of D-57); on any failure the question is searched as typed, without filters.
 
-**Rationale:** The rewrite used to run only when the search found nothing, which almost never happens: unrelated text scores about 0.5 in dense mode and the best hybrid hit is always 1.0. So "when does it expire?" was searched as is. The effect on retrieval quality is not measured.
+**Rationale:** The rewrite used to run only when the search found nothing, which almost never happens: unrelated text scores about 0.5 in dense mode and the best hybrid hit is always 1.0. So "when does it expire?" was searched as is. A first question such as "all invoices from company X in 2025" had no filters. A first question is not reworded: it has nothing to resolve. The call costs money and time, hence the switch. The effect on retrieval quality is not measured.
 
-**Rule:** Don't make the rewrite depend on search scores. Other short helper calls use `for_utility()`, not a second model setting.
+**Rule:** Don't make the call depend on search scores. Off means no call at all for a first question and leaves follow-ups untouched. Other short helper calls use `for_utility()`, not a second model setting.
 
 ---
 
 ## D-57 · Self-query filters rank first and never empty the result
 
-**Decision:** The rewrite call of D-56 also returns `keywords`, `correspondent`, `document_type`, `tags`, `date_from` and `date_to`. Names are mapped to existing entities with `resolve_to_existing` (D-49); unresolved names and invalid or reversed dates are dropped. The result is the `entity_filter` of `query_chunks`: matching chunks first, then unfiltered ones until the requested number is reached; a filtered search that fails counts as no hit. `search_min_score` is applied by the store only, to filter matches like to any other (D-59). Several tags mean any of them. Qdrant applies all filters, Chroma all but the tags (it cannot filter on the stored tag list). All reply fields are required strings or lists (`""`/`[]` = not set), which strict structured output of every provider accepts. Nothing reads `keywords` yet.
+**Decision:** The call of D-56 (for follow-ups and, if switched on, first questions) also returns `keywords`, `correspondent`, `document_type`, `tags`, `date_from` and `date_to`. Names are mapped to existing entities with `resolve_to_existing` (D-49); unresolved names and invalid or reversed dates are dropped. The result is the `entity_filter` of `query_chunks`: matching chunks first, then unfiltered ones until the requested number is reached; a filtered search that fails counts as no hit. `search_min_score` is applied by the store only, to filter matches like to any other (D-59). Several tags mean any of them. Qdrant applies all filters, Chroma all but the tags (it cannot filter on the stored tag list). All reply fields are required strings or lists (`""`/`[]` = not set), which strict structured output of every provider accepts. Nothing reads `keywords` yet.
 
 **Rationale:** The filters are a model's guess. A hard filter would turn one wrong guess into "no documents found", and a document whose metadata is missing or stale would be unreachable. The effect on retrieval quality is not measured.
 

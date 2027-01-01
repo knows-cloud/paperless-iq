@@ -12,6 +12,7 @@ from sqlalchemy import update as sa_update
 
 from backend.database import AsyncSessionLocal
 from backend.discovery.prompts import (
+    _FIRST_QUESTION_PROMPT,  # pyright: ignore[reportPrivateUsage]  # package-internal
     _REWRITE_PROMPT,  # pyright: ignore[reportPrivateUsage]  # package-internal
     _REWRITE_SCHEMA,  # pyright: ignore[reportPrivateUsage]  # package-internal
 )
@@ -65,19 +66,23 @@ async def rewrite_question(
     summary: str | None,
     timeout: float | None,
 ) -> SelfQuery:
-    """The follow-up ``question`` as a standalone search query with filters (D-56, D-57).
+    """``question`` as a standalone search query with filters (D-56, D-57).
 
-    Best effort: if the call or its reply is unusable, the question itself is
-    returned, without filters.
+    Without ``history`` and ``summary`` (a first question) the query is the
+    question as typed and only the filters come from the model. Best effort: if
+    the call or its reply is unusable, the question is returned without filters.
     """
     lines = [f"[Earlier context]: {summary}"] if summary else []
     lines.extend(f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:400]}" for h in history)
-    prompt = _REWRITE_PROMPT.format(
+    template = _REWRITE_PROMPT if lines else _FIRST_QUESTION_PROMPT
+    prompt = template.format(
         conversation="\n".join(lines), question=question, today=datetime.now(UTC).date().isoformat()
     )
     try:
         raw = await asyncio.wait_for(provider.complete(prompt, 1000, output_schema=_REWRITE_SCHEMA), timeout=timeout)
         reply = SelfQuery.model_validate(parse_llm_response(raw))
+        if not lines:
+            return reply.model_copy(update={"search_query": question})
         if 0 < len(reply.search_query) <= _MAX_QUERY_CHARS:
             return reply
         logger.warning("Discovery: the rewrite reply holds no usable search query")

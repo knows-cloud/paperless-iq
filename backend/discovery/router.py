@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
 
 # How many recent turns to keep verbatim before compressing older ones.
 _DISCOVER_VERBATIM_WINDOW = 8
+_FIRST_QUESTION_TIMEOUT = 30  # seconds for the filter call of a first question (D-56)
 
 class DiscoverBody(BaseModel):
     question: str
@@ -279,13 +280,16 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
         # ── Follow-ups are rewritten into a standalone search query (D-56) ──────
         # Not only when the search finds nothing: with dense or hybrid scores it
         # almost always finds something, also for "when does it expire?".
+        # A first question gets the call only for its filters, if switched on.
         search_question = body.question
         filters: dict[str, Any] = {}
         utility = _utility_provider(providers, config)
-        if utility and (history or stored_summary):
-            rewrite = await rewrite_question(
-                utility, body.question, history, stored_summary, config.llm_timeout_seconds or None
-            )
+        follow_up = bool(history or stored_summary)
+        if utility and (follow_up or config.discovery_question_analysis):
+            timeout = config.llm_timeout_seconds or None
+            if not follow_up:  # a hanging model must not block the start of a conversation
+                timeout = min(timeout or _FIRST_QUESTION_TIMEOUT, _FIRST_QUESTION_TIMEOUT)
+            rewrite = await rewrite_question(utility, body.question, history, stored_summary, timeout)
             search_question = rewrite.search_query
             filters = await search_filter(rewrite, get_app_state(request.app).paperless_client)
             if filters:  # the values are the user's data

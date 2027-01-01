@@ -151,7 +151,7 @@ Documents indexed before `storage_path`, `created` and `created_ts` existed do n
 
 ## Search filters in Discovery
 
-A follow-up question in Discovery can ask for a correspondent, document type, tags or document dates. Matching documents come first, others fill up the rest ([how it works](Discovery#search-filters)). What a backend can apply differs:
+A question in Discovery (the first one of a conversation only with [`discovery_question_analysis`](Settings#similarity-search-tuning) on) can ask for a correspondent, document type, tags or document dates. Matching documents come first, others fill up the rest ([how it works](Discovery#search-filters)). What a backend can apply differs:
 
 | Filter | Qdrant | ChromaDB |
 |--------|--------|----------|

@@ -1,11 +1,13 @@
 import { NumberInput } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { InfoLabel } from "../../components/InfoLabel";
+import DiscoveryFields from "./DiscoveryFields";
 
-/** The query-time number knobs of the similarity search. */
+/** The query-time knobs of the similarity search. */
 export default function SearchQueryFields({ s }: { s: Record<string, unknown> }) {
   const { t } = useTranslation();
   return (
+    <>
     <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
       <NumberInput
         label={<InfoLabel label={t("aiProvider.search.overfetch.label")} tip={t("aiProvider.search.overfetch.tip")} />}
@@ -37,5 +39,7 @@ export default function SearchQueryFields({ s }: { s: Record<string, unknown> })
         style={{ flex: 1, minWidth: "150px" }}
       />
     </div>
+    <DiscoveryFields s={s} />
+    </>
   );
 }

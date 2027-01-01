@@ -304,7 +304,10 @@ flowchart TD
     Ask["POST /api/discover\n{question, session_id?}"] --> Session["get_or_create ConversationSession"]
     Session --> History{"Has prior\nhistory?"}
     History -->|Yes| Reform["Utility model rewrites question\n→ standalone search query + filters"]
-    History -->|No| Query["search query"]
+    History -->|No| Analysis{"discovery_question_analysis?"}
+    Analysis -->|Yes| Filters["Utility model reads filters\nquestion stays as typed"]
+    Analysis -->|No| Query["search query"]
+    Filters --> Query
     Reform --> Query
     Query --> Search["VectorStore.query_chunks()\nfiltered hits first, then fill-up (D-57)\n→ source chunks"]
     Search -->|no hits| Empty["Return {no_results: true}\nno LLM answer, turn not stored"]

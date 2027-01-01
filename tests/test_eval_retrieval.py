@@ -17,6 +17,7 @@ import backend.eval.__main__ as cli
 from backend.eval.cases import load_cases
 from backend.eval.retrieval import CaseResult, _cites_expected, summarize
 from backend.orm_models import ConversationSessionORM
+from backend.settings_service import _settings_svc
 from backend.vectors import ChromaVectorStore, SearchTrace
 
 FIXTURES = Path(__file__).parent / "fixtures" / "eval"
@@ -133,6 +134,33 @@ async def test_failed_search_is_reported_per_case(tmp_path, monkeypatch, capsys,
 
     assert await cli.run_retrieval(FIXTURES / "discovery_cases.jsonl", tmp_path, top_n=5) == 1
     assert "errors              4" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [([], None), (["--question-analysis", "on"], True), (["--question-analysis", "off"], False)],
+)
+def test_question_analysis_flag_reaches_the_run(monkeypatch, argv, expected):
+    seen: list[bool | None] = []
+
+    async def _run(cases_path: Path, out_dir: Path, top_n: int | None, question_analysis: bool | None) -> int:
+        seen.append(question_analysis)
+        return 0
+
+    monkeypatch.setattr(cli, "run_retrieval", _run)
+
+    assert cli.main(["retrieval", *argv]) == 0
+    assert seen == [expected]
+
+
+@pytest.mark.parametrize("override", [True, False])
+async def test_question_analysis_override_applies_to_the_run(tmp_path, monkeypatch, session_factory, override):
+    await _use_fixture_stack(monkeypatch, tmp_path)
+    monkeypatch.setattr(_settings_svc.config, "discovery_question_analysis", not override)
+
+    assert await cli.run_retrieval(FIXTURES / "discovery_cases.jsonl", tmp_path, 5, override) == 0
+
+    assert _report(tmp_path)["settings"]["discovery_question_analysis"] is override
 
 
 def test_metrics_use_rank_and_share_of_expected_documents():
