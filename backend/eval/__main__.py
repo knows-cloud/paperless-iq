@@ -158,6 +158,11 @@ async def run_suggestions(count: int, out_dir: Path) -> int:
             name: {"value": score.value, "hits": score.hits, "total": score.total}
             for name, score in suggestions.summarize(results).items()
         },
+        "confidence": {
+            level: {name: {"value": tally.value, **tally._asdict()} for name, tally in names.items()}
+            for level, names in suggestions.by_confidence(results).items()
+        },
+        "confident_gate": suggestions.gate_counts(results),
         "cases": [result.model_dump() for result in results],
     }
     _write_report(out_dir, "suggestions", now, report, suggestions.format_table(results))
