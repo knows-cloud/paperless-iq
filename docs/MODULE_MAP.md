@@ -34,7 +34,7 @@ Lines: 166. Public: `due_documents()`, `analyze_document()`, `record_success()`
 
 Document analyzer: fetches content from Paperless NGX, resolves prompts, calls LLM.
 
-Lines: 572. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
+Lines: 569. Public: `resolve_prompt_template()`, `truncate_to_context_window()`, `DocumentAnalyzer`
 
 ## `backend/app_state.py`
 
@@ -160,7 +160,7 @@ Lines: 63. Public: `current_metadata_section()`
 
 Convert custom field names and values into the Paperless NGX patch format.
 
-Lines: 230. Public: `forget_definitions()`, `merge_with_document_fields()`, `resolve_custom_fields()`
+Lines: 236. Public: `forget_definitions()`, `merge_with_document_fields()`, `resolve_custom_fields()`
 
 ## `backend/database.py`
 
@@ -496,7 +496,7 @@ Lines: 91. Public: `get_machine_key()`
 
 The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
 
-Lines: 254. Public: `AnalysisError`, `build_output_schema()`, `parse_llm_response()`, `require_usable_reply()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
+Lines: 301. Public: `AnalysisError`, `build_output_schema()`, `parse_llm_response()`, `keep_existing_custom_fields()`, `require_usable_reply()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
 
 ## `backend/main.py`
 

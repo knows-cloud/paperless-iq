@@ -26,6 +26,8 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 
+   **Custom fields are only filled, never invented.** The analysis keeps the fields that exist in Paperless (ignoring case and surrounding spaces, in the spelling Paperless uses) and drops every other one; the log names it without its value. If the definitions cannot be loaded, the suggestion has no custom fields. One exception: a valid `YYYY-MM-DD` value that the model put into a field called `created` or `Date / Created`, which Paperless does not have, becomes the document date, unrated, unless the reply already has a valid date. Creation policies do not cover custom fields.
+
 With the [contracts module](Contracts.md#what-happens-when-a-document-is-analyzed) on, one more step follows: the model's values for the five contract fields are dropped, and contract documents get them from a separate extraction.
 
 7. **Queue** — the suggestion is stored in SQLite and appears in the **Queue** page. If auto-apply is on, it is applied immediately to Paperless and no manual review is needed.
@@ -85,7 +87,7 @@ The **Queue** page lists every pending suggestion. For each document you can:
 - **Approve** — writes the suggestion back to Paperless NGX via its API and records an audit entry
 - **Reject** — dismisses the suggestion without touching Paperless
 
-**Custom fields:** approving a suggestion (also in bulk or with auto-apply) writes the custom fields it names and keeps the document's other ones. A named field with an empty value is cleared, so check the card against the document before you approve. If Paperless IQ cannot read the document to get its current fields, the approval fails and the document is not updated.
+**Custom fields:** approving a suggestion (also in bulk or with auto-apply) writes the custom fields it names and keeps the document's other ones. A named field with an empty value is cleared, so check the card against the document before you approve. If Paperless IQ cannot read the document to get its current fields, the approval fails and the document is not updated. A row you renamed to a new name creates that field on approval, except for the names of built-in fields (title, tags, correspondent, document type, storage path, created, `Date / Created`, content; `_` counts as a space): that row is skipped and the rest is written. A custom field of such a name that already exists in Paperless works as usual.
 
 **Confidence:** a field rated `medium` or `low` is marked, as is a value the model did not rate. Where the model quoted the document, hover, focus or tap the mark to read the quote (for `high` fields the mark is called *Source*). The mark disappears once you change the value. A suggestion without any rating (grooming, or analysed before ratings existed) says so once. **Only uncertain** hides the documents whose suggestions are rated `high` in every field.
 

@@ -13,6 +13,7 @@ from backend.llm_output import (
     add_field_notes,
     build_output_schema,
     build_suggestion,
+    keep_existing_custom_fields,
     parse_llm_response,
     require_usable_reply,
 )
@@ -170,13 +171,8 @@ async def _apply_creation_policy(
         }
 
         for field_name, value in suggestion.custom_fields.items():
-            cf = custom_field_lookup.get(field_name)
-
-            # Unknown custom field: keep it for the existing
-            # approval-time resolution/validation path.
-            if cf is None:
-                validated_custom_fields[field_name] = value
-                continue
+            # keep_existing_custom_fields left only names that have a definition.
+            cf = custom_field_lookup[field_name]
 
             # Empty value -> null
             if value is None or (
@@ -464,6 +460,7 @@ class DocumentAnalyzer:
         logger.info("LLM response for doc %d: %d chars", document_id, len(raw_response))
 
         parsed = parse_llm_response(raw_response, structured_output_attempted=True)
+        parsed = keep_existing_custom_fields(parsed, self._custom_field_defs)
         require_usable_reply(parsed)
 
         suggestion = build_suggestion(
