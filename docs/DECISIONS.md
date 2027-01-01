@@ -81,6 +81,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-71 | Accepting a proposal is the only backfill write | Check against Paperless right before the PATCH; on any doubt write nothing. |
 | D-72 | A cancellation confirmation only proposes | A change to another document than the analyzed one is a proposal, also with auto-apply on. |
 | D-73 | A failed analysis is an error, auto-apply never empties the tags | No usable reply or no entity lists: raise, store nothing. An automated write never sends `tags: []`. |
+| D-74 | Automation records the outcome of each analysis and retries failures | A tracking row says nothing about an analysis; `analysis_status` does. Select documents only in `analysis_state.py`. |
 
 ---
 
@@ -96,7 +97,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 
 ## D-02 · Automation = continuous inbox poller + cron-driven jobs
 
-**Decision:** `_automation_loop(app, poll_interval)` is the **inbox poller only** (process every inbox-tagged document each poll). *Scheduled* work is cron-driven, not poll-driven: a generic `_cron_loop(name, get_expr, run_job)` fires a one-shot job when a cron expression comes due. Two jobs ride it today — `_run_scheduler_batch` (batch analysis, `schedule_cron`) and `_run_scheduled_grooming_scan` (`grooming_scan_cron`). The shared per-document analysis closures live in `_make_analysis_callbacks`, so the poller and the batch job stay identical without sharing a loop body.
+**Decision:** `_automation_loop(app, poll_interval)` is the **inbox poller only** (process every due inbox-tagged document each poll, D-74). *Scheduled* work is cron-driven, not poll-driven: a generic `_cron_loop(name, get_expr, run_job)` fires a one-shot job when a cron expression comes due. Two jobs ride it today — `_run_scheduler_batch` (batch analysis, `schedule_cron`) and `_run_scheduled_grooming_scan` (`grooming_scan_cron`). The shared per-document analysis closures live in `_make_analysis_callbacks`, so the poller and the batch job stay identical without sharing a loop body.
 
 **Rationale:** The original design folded scheduling into `_automation_loop` via a `batch_size` flag, but timing was still `poll_interval` — so `schedule_cron` was a truthy flag that never actually honoured its cron value. Real cron scheduling (croniter) needs a different cadence than inbox polling, and two unrelated schedules (batch, grooming scan) now need it. `_cron_loop` re-reads the expression every tick, so a settings change applies within one check interval with no task restart — which is why the settings-update handler no longer starts/stops the scheduler task.
 
@@ -888,6 +889,18 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Rationale:** Both failures looked like a suggestion without tags, and auto-apply sent `tags: []`, which removes every tag of the document. Without the entity lists the model does not see the current tags either, so a partial result would be wrong too.
 
-**Limits:** If only some tags resolve, the others are still dropped. A failed analysis is only logged, and the inbox poller does not retry it.
+**Limits:** If only some tags resolve, the others are still dropped. Retries of a failed analysis: D-74.
 
 **Rule:** No usable reply or no entity lists: raise, store nothing. An automated write never sends `tags: []`. New conditions for waiting go into `reason_to_wait`.
+
+---
+
+## D-74 · Automation records the outcome of each analysis and retries failures
+
+**Decision:** `analysis_state.py` alone decides which inbox documents the poller and the batch job analyze. `document_tracking.analysis_status` is NULL (never analyzed; the row may come from an embed), `seen` (tracked before outcomes were recorded: batch job only), `retry`, `failed` or `done`. Before a run, `retry` is committed with the attempt counted and the next time set, so a crash counts as a failed attempt. 5 attempts, with pauses of 5 minutes, 30 minutes, 2 hours and 12 hours; constants, no setting. `done` as soon as the suggestion is queued: a failed auto-apply leaves it `pending`, because a retry would create a second one. A 404 for the document itself removes the row. An in-process set keeps poller and batch job off the same document. Migration 016 marks old rows `done` if an analysis is known, otherwise `seen`.
+
+**Rationale:** A row meant "never again" to the poller, whether the analysis had failed or only an embed had written the row, and the batch job analyzed the poller's documents a second time.
+
+**Limits:** The in-process set assumes one process. `last_analysis_error` keeps the message only of errors known not to quote the reply or the document; of others the type and HTTP status.
+
+**Rule:** A tracking row says nothing about an analysis; `analysis_status` does. Don't select documents for automated analysis anywhere else.

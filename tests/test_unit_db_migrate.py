@@ -13,14 +13,18 @@ baseline CREATE TABLEs against the existing schema, crash-looping the app.
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import threading
 
 import pytest
 from alembic import command
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
 import backend.database as database
 import backend.db_migrate as db_migrate
+from backend.inbox_monitor import InboxMonitor
 
 
 def _run_migrations(migrate=db_migrate._run_migrations_sync) -> None:
@@ -74,8 +78,8 @@ def _table_names(db_path) -> set[str]:
         con.close()
 
 
-# Head of the migration chain (001 → … → 015).
-_HEAD_REVISION = "015"
+# Head of the migration chain (001 → … → 016).
+_HEAD_REVISION = "016"
 
 
 def test_fresh_db_migrates_to_head(temp_db):
@@ -132,7 +136,7 @@ def test_empty_alembic_version_is_restamped(temp_db):
     assert _current_revision(temp_db) == _HEAD_REVISION
 
 
-@pytest.mark.parametrize("revision", ["010", "011", "012", "013", "014"])
+@pytest.mark.parametrize("revision", ["010", "011", "012", "013", "014", "015", "016"])
 def test_unstamped_schema_still_gets_the_newer_columns(temp_db, revision):
     _run_migrations()
     _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), revision))
@@ -175,3 +179,55 @@ def test_existing_database_gets_the_contract_table_and_keeps_its_rows(temp_db):
         assert con.execute("SELECT document_id FROM document_tracking").fetchall() == [(4242,)]
     finally:
         con.close()
+
+
+def test_the_upgrade_does_not_analyze_old_documents_again(temp_db):
+    """1: analyzed by the batch, 2: has a suggestion, 3: tracked only, 4: grooming only."""
+    _run_migrations()
+    _run_migrations(lambda: command.downgrade(db_migrate._alembic_config(), "015"))
+    con = sqlite3.connect(temp_db)
+    for doc_id, analyzed_at in [(1, "2026-01-01 00:00:00"), (2, None), (3, None), (4, None)]:
+        con.execute(
+            "INSERT INTO document_tracking "
+            "(document_id, first_seen_at, last_analyzed_at, embedding_stored) "
+            "VALUES (?, '2026-01-01 00:00:00', ?, 0)",
+            (doc_id, analyzed_at),
+        )
+    for doc_id, mode in [(2, "ocr"), (4, "grooming")]:
+        con.execute(
+            "INSERT INTO suggestions (id, document_id, status, created_at, tags, custom_fields, "
+            "llm_provider, llm_model, analysis_mode, prompt_used) VALUES "
+            "(?, ?, 'approved', '2026-01-01 00:00:00', '[]', '{}', 'ollama', 'm', ?, '')",
+            (f"s{doc_id}", doc_id, mode),
+        )
+    con.commit()
+    con.close()
+
+    _run_migrations()
+
+    con = sqlite3.connect(temp_db)
+    try:
+        rows = con.execute(
+            "SELECT document_id, analysis_status, analysis_attempts FROM document_tracking "
+            "ORDER BY document_id"
+        ).fetchall()
+    finally:
+        con.close()
+    assert rows == [(1, "done", 0), (2, "done", 0), (3, "seen", 0), (4, "seen", 0)]
+
+    calls: list[int] = []
+
+    async def inbox() -> list[int]:
+        return [1, 2, 3, 4]
+
+    async def submit(doc_id: int) -> None:
+        calls.append(doc_id)
+
+    async def poll() -> None:
+        engine = create_async_engine(database.DATABASE_URL, poolclass=NullPool)
+        async with AsyncSession(engine) as session:
+            await InboxMonitor(session, inbox, submit).poll()
+        await engine.dispose()
+
+    _run_migrations(lambda: asyncio.run(poll()))
+    assert calls == []

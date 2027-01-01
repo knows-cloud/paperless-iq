@@ -23,6 +23,8 @@ _.embed_dim
 _.first_seen_at
 _.account_name
 _.written_at  # contract_field_writes: kept for tracing a write
+_.last_analyzed_at  # document_tracking: read by migration 016 and for tracing
+_.last_analysis_error  # document_tracking: kept for diagnosing a failed analysis
 
 # Dataclass field filled from the vector payload; tests read it.
 _.tag_ids_json
@@ -57,6 +59,5 @@ _.get_prompt
 _.strings
 
 # Look like missing calls rather than leftovers.
-_.mark_analyzed  # InboxMonitor.poll() never records last_analyzed_at
 _.submit_background  # nothing queues background work, so OllamaQueue never pauses any
 _.resume_background

@@ -13,6 +13,7 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.analysis_state import record_success
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService, creation_policy_map
 from backend.audit_log import AuditLogService
@@ -60,40 +61,48 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
     async def fetch_inbox_docs() -> list[int]:
         return await _fetch_all_inbox_doc_ids(paperless_client, inbox_tag_id)
 
-    async def submit_for_analysis(doc_id: int) -> Any:
+    async def submit_for_analysis(doc_id: int) -> None:
+        """Raises if the analysis failed. Once the suggestion is queued the
+        analysis counts as done, whatever auto-apply does (D-74)."""
+        oq = get_app_state(app).ollama_queue
+        if oq:
+            suggestion = await oq.submit(
+                Priority.ANALYSIS,
+                lambda did=doc_id: manual_svc.analyze(did),
+                label=f"Auto-analyzing doc {doc_id}",
+            )
+        else:
+            suggestion = await manual_svc.analyze(doc_id)
+        queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
+        enqueued = await queue_svc.enqueue(suggestion)
+        # Before auto-apply: a shutdown in there must not queue a second suggestion.
+        await record_success(session, doc_id)
+        if not config.auto_apply:
+            logger.info("%s enqueued suggestion for doc %d.", label, doc_id)
+            return
         try:
-            oq = get_app_state(app).ollama_queue
-            if oq:
-                suggestion = await oq.submit(
-                    Priority.ANALYSIS,
-                    lambda did=doc_id: manual_svc.analyze(did),
-                    label=f"Auto-analyzing doc {doc_id}",
-                )
-            else:
-                suggestion = await manual_svc.analyze(doc_id)
-            queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
-            enqueued = await queue_svc.enqueue(suggestion)
-            if config.auto_apply:
-                if reason := reason_to_wait(enqueued):
-                    raise MustWaitError(reason)
-                # LLM now outputs the complete desired tag set (current state
-                # was passed to it), so merge_tags=False is correct.
-                # creation policies filter unknown entities before enqueue;
-                # allow_new policies leave them for creation at approve time.
-                # Each entity type is gated on its own policy — see D-25.
-                await queue_svc.approve(
-                    enqueued.id,
-                    merge_tags=False,
-                    create_missing=creation_policy_map(config),
-                    change_source="automation",
-                )
-                logger.info("%s auto-approved suggestion for doc %d.", label, doc_id)
-            else:
-                logger.info("%s enqueued suggestion for doc %d.", label, doc_id)
+            if reason := reason_to_wait(enqueued):
+                raise MustWaitError(reason)
+            # LLM now outputs the complete desired tag set (current state
+            # was passed to it), so merge_tags=False is correct.
+            # creation policies filter unknown entities before enqueue;
+            # allow_new policies leave them for creation at approve time.
+            # Each entity type is gated on its own policy — see D-25.
+            await queue_svc.approve(
+                enqueued.id,
+                merge_tags=False,
+                create_missing=creation_policy_map(config),
+                change_source="automation",
+            )
+            logger.info("%s auto-approved suggestion for doc %d.", label, doc_id)
         except MustWaitError as exc:
+            await session.rollback()
             logger.warning("%s left the suggestion for doc %d pending: %s.", label, doc_id, exc)
         except Exception:
-            logger.exception("%s analysis failed for doc %d", label, doc_id)
+            await session.rollback()
+            logger.exception(
+                "%s auto-apply failed for doc %d; the suggestion stays pending.", label, doc_id
+            )
 
     return fetch_inbox_docs, submit_for_analysis
 

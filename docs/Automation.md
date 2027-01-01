@@ -13,23 +13,42 @@ The inbox poller continuously watches your Paperless-NGX instance for documents 
 - Turn on **Automation enabled** in Settings → Automation.
 
 **How it works:**
-1. Every `poll_interval_seconds` (default: 10 s), the poller calls the Paperless-NGX API and fetches documents with the inbox tag that haven't been processed yet.
-2. Each new document is analysed and a suggestion is created in the queue.
+1. Every `poll_interval_seconds` (default: 10 s), the poller calls the Paperless-NGX API and fetches the documents with the inbox tag.
+2. Each one that is new or due for a retry is analysed, and a suggestion is created in the queue.
 3. If **Auto-apply** is enabled, the suggestion is applied to Paperless immediately without manual review. The inbox tag is removed from the document after successful processing.
 
-A [failed analysis](Document-Analysis.md) leaves no suggestion, only a log entry. The poller does not try the document again (a scheduled batch may, once): analyze it on the **Manual** page.
+A document counts as analysed once its suggestion is in the queue. Neither the poller nor the batch job analyses it again; you can always re-analyse it on the **Manual** page. If auto-apply then fails, the suggestion stays **pending**.
 
-The poller only processes documents it hasn't seen before. Already-processed documents are tracked in an internal database and won't be re-analysed by the poller (though you can always trigger manual re-analysis from the Manual page).
+### Retries
+
+A [failed analysis](Document-Analysis.md) leaves no suggestion. The poller and the batch job try the document again, 5 attempts in total:
+
+| After failure | Next attempt not before |
+|---|---|
+| 1 | 5 minutes later |
+| 2 | 30 minutes later |
+| 3 | 2 hours later |
+| 4 | 12 hours later |
+| 5 | never |
+
+- An analysis cut off by a restart or crash counts as an attempt.
+- If Paperless cannot list the inbox, no attempt is counted.
+- The reason for the last failure is in the log.
+- A document that failed 5 times can be analysed on the **Manual** page. **Settings → Access Control → Reset seen documents** starts every inbox document over, also the analysed ones.
+
+### After an upgrade
+
+Documents tracked before this version are not analysed again by the poller. Those without a known analysis are still taken by the next scheduled batch.
 
 ---
 
 ## Scheduled batch analysis
 
-For documents that already exist in your archive (uploaded before automation was enabled, or not tagged with the inbox tag), you can run scheduled batch analysis.
+A scheduled batch analyses the inbox documents that are due, at the times you choose. It takes the same documents as the poller, plus those tracked before outcomes were recorded.
 
 **How it works:**
 - Set a **cron expression** in Settings → Automation → Schedule.
-- When the schedule fires, Paperless IQ fetches up to `batch_size` unanalysed documents from Paperless and queues them for analysis.
+- When the schedule fires, Paperless IQ analyses all due inbox documents, in groups of `batch_size`.
 - The batch job and the inbox poller use the same analysis pipeline — the same LLM call, the same queue, the same creation policies.
 
 The inbox poller and the scheduled batch job run **independently** — you can have both on at the same time.
@@ -68,12 +87,11 @@ Both the batch schedule and the grooming scan schedule use standard 5-field cron
 
 ## The webhook
 
-Paperless-NGX can call Paperless IQ's webhook whenever a document is added or updated. This is an alternative (and often faster) trigger than polling.
+Paperless-NGX can call Paperless IQ's webhook whenever a document is added or updated. The webhook only updates the search index; analysis is started by the poller or the batch job.
 
 **Setup:**
 1. Go to **Settings → Connection**
 2. Click **Register webhook** — this tells Paperless-NGX to send events to Paperless IQ
-3. New documents will trigger analysis immediately rather than waiting for the next poll
 
 The webhook is secured with a shared secret that Paperless IQ auto-generates. You can see it in Settings → Connection and rotate it if needed.
 

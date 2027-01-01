@@ -48,6 +48,7 @@ app_state.py        get_app_state(app): the only way to reach app.state (D-30)
 permissions.py      require_perm, base access check, module permission gates
 background.py       spawn(coro): the way to start fire-and-forget work
 scheduler.py        every background and cron loop (D-02, D-31)
+analysis_state.py   which inbox documents are analyzed, outcome and retries (D-74)
 indexing.py         vector indexing, schedule_reembed(), drift re-index (D-22)
 analyzer.py         DocumentAnalyzer: fetch → prompt → LLM → persist
 paperless_client.py the one way to talk to Paperless (D-15)

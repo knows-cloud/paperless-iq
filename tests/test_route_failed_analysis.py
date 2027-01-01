@@ -6,6 +6,7 @@ automation callbacks of ``scheduler.py`` and the re-analysis route.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Any
@@ -19,11 +20,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from backend.analyzer import DocumentAnalyzer
 from backend.auto_apply import reason_to_wait
 from backend.contracts.fields import REVIEW_TAG
+from backend.inbox_monitor import InboxMonitor
 from backend.llm_output import AnalysisError, build_suggestion
 from backend.main import _settings_svc, app
 from backend.manual_analysis import ManualAnalysisService
 from backend.models import PaperlessIQConfig
-from backend.orm_models import SuggestionORM
+from backend.orm_models import DocumentTrackingORM, SuggestionORM
 from backend.paperless_client import PaperlessNGXClient
 from backend.scheduler import _make_analysis_callbacks
 
@@ -32,10 +34,11 @@ _VALID = json.dumps({"title": "t", "tags": ["Archive"]})
 
 
 class _Paperless:
-    """One document with one tag; entity lists fail while ``down`` is set."""
+    """Documents 7 and 8 with one tag; entity lists fail while ``down`` is set."""
 
     def __init__(self) -> None:
         self.down = False
+        self.reject_patch_of: int | None = None
         self.patches: list[dict[str, Any]] = []
         self.client = PaperlessNGXClient(
             "http://paperless.test", "tok", transport=httpx.MockTransport(self._handle)
@@ -44,10 +47,14 @@ class _Paperless:
     def _handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if request.method == "PATCH":
+            if path == f"/api/documents/{self.reject_patch_of}/":
+                return httpx.Response(400)
             self.patches.append(json.loads(request.content))
             return httpx.Response(200, json={})
-        if path == "/api/documents/7/":
-            return httpx.Response(200, json={"id": 7, "content": _TEXT, "tags": [1]})
+        if path in ("/api/documents/7/", "/api/documents/8/"):
+            return httpx.Response(
+                200, json={"id": int(path.split("/")[3]), "content": _TEXT, "tags": [1]}
+            )
         if self.down and path in ("/api/tags/", "/api/correspondents/", "/api/document_types/"):
             return httpx.Response(500)
         results = [{"id": 1, "name": "Archive"}] if path == "/api/tags/" else []
@@ -78,13 +85,51 @@ def _setup(monkeypatch, paperless: _Paperless, provider: _Provider) -> None:
     monkeypatch.setattr(app.state, "ollama_queue", None, raising=False)
 
 
-async def _automate(db_engine) -> list[SuggestionORM]:
+async def _automate(db_engine, *doc_ids: int) -> list[SuggestionORM]:
+    async def inbox() -> list[int]:
+        return list(doc_ids or (7,))
+
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     async with factory() as session:
         _, submit = _make_analysis_callbacks(app, session, "Test")
-        await submit(7)
+        await InboxMonitor(session, inbox, submit).poll()
     async with factory() as session:
-        return list((await session.execute(select(SuggestionORM))).scalars())
+        rows = select(SuggestionORM).order_by(SuggestionORM.document_id)
+        return list((await session.execute(rows)).scalars())
+
+
+@pytest.mark.asyncio
+async def test_a_failed_auto_apply_counts_as_analyzed(db_engine, monkeypatch) -> None:
+    paperless = _Paperless()
+    paperless.reject_patch_of = 7
+    _setup(monkeypatch, paperless, _Provider(_VALID))
+
+    rows = await _automate(db_engine, 7, 8)
+
+    assert [(row.document_id, row.status) for row in rows] == [(7, "pending"), (8, "approved")]
+    assert paperless.patches == [{"title": "t", "tags": [1]}]
+    factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
+    async with factory() as session:
+        tracked = (await session.execute(select(DocumentTrackingORM))).scalars()
+        assert [(t.document_id, t.analysis_status) for t in tracked] == [(7, "done"), (8, "done")]
+
+
+@pytest.mark.asyncio
+async def test_a_shutdown_during_auto_apply_does_not_analyze_again(db_engine, monkeypatch) -> None:
+    _setup(monkeypatch, _Paperless(), _Provider(_VALID))
+
+    async def shutdown(*_: Any, **__: Any) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr("backend.approval_queue.ApprovalQueueService.approve", shutdown)
+
+    with pytest.raises(asyncio.CancelledError):
+        await _automate(db_engine)
+
+    async with async_sessionmaker(bind=db_engine)() as session:
+        row = await session.get(DocumentTrackingORM, 7)
+    assert row is not None
+    assert row.analysis_status == "done"
 
 
 @pytest.mark.asyncio

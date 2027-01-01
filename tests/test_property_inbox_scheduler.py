@@ -126,6 +126,7 @@ async def test_property_22_scheduled_run_completeness(
                 document_id=doc_id,
                 first_seen_at=now,
                 last_analyzed_at=now,
+                analysis_status="done",
             )
             session.add(row)
         await session.commit()
