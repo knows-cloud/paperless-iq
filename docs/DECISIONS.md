@@ -82,6 +82,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-72 | A cancellation confirmation only proposes | A change to another document than the analyzed one is a proposal, also with auto-apply on. |
 | D-73 | A failed analysis is an error, auto-apply never empties the tags | No usable reply or no entity lists: raise, store nothing. An automated write never sends `tags: []`. |
 | D-74 | Automation records the outcome of each analysis and retries failures | A tracking row says nothing about an analysis; `analysis_status` does. Select documents only in `analysis_state.py`. |
+| D-75 | The model fills custom fields, it never invents them | Keep only names Paperless has. Approval never creates a custom field named like a built-in one. |
 
 ---
 
@@ -661,6 +662,8 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Not done:** The model does not see the date Paperless has, so it reads it from the text instead of repeating it. Date corrections are recorded (D-50) but not listed in the prompt (D-51): a date belongs to one document. The suggestion eval does not score dates.
 
+A date the model put into an invented custom field can fill a missing `created` (D-75).
+
 **Rule:** Accept only `YYYY-MM-DD`; no date means Paperless keeps its own.
 
 ---
@@ -889,7 +892,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Rationale:** Both failures looked like a suggestion without tags, and auto-apply sent `tags: []`, which removes every tag of the document. Without the entity lists the model does not see the current tags either, so a partial result would be wrong too.
 
-**Limits:** If only some tags resolve, the others are still dropped. Retries of a failed analysis: D-74.
+**Limits:** If only some tags resolve, the others are still dropped. Retries of a failed analysis: D-74. Custom fields that Paperless does not have are removed before the reply is judged, so they are no value (D-75).
 
 **Rule:** No usable reply or no entity lists: raise, store nothing. An automated write never sends `tags: []`. New conditions for waiting go into `reason_to_wait`.
 
@@ -904,3 +907,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Limits:** The in-process set assumes one process. `last_analysis_error` keeps the message only of errors known not to quote the reply or the document; of others the type and HTTP status.
 
 **Rule:** A tracking row says nothing about an analysis; `analysis_status` does. Don't select documents for automated analysis anywhere else.
+
+---
+
+## D-75 · The model fills custom fields, it never invents them
+
+**Decision:** `llm_output.keep_existing_custom_fields` cleans the parsed reply before it is judged (D-73): only custom fields that exist in Paperless stay, matched ignoring case and surrounding spaces and stored in Paperless' spelling; `field_notes` follow. Without definitions (none, or the list could not be read) none stay. A dropped `created` or `Date / Created` with a valid date becomes the document date, unrated, if the reply has no valid `created`. On approval, `custom_field_values` never creates a field named like a built-in one (title, tags, correspondent, document type, storage path, created, `Date / Created`, content), which also covers suggestions queued earlier.
+
+**Rationale:** A reply with a custom field `created` became a new text field on approval, and the document date stayed unchanged.
+
+**Limits:** A user can still rename a row in the queue to create a field of any other name. An existing field with a built-in name works as everywhere. If the definitions cannot be read, an existing field called `created` is not seen, and its date can become the document date.
+
+**Rule:** Keep only custom field names Paperless has. Approval never creates a custom field named like a built-in field.
