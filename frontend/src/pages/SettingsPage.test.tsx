@@ -163,6 +163,39 @@ describe("SettingsPage save merge", () => {
   });
 });
 
+describe("First-question analysis switch", () => {
+  const analysisSwitch = () =>
+    screen.getByRole<HTMLInputElement>("switch", {
+      name: new RegExp(i18n.t("aiProvider.search.questionAnalysis.label")),
+    });
+
+  // The hidden field is sent as text; the server turns it into a boolean.
+  it.each([
+    [true, "true"],
+    [false, "false"],
+  ])("shows the stored %s and keeps it when another tab is saved", async (stored, sent) => {
+    vi.mocked(api.getSettings).mockResolvedValue({ ...SERVER, discovery_question_analysis: stored });
+    await loadPage();
+
+    expect((await save()).discovery_question_analysis).toBe(sent);
+    openTab("aiProvider");
+    expect(analysisSwitch().checked).toBe(stored);
+  });
+
+  it.each([
+    [true, "false"],
+    [false, "true"],
+  ])("sends the new state after switching a stored %s", async (stored, sent) => {
+    vi.mocked(api.getSettings).mockResolvedValue({ ...SERVER, discovery_question_analysis: stored });
+    await loadPage();
+    openTab("aiProvider");
+    fireEvent.click(analysisSwitch());
+    openTab("connection");
+
+    expect((await save()).discovery_question_analysis).toBe(sent);
+  });
+});
+
 describe("Contracts tab", () => {
   const enableSwitch = () =>
     screen.getByRole<HTMLInputElement>("switch", { name: new RegExp(i18n.t("contracts.settings.enabled.label")) });

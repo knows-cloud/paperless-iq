@@ -46,6 +46,7 @@ _RECORDED_SETTINGS = {
     "rerank_model",
     "rerank_top_k",
     "discovery_context_tokens",
+    "discovery_question_analysis",
     "target_language",
     "discovery_system_prompt",
 }
@@ -92,13 +93,17 @@ async def build_stack() -> tuple[VectorStore, LLMProvider, LLMProvider]:
     return vector_store, providers.for_llm(), providers.for_utility()
 
 
-async def run_retrieval(cases_path: Path, out_dir: Path, top_n: int | None) -> int:
+async def run_retrieval(
+    cases_path: Path, out_dir: Path, top_n: int | None, question_analysis: bool | None = None
+) -> int:
     """Print the table, write the JSON result. Returns 1 if any case failed."""
     cases = load_cases(cases_path)
     vector_store, provider, utility = await build_stack()
     top_n = top_n or _settings_svc.config.discovery_top_n  # loaded by build_stack
+    if question_analysis is not None:  # for this run only, never persisted
+        _settings_svc.config.discovery_question_analysis = question_analysis
     try:
-        client = paperless_client()  # names the entity filters of follow-up cases
+        client = paperless_client()  # names the entity filters of the cases
     except ValueError as exc:
         print(f"warning: {exc} Discovery runs without entity filters.", file=sys.stderr)
         client = None
@@ -206,6 +211,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     retrieval.add_argument(
         "--top-n", type=int, choices=range(1, 51), metavar="1..50", help="default: the discovery_top_n setting"
     )
+    retrieval.add_argument(
+        "--question-analysis", choices=("on", "off"), help="default: the discovery_question_analysis setting"
+    )
     suggest = commands.add_parser("suggestions", help="evaluate analysis suggestions")
     suggest.add_argument("--n", type=_positive, default=50, help="number of curated documents")
     suggest.add_argument("--out", type=Path, default=Path("data/eval/results"))
@@ -220,7 +228,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return asyncio.run(run_suggestions(args.n, args.out))
         if args.command == "contracts":
             return asyncio.run(run_contracts(args.cases, args.out))
-        return asyncio.run(run_retrieval(args.cases, args.out, args.top_n))
+        analysis = None if args.question_analysis is None else args.question_analysis == "on"
+        return asyncio.run(run_retrieval(args.cases, args.out, args.top_n, analysis))
     except (OSError, ValueError, httpx.HTTPError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

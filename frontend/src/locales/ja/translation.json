@@ -391,6 +391,8 @@
   "aiProvider.search.qdrantSparseLanguage.auto": "自動（出力言語から）",
   "aiProvider.search.qdrantSparseLanguage.label": "キーワード検索の言語",
   "aiProvider.search.qdrantSparseLanguage.tip": "ハイブリッド検索のキーワード（BM25）部分で使うストップワードと語幹処理です。文書の言語を選んでください。自動は出力言語を使い、該当がなければ英語になります。",
+  "aiProvider.search.questionAnalysis.description": "Discovery：新しい会話ごとに補助モデルを短く1回追加で呼び出し、最初の質問に含まれる差出人や年などで検索を絞り込みます。",
+  "aiProvider.search.questionAnalysis.label": "最初の質問から検索フィルターを読み取る",
   "aiProvider.search.title": "類似検索チューニング",
   "aiProvider.search.overfetch.label": "オーバーフェッチ倍率",
   "aiProvider.search.overfetch.tip": "取得する候補チャンク数 = top_n × この値。値が大きいほどリコールが向上しますが、後処理が増加します。",

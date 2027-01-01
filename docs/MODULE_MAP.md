@@ -208,19 +208,19 @@ Lines: 42. Public: `debug_info()`
 
 Prompts of Discovery.
 
-Lines: 50. Public: none
+Lines: 63. Public: none
 
 ## `backend/discovery/router.py`
 
 HTTP routes of Discovery: semantic search, chat, sessions and memories.
 
-Lines: 519. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
+Lines: 523. Public: `DiscoverBody`, `FeedbackBody`, `MemoryUpdateBody`, `make_router()`
 
 ## `backend/discovery/service.py`
 
 Discovery business logic, independent of the HTTP routes.
 
-Lines: 228. Public: `SelfQuery`, `rewrite_question()`, `search_filter()`
+Lines: 233. Public: `SelfQuery`, `rewrite_question()`, `search_filter()`
 
 ## `backend/document_meta.py`
 
@@ -244,7 +244,7 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 230. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `run_contracts()`, `main()`
+Lines: 239. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `run_contracts()`, `main()`
 
 ## `backend/eval/cases.py`
 
@@ -520,7 +520,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 498. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 499. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/name_matching.py`
 
@@ -694,7 +694,7 @@ Lines: 426. Public: `retry_failed_documents()`
 
 Settings service for Paperless IQ.
 
-Lines: 467. Public: `SettingsService`
+Lines: 468. Public: `SettingsService`
 
 ## `backend/similar_examples.py`
 

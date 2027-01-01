@@ -64,7 +64,7 @@ Ask questions about your document archive in natural language and get answers gr
 
 Discovery is more than a search box:
 
-- **Multi-turn conversations** with query reformulation — follow-ups like "when does that one expire?" are rewritten into standalone search queries before hitting the vector store, and a correspondent, document type, tag or date range named in them ranks matching documents first
+- **Multi-turn conversations** with query reformulation — follow-ups like "when does that one expire?" are rewritten into standalone search queries before hitting the vector store, and a correspondent, document type, tag or date range named in a question ranks matching documents first
 - **Automatic conversation compression** — sessions are unlimited; older turns are summarised into a rolling prose summary so the context window stays bounded
 - **Long-term memory** — when you close a session, the LLM extracts memorable facts ("Telekom contract ends 2025-08, €30/month") and stores them. Duplicate facts are deduplicated by cosine similarity, not accumulated. The next session starts with those facts already in context.
 - **Memory management** — Settings → Memories lists every stored fact with inline edit and delete
@@ -366,7 +366,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 |----------|---------|---------|
 | `PIQ_LLM_PROVIDER` | `ollama` | `ollama` · `anthropic` · `openai` · `bedrock` |
 | `PIQ_LLM_MODEL` | `llama3` | Model name (provider-specific) |
-| `PIQ_UTILITY_MODEL` | — | Model for short helper calls (currently the Discovery query rewrite). Empty uses `PIQ_LLM_MODEL`. Same endpoint and credentials as the LLM provider. |
+| `PIQ_UTILITY_MODEL` | — | Model for short helper calls (currently the Discovery query rewrite and filter analysis). Empty uses `PIQ_LLM_MODEL`. Same endpoint and credentials as the LLM provider. |
 | `PIQ_LLM_CREDENTIALS` | — | API key (Anthropic/OpenAI) or JSON credentials (Bedrock) |
 | `PIQ_OPENAI_BASE_URL` | — | Custom base URL for OpenAI-compatible APIs (e.g. LM Studio, Open WebUI). Overrides the default OpenAI endpoint. |
 | `PIQ_OLLAMA_URL` | `http://localhost:11434` | Ollama server URL |
@@ -409,6 +409,7 @@ Set `SECRET_KEY` explicitly only if you need to restore an encrypted database fr
 |----------|---------|---------|
 | `PIQ_SEARCH_OVERFETCH_MULTIPLIER` | `5` | Retrieve N× more candidates before filtering |
 | `PIQ_SEARCH_MIN_SCORE` | `0.0` | Minimum similarity score threshold |
+| `PIQ_DISCOVERY_QUESTION_ANALYSIS` | `true` | One short helper call per new conversation reads search filters from the first question |
 | `PIQ_DISCOVERY_TOP_N` | `8` | `1`–`50`. Discovery retrieves 4 × this many passages to choose from |
 | `PIQ_DISCOVERY_CONTEXT_TOKENS` | `8000` | `1000`–`100000`. Estimated token budget for the passages sent to the model, at most 3 per document |
 | `PIQ_CHUNK_SIZE` | `1000` | Text chunk size for indexing |

@@ -391,6 +391,8 @@
   "aiProvider.search.qdrantSparseLanguage.auto": "Automatico (dalla lingua di output)",
   "aiProvider.search.qdrantSparseLanguage.label": "Lingua della ricerca per parole chiave",
   "aiProvider.search.qdrantSparseLanguage.tip": "Parole vuote e stemming della parte per parole chiave (BM25) della ricerca ibrida. Scegli la lingua dei tuoi documenti. La modalità automatica usa la lingua di output, altrimenti l'inglese.",
+  "aiProvider.search.questionAnalysis.description": "Discovery: una breve chiamata aggiuntiva al modello di supporto per ogni nuova conversazione, affinché ad es. un mittente o un anno filtri la ricerca già dalla prima domanda.",
+  "aiProvider.search.questionAnalysis.label": "Leggi i filtri di ricerca dalla prima domanda",
   "aiProvider.search.title": "Ottimizzazione ricerca per similarità",
   "aiProvider.search.overfetch.label": "Moltiplicatore overfetch",
   "aiProvider.search.overfetch.tip": "Chunk candidati = top_n × questo valore. Maggiore = miglior recall.",

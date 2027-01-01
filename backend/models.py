@@ -141,6 +141,7 @@ class PaperlessIQConfig(BaseModel):
     search_min_score: float = 0.0  # drop results below this normalized score (0 = off)
     discovery_top_n: int = Field(8, ge=1, le=50)  # Discovery retrieves 4 × this many chunks
     discovery_context_tokens: int = Field(8000, ge=1000, le=100_000)  # budget for the passages (D-61)
+    discovery_question_analysis: bool = True  # utility call reads filters from a first question (D-56)
     chunk_size: int = 1000  # chars per chunk
     chunk_overlap: int = 200  # overlap between chunks
     chunk_strategy: Literal["char", "sentence"] = "sentence"

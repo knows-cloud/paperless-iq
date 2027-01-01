@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -11,11 +13,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.app_state import get_app_state
 from backend.discovery.router import make_router
+from backend.discovery.service import SelfQuery
 from backend.models import PaperlessIQConfig
 from backend.orm_models import ConversationSessionORM
 from backend.provider_registry import ProviderRegistry
-from backend.settings_service import _settings_svc
-from backend.vectors import Candidate, QdrantVectorStore, SearchTrace
+from backend.settings_service import SettingsService, _default_config, _settings_svc
+from backend.vectors import Candidate, ChromaVectorStore, QdrantVectorStore, SearchTrace
 from tests.test_unit_qdrant_hybrid import _FakeSparseEncoder, _MockLLMProvider
 
 _HISTORY = [
@@ -82,6 +85,10 @@ def session_factory(db_engine, monkeypatch):
     monkeypatch.setattr("backend.discovery.router.AsyncSessionLocal", factory)
     monkeypatch.setattr(_settings_svc.config, "memory_enabled", True)
     return factory
+
+
+def _ts(year: int, month: int, day: int) -> int:
+    return int(datetime(year, month, day, tzinfo=UTC).timestamp())
 
 
 class _Paperless:
@@ -242,14 +249,137 @@ async def test_stored_session_counts_as_history(session_factory):
     assert "Talked about insurance." in provider.completions[0][0]
 
 
+_QUESTION = "And the notice period?"
+_FILTER_REPLY = '{"search_query": "something else", "correspondent": "example insurance", "date_from": "2025-01-01"}'
+
+
 @pytest.mark.parametrize("body", [{}, {"session_id": "unknown"}])
-async def test_first_question_costs_no_rewrite_call(session_factory, body):
-    provider = _Provider(f'{{"search_query": "{_REWRITTEN}"}}')
+async def test_first_question_costs_no_call_with_the_setting_off(session_factory, monkeypatch, body):
+    monkeypatch.setattr(_settings_svc.config, "discovery_question_analysis", False)
+    provider = _Provider(_FILTER_REPLY)
 
     store, memory = await _ask(provider, **body)
 
     assert provider.completions == []
-    assert store.queries == memory.queries == ["And the notice period?"]
+    assert store.queries == memory.queries == [_QUESTION]
+    assert store.filters == [None]
+
+
+async def test_follow_up_is_rewritten_with_the_setting_off(session_factory, monkeypatch):
+    monkeypatch.setattr(_settings_svc.config, "discovery_question_analysis", False)
+    reply = f'{{"search_query": "{_REWRITTEN}", "correspondent": "example insurance"}}'
+
+    store, memory = await _ask(_Provider(reply), history=_HISTORY)
+
+    assert store.queries == memory.queries == [_REWRITTEN]
+    assert store.filters == [{"correspondent": "Example Insurance"}]
+
+
+async def test_first_question_is_searched_as_typed_with_the_filters_of_the_reply(session_factory):
+    provider = _Provider(_FILTER_REPLY)
+
+    store, memory = await _ask(provider)
+
+    assert store.queries == memory.queries == [_QUESTION]
+    assert store.filters == [{"correspondent": "Example Insurance", "created_ts_gte": _ts(2025, 1, 1)}]
+    [(prompt, _)] = provider.completions
+    assert prompt.endswith(f"Question: {_QUESTION}")
+    assert "onversation" not in prompt
+
+
+@pytest.mark.parametrize("search_query", ["", "x" * 301])
+async def test_first_question_filters_do_not_depend_on_the_returned_query(session_factory, search_query):
+    reply = f'{{"search_query": "{search_query}", "correspondent": "example insurance"}}'
+
+    store, _ = await _ask(_Provider(reply))
+
+    assert store.queries == [_QUESTION]
+    assert store.filters == [{"correspondent": "Example Insurance"}]
+
+
+class _HangingProvider(_Provider):
+    async def complete(self, prompt: str, max_tokens: int, output_schema: dict[str, Any] | None = None) -> str:
+        await asyncio.sleep(60)
+        return _FILTER_REPLY
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [
+        _Provider("no JSON here"),
+        _Provider('["a list"]'),
+        _Provider('{"correspondent": "example insurance"}'),
+        _Provider(RuntimeError("model unavailable")),
+        _HangingProvider("unused"),
+    ],
+)
+async def test_unusable_first_question_call_searches_without_filters(session_factory, monkeypatch, provider):
+    monkeypatch.setattr("backend.discovery.router._FIRST_QUESTION_TIMEOUT", 0.05)
+
+    store, memory = await _ask(provider)
+
+    assert store.queries == memory.queries == [_QUESTION]
+    assert store.filters == [None]
+
+
+@pytest.mark.parametrize(
+    ("configured", "history", "timeout"),
+    [(0, [], 30), (10, [], 10), (120, [], 30), (0, _HISTORY, None), (120, _HISTORY, 120)],
+)
+async def test_only_the_first_question_call_has_a_capped_timeout(
+    session_factory, monkeypatch, configured, history, timeout
+):
+    seen: list[float | None] = []
+
+    async def _spy(*args: Any) -> SelfQuery:
+        seen.append(args[-1])
+        return SelfQuery(search_query=_QUESTION)
+
+    monkeypatch.setattr("backend.discovery.router.rewrite_question", _spy)
+    monkeypatch.setattr(_settings_svc.config, "llm_timeout_seconds", configured)
+
+    await _ask(_Provider("unused"), history=history)
+
+    assert seen == [timeout]
+
+
+class _RecordingEmbedder:
+    """Every text gets the same vector, so only the filters decide the order."""
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def embed(self, text: str, *, is_query: bool = False) -> list[float]:
+        if is_query:
+            self.queries.append(text)
+        return [1.0, 0.0]
+
+
+@pytest.mark.parametrize("backend", ["qdrant", "chroma"])
+async def test_first_question_ranks_correspondent_and_year_first(session_factory, tmp_path, backend):
+    embedder = _RecordingEmbedder()
+    store = (
+        QdrantVectorStore(embedder, url=":memory:", collection_name="discover_first_question")
+        if backend == "qdrant"
+        else ChromaVectorStore(embedder, persist_directory=str(tmp_path))
+    )
+    documents = [
+        (1, "Example Insurance", "2024-06-01"),
+        (2, "Example Club", "2025-06-01"),
+        (3, "Example Insurance", "2025-06-01"),  # the only one matching both
+    ]
+    for doc_id, correspondent, created in documents:
+        await store.upsert(doc_id, f"text {doc_id}", {"correspondent": correspondent, "created": created})
+    reply = (
+        '{"search_query": "", "correspondent": "example insurance", '
+        '"date_from": "2025-01-01", "date_to": "2025-12-31"}'
+    )
+
+    response, _ = await _post(_Provider(reply), store)
+
+    assert response["sources"][0]["document_id"] == 3
+    assert len(response["sources"]) == 3
+    assert embedder.queries and set(embedder.queries) == {_QUESTION}
 
 
 @pytest.mark.parametrize(
@@ -277,3 +407,25 @@ def test_utility_role_uses_its_model_and_inherits_when_empty(utility_model, expe
     assert registry.for_utility()._model == expected
     assert registry.for_utility() is registry.for_utility()
     assert registry.for_llm()._model == "big"
+
+
+@pytest.mark.parametrize("value", [False, True])
+async def test_the_question_analysis_setting_survives_save_and_reload(session_factory, monkeypatch, value):
+    monkeypatch.setattr("backend.database.AsyncSessionLocal", session_factory)
+    saved = SettingsService()
+    await saved.load_from_db()
+    assert saved.config.discovery_question_analysis is True  # the default
+    saved.update({"discovery_question_analysis": not value})
+
+    # The form sends the switch as text.
+    await saved.update_and_persist({"discovery_question_analysis": str(value).lower()})
+    reloaded = SettingsService()
+    await reloaded.load_from_db()
+
+    assert reloaded.config.discovery_question_analysis is value
+
+
+def test_the_question_analysis_setting_is_seeded_from_the_environment(monkeypatch):
+    monkeypatch.setenv("PIQ_DISCOVERY_QUESTION_ANALYSIS", "false")
+
+    assert _default_config().discovery_question_analysis is False

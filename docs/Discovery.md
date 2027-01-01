@@ -9,7 +9,7 @@ Discovery lets you ask natural-language questions about your document archive an
 ### Per-question flow
 
 ```
-Question → (Rewrite if follow-up) → Retrieve relevant memories
+Question → (Rewrite follow-up / read filters) → Retrieve relevant memories
          → Vector search
          → LLM call with context + history
          → Answer + source citations
@@ -19,7 +19,7 @@ Question → (Rewrite if follow-up) → Retrieve relevant memories
 
 1. **Session** — each conversation is a server-side session. **New conversation** closes it and starts fresh. The web page cannot reopen an earlier conversation: leaving or reloading the page starts a new one. API clients continue a session by sending its `session_id`.
 
-2. **Query rewrite** — every follow-up question (the conversation already has earlier turns) is first turned into a standalone search query with one LLM call, so "when does that expire?" searches for the contract you were talking about. The call sees the same recent turns (each shortened) and summary of older ones as the answer; it uses the **Utility model** ([[Settings#llm]]) if one is set. The first question of a conversation is searched as typed, without this call. If the call fails or its reply is unusable, the question is searched as typed. The answer is always generated for your own wording.
+2. **Query rewrite** — every follow-up question (the conversation already has earlier turns) is first turned into a standalone search query with one LLM call, so "when does that expire?" searches for the contract you were talking about. The call sees the same recent turns (each shortened) and summary of older ones as the answer; it uses the **Utility model** ([[Settings#llm]]) if one is set. The first question of a conversation is always searched as typed; the same model reads only the [search filters](#search-filters) from it, unless **Read search filters from the first question** ([[Settings#similarity-search-tuning]]) is off. That call waits at most 30 s (less with a lower LLM timeout). If a call fails or its reply is unusable, the question is searched as typed, without filters. The answer is always generated for your own wording.
 
 3. **Memory retrieval** — facts from past conversations that match the (rewritten) question are fetched from the memory store and injected into the system prompt. Only facts above a relevance threshold are included.
 
@@ -48,14 +48,14 @@ A custom [Discovery system prompt](Settings#prompts--fields) that asks for `[1]`
 
 ## Search filters
 
-The query rewrite also reads filters from a follow-up question: correspondent, document type, tags and a range of document dates ("and the invoices from that company in 2025?").
+Discovery reads filters from your question: correspondent, document type, tags and a range of document dates ("all invoices from that company in 2025").
 
 - Names must stand for an existing Paperless entity; small spelling differences are tolerated, and a correspondent may be given by its short name. A name that matches nothing, or more than one entity, is ignored. The model does not get the list of your entities, so a word that differs from your name for it (another language, a synonym) does not match.
 - Matching documents come first. If they do not fill the result list, other documents follow, so a wrong filter cannot empty the answer — but it does decide what the answer sees first.
-- The first question of a conversation has no filters, because it is not rewritten.
+- Follow-up questions get filters with the query rewrite. The first question of a conversation costs one additional short LLM call for them; switch **Read search filters from the first question** off to save it (then it has no filters).
 - ChromaDB applies correspondent, document type and document dates, but not tags. The date filter needs an indexed document date, see [[Vector-Stores#search-filters-in-discovery]].
 
-There is no setting for this. The server log names the kinds of filters taken from a question (not their values); the [debug view](#debug-view) shows the values the store applied.
+The server log names the kinds of filters taken from a question (not their values); the [debug view](#debug-view) shows the values the store applied.
 
 ---
 
@@ -211,8 +211,9 @@ It reads the cases file above; `--cases` names another one. To bring your own fi
 
 In a source checkout that has its own database and index: `uv run python -m backend.eval retrieval` (results go to `data/eval/results/`). `--top-n` defaults to the [Discovery top N](#search-quality-tuning) setting, which the web page uses.
 
-- Each case costs at least one LLM call (two with `history`, for the query rewrite), plus embeddings and possibly reranking.
-- Correspondent, type and tag [filters](#search-filters) of follow-up cases need the entity names from Paperless, read with `PAPERLESS_URL` and `PAPERLESS_TOKEN` (set in the container). Without them the run warns and uses date filters only.
+- Each case costs two LLM calls (the answer and the rewrite or filter analysis), plus embeddings and possibly reranking. A case without `history` costs one with the filter analysis off.
+- `--question-analysis on|off` overrides [`discovery_question_analysis`](#search-filters) for one run without saving it; by default the stored setting applies. Run both to compare.
+- Correspondent, type and tag [filters](#search-filters) need the entity names from Paperless, read with `PAPERLESS_URL` and `PAPERLESS_TOKEN` (set in the container). Without them the run warns and uses date filters only.
 - Long-term memory is off during a run, and the sessions the run creates are deleted. If a delete fails, the run goes on and logs a warning with the session ID; like any other session, that one can later be turned into long-term memories.
 - With the local Chroma store, run it while no indexing is running.
 
@@ -228,7 +229,7 @@ A table on stdout (case numbers and figures only, no questions or titles) and a 
 | `correct_citation` | Share of cases where the answer cites at least one expected document |
 | `errors` | Cases whose request failed; they count as misses, and the exit code is 1 |
 
-Retrieval figures repeat on an unchanged index unless an LLM is involved in retrieval (LLM reranking, the query rewrite of cases with `history`). Answers, and with them `correct_citation`, vary between runs.
+Retrieval figures repeat on an unchanged index unless an LLM is involved in retrieval (LLM reranking, the query rewrite of cases with `history`, the filter analysis of the others). Answers, and with them `correct_citation`, vary between runs.
 
 ---
 
