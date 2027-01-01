@@ -22,7 +22,7 @@ Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migra
 
 Assembly of the analysis prompt.
 
-Lines: 33. Public: `build_analysis_prompt()`
+Lines: 34. Public: `build_analysis_prompt()`
 
 ## `backend/analysis_state.py`
 
@@ -232,7 +232,7 @@ Lines: 34. Public: `document_meta()`
 
 Grooming descriptions and exclusions of entities in the analysis prompt (D-48).
 
-Lines: 140. Public: `EntityHints`, `load_entity_hints()`, `available_section()`, `strip_descriptions()`, `without_excluded()`
+Lines: 150. Public: `EntityHints`, `load_entity_hints()`, `available_section()`, `strip_descriptions()`, `without_excluded()`
 
 ## `backend/eval/__init__.py`
 
@@ -496,7 +496,7 @@ Lines: 91. Public: `get_machine_key()`
 
 The shape of the LLM's answer: what is asked for and how it becomes a suggestion.
 
-Lines: 301. Public: `AnalysisError`, `build_output_schema()`, `parse_llm_response()`, `keep_existing_custom_fields()`, `require_usable_reply()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
+Lines: 303. Public: `AnalysisError`, `select_option_labels()`, `build_output_schema()`, `parse_llm_response()`, `keep_existing_custom_fields()`, `require_usable_reply()`, `build_suggestion()`, `comparable()`, `add_field_notes()`
 
 ## `backend/main.py`
 
