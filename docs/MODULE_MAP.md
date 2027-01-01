@@ -62,9 +62,9 @@ Lines: 271. Public: `create_session()`, `get_session_user()`, `revoke_session()`
 
 ## `backend/auto_apply.py`
 
-When auto-apply must leave a suggestion in the queue (D-73).
+When auto-apply must leave a suggestion in the queue (D-73, D-76).
 
-Lines: 18. Public: `MustWaitError`, `reason_to_wait()`
+Lines: 45. Public: `MustWaitError`, `reason_to_wait()`, `without_empty_custom_fields()`
 
 ## `backend/background.py`
 
@@ -520,7 +520,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 496. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 498. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/name_matching.py`
 
@@ -688,13 +688,13 @@ Lines: 329. Public: `LoginBody`, `PiqUserUpdate`, `make_router()`
 
 Background loops and cron jobs; started by the lifespan in ``main.py`` (D-02).
 
-Lines: 422. Public: `retry_failed_documents()`
+Lines: 426. Public: `retry_failed_documents()`
 
 ## `backend/settings_service.py`
 
 Settings service for Paperless IQ.
 
-Lines: 466. Public: `SettingsService`
+Lines: 467. Public: `SettingsService`
 
 ## `backend/similar_examples.py`
 

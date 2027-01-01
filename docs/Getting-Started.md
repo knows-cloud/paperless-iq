@@ -145,7 +145,7 @@ If you want Paperless IQ to analyse new documents automatically as they arrive:
 3. Verify the inbox tag is set
 4. Save
 
-With automation on, documents tagged with your inbox tag will be picked up, analysed, and a suggestion will appear in the **Queue** page. If you also enable **Auto-apply**, suggestions are written directly back to Paperless without manual review — only enable this once you've verified the analysis quality for your archive.
+With automation on, documents tagged with your inbox tag will be picked up, analysed, and a suggestion will appear in the **Queue** page. If you also enable **Auto-apply**, suggestions the model is sure about are written directly back to Paperless without manual review ([rules](Document-Analysis.md#auto-apply)) — only enable this once you've verified the analysis quality for your archive.
 
 ---
 
