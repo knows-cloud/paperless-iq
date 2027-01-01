@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from backend.models import MetadataSuggestion, iso_date
 
 logger = logging.getLogger(__name__)
@@ -28,6 +30,13 @@ rephrased; use "" if no passage supports the value.
 _NOTED_FIELDS = ("title", "tags", "correspondent", "document_type", "storage_path", "created")
 _CONFIDENCE_LEVELS = ("high", "medium", "low")
 MAX_QUOTE_CHARS = 200
+
+
+class AnalysisError(Exception):
+    """An analysis that must not become a suggestion.
+
+    The message is shown to users: it never contains the LLM reply or document text.
+    """
 
 def build_output_schema(
     include_content: bool = False,
@@ -159,6 +168,19 @@ def parse_llm_response(raw: str, *, structured_output_attempted: bool = False) -
     return {}
 
 
+def require_usable_reply(parsed: object) -> None:
+    """Raise AnalysisError unless the parsed reply is an object with a value for some field.
+
+    An empty tag list next to another value is fine; auto-apply decides about it (D-73).
+    """
+    if not isinstance(parsed, dict) or not parsed:
+        raise AnalysisError("The model's reply is not a usable JSON object.")
+    custom = parsed.get("custom_fields")
+    has_custom = isinstance(custom, dict) and any(value not in (None, "") for value in custom.values())
+    if not has_custom and not any(parsed.get(name) for name in _NOTED_FIELDS):
+        raise AnalysisError("The model's reply has no value for any field.")
+
+
 def build_suggestion(  # noqa: PLR0913, PLR0917 - one argument per provenance column
     document_id: int,
     parsed: dict[str, Any],
@@ -169,24 +191,28 @@ def build_suggestion(  # noqa: PLR0913, PLR0917 - one argument per provenance co
     raw_llm_response: str,
 ) -> MetadataSuggestion:
     """Construct a MetadataSuggestion from parsed LLM output."""
-    return MetadataSuggestion(
-        id=uuid4(),
-        document_id=document_id,
-        status="pending",
-        created_at=datetime.now(UTC),
-        title=parsed.get("title") or None,
-        tags=parsed.get("tags") or [],
-        correspondent=parsed.get("correspondent") or None,
-        document_type=parsed.get("document_type") or None,
-        storage_path=parsed.get("storage_path") or None,
-        custom_fields=parsed.get("custom_fields") or {},
-        created=iso_date(parsed.get("created")),
-        llm_provider=llm_provider,
-        llm_model=llm_model,
-        analysis_mode=analysis_mode,  # type: ignore[arg-type]
-        prompt_used=prompt_used,
-        raw_llm_response=raw_llm_response,
-    )
+    try:
+        return MetadataSuggestion(
+            id=uuid4(),
+            document_id=document_id,
+            status="pending",
+            created_at=datetime.now(UTC),
+            title=parsed.get("title") or None,
+            tags=parsed.get("tags") or [],
+            correspondent=parsed.get("correspondent") or None,
+            document_type=parsed.get("document_type") or None,
+            storage_path=parsed.get("storage_path") or None,
+            custom_fields=parsed.get("custom_fields") or {},
+            created=iso_date(parsed.get("created")),
+            llm_provider=llm_provider,
+            llm_model=llm_model,
+            analysis_mode=analysis_mode,  # type: ignore[arg-type]
+            prompt_used=prompt_used,
+            raw_llm_response=raw_llm_response,
+        )
+    except ValidationError:
+        # The validation error quotes the reply, so it is not chained.
+        raise AnalysisError("The model's reply has a field of the wrong type.") from None
 
 
 def comparable(text: str) -> str:

@@ -8,7 +8,14 @@ from typing import Any
 from backend.analysis_prompt import build_analysis_prompt
 from backend.current_metadata import current_metadata_section
 from backend.entity_hints import EntityHints, available_section, load_entity_hints, strip_descriptions, without_excluded
-from backend.llm_output import add_field_notes, build_output_schema, build_suggestion, parse_llm_response
+from backend.llm_output import (
+    AnalysisError,
+    add_field_notes,
+    build_output_schema,
+    build_suggestion,
+    parse_llm_response,
+    require_usable_reply,
+)
 from backend.models import MetadataSuggestion, PaperlessIQConfig, VisionAnalysisResult
 from backend.name_matching import resolve_to_existing
 from backend.paperless_client import PaperlessNGXClient
@@ -280,7 +287,8 @@ class DocumentAnalyzer:
         While grooming is enabled, excluded entities are not offered and the
         others are listed with their description (D-48). The raw lists stay complete.
 
-        On any failure, logs a warning and returns empty values.
+        Raises AnalysisError if tags, correspondents or document types cannot be
+        read. Custom field definitions and storage paths are best effort.
         """
         try:
             custom_field_defs = await self._paperless.list_custom_field_definitions()
@@ -294,13 +302,9 @@ class DocumentAnalyzer:
             all_tags, tags_id_map = await self._paperless.list_entities_with_map("tags")
             all_correspondents, corrs_id_map = await self._paperless.list_entities_with_map("correspondents")
             all_document_types, doctypes_id_map = await self._paperless.list_entities_with_map("document_types")
-        except Exception:
-            logger.warning(
-                "Failed to fetch entity lists from Paperless NGX; "
-                "proceeding without entity context.",
-                exc_info=True,
-            )
-            return "", [], [], []
+        except Exception as exc:
+            # Without the lists the model sees no current tags and "existing_only" drops them all (D-73).
+            raise AnalysisError("Tags, correspondents or document types could not be read from Paperless.") from exc
 
         try:
             all_storage_paths, _ = await self._paperless.list_entities_with_map("storage_paths")
@@ -460,6 +464,7 @@ class DocumentAnalyzer:
         logger.info("LLM response for doc %d: %d chars", document_id, len(raw_response))
 
         parsed = parse_llm_response(raw_response, structured_output_attempted=True)
+        require_usable_reply(parsed)
 
         suggestion = build_suggestion(
             document_id=document_id,

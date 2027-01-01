@@ -69,6 +69,8 @@ def _paperless(patch_status: int = 200) -> PaperlessNGXClient:
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/custom_fields/"):
             return httpx.Response(200, json={"results": definitions, "next": None})
+        if request.url.path.endswith("/tags/"):
+            return httpx.Response(200, json={"results": [{"id": 1, "name": "Archive"}], "next": None})
         status = patch_status if request.method == "PATCH" else 200
         return httpx.Response(status, json={"custom_fields": []})
 
@@ -85,7 +87,7 @@ async def _approve(
     async with factory() as session:
         row = SuggestionORM(
             id=str(uuid4()), document_id=1, status="pending", created_at=datetime.now(UTC),
-            tags=[], custom_fields=custom_fields,
+            tags=["Archive"], custom_fields=custom_fields,
             llm_provider="ollama", llm_model="m", analysis_mode="ocr",
         )
         session.add(row)

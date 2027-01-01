@@ -22,6 +22,8 @@ Document → Fetch OCR / render pages → Smart entity pre-selection
 
 5. **LLM call** — the prompt is sent to your configured LLM provider. The LLM returns structured JSON with suggested values for each metadata field, and for each field how sure it is (`high`, `medium`, `low`) and a short quote from the document. A quote that is not in the document text is discarded. The confidence is the model's own estimate, not a checked one. Both are stored with the suggestion and returned by the queue API (`confidence_json`, `evidence_json`), and the Queue page shows them.
 
+   The analysis **fails** if the reply is not a JSON object, has no value for any field or has a field of the wrong type, and if the tags, correspondents or document types cannot be read from Paperless. A failed analysis stores no suggestion and writes nothing; a re-analysis keeps the old suggestion.
+
 6. **Creation policy check** — if the LLM suggests a value that doesn't exist in Paperless (a new tag, a new correspondent), the configured creation policy decides whether it's allowed (`allow_new`) or matched to an existing name and dropped if there is none (`existing_only`).
 
 With the [contracts module](Contracts.md#what-happens-when-a-document-is-analyzed) on, one more step follows: the model's values for the five contract fields are dropped, and contract documents get them from a separate extraction.
@@ -32,7 +34,7 @@ With the [contracts module](Contracts.md#what-happens-when-a-document-is-analyze
 
 ## Prompt templates
 
-The template (global, or per document type) is only the instruction. Paperless IQ adds everything else after it. Your own template should still name the fields and ask for one JSON object, as the built-in one does: not every model or compatible server applies the provider's structured output, and an answer in prose then gives an empty suggestion.
+The template (global, or per document type) is only the instruction. Paperless IQ adds everything else after it. Your own template should still name the fields and ask for one JSON object, as the built-in one does: not every model or compatible server applies the provider's structured output, and an answer in prose then makes the analysis fail.
 
 - **`{content}`:** a template with this placeholder gets all added parts, in the order above, at that place. In such a template every other brace must be doubled (`{{`, `}}`).
 - **Long documents:** if the text exceeds `context_window_chars`, the first 70 % and the last 30 % of that budget are kept, with a marker in between.
@@ -98,6 +100,8 @@ The **Queue** page lists every pending suggestion. For each document you can:
 ## Auto-apply
 
 When **Auto-apply** is enabled (Settings → Automation), the approval queue is bypassed — suggestions are applied to Paperless immediately after analysis. The queue still records them for audit purposes but they arrive pre-approved.
+
+Auto-apply never removes all tags. A suggestion stays **pending** in the queue if it has no tags (the contracts module's `Fristen prüfen` alone does not count), or if none of its tags can be found or created in Paperless when it is written. The log says why. You can still approve it by hand, also with an empty tag list, which then removes all tags.
 
 Use auto-apply only after validating analysis quality on a sample of your documents. A mistake with auto-apply on can update metadata on many documents before you notice.
 

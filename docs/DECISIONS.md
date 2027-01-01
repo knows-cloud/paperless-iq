@@ -80,6 +80,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-70 | A backfill run proposes, one proposal per contract | A decided proposal is reopened only by a changed fingerprint, an accepted one only by another target or a new value. |
 | D-71 | Accepting a proposal is the only backfill write | Check against Paperless right before the PATCH; on any doubt write nothing. |
 | D-72 | A cancellation confirmation only proposes | A change to another document than the analyzed one is a proposal, also with auto-apply on. |
+| D-73 | A failed analysis is an error, auto-apply never empties the tags | No usable reply or no entity lists: raise, store nothing. An automated write never sends `tags: []`. |
 
 ---
 
@@ -109,7 +110,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 
 **Rationale:** The caller (`analyze()`) needs to pass the entity lists to `_apply_creation_policy` to check whether suggested values already exist. Without the tuple, `_apply_creation_policy` would need to re-fetch the same data from Paperless NGX that `_fetch_entity_context` just retrieved, doubling the API calls per document.
 
-**Rule:** `_apply_creation_policy` accepts `all_tags`, `all_correspondents`, `all_document_types` as keyword-only arguments. When called from `analyze()` these are always passed. The fallback to fetching individually is a safety net for callers outside the normal pipeline (e.g. tests) and should not be relied on in production paths.
+**Rule:** `_apply_creation_policy` accepts `all_tags`, `all_correspondents`, `all_document_types` as keyword-only arguments. When called from `analyze()` these are always passed. The fallback to fetching individually is a safety net for callers outside the normal pipeline (e.g. tests) and should not be relied on in production paths. If one of the three lists cannot be read, `_fetch_entity_context` raises instead of returning empty lists (D-73).
 
 ---
 
@@ -813,7 +814,7 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 
 **Decision:** `backend/contracts/` reads contract terms in its own LLM call with its own schema, not as part of the metadata analysis. Per field the model returns value, confidence and a verbatim quote. `terms.decide` turns that into `value`, `absent` or `uncertain`: a value needs confidence `high`, a quote that stands as a whole in the text the model was given, and a value and quote that map to the same single option. The sentence around the quote must not say otherwise (always checked for end dates and `endet automatisch`, for periods when it offers an alternative). A negated date or period is `uncertain`; a negated termination ("sofern er nicht gekündigt wird") is not one. `Vertragsstatus` has no option to read from the text: its quote must name the contract (`aktiv`) or its cancellation or end (`inaktiv`), and the value must agree with the model's cancellation-confirmation flag. The mappings read German wording and are strict. The user guide is `docs/Contracts.md`.
 
-**Rationale:** A wrong end date or notice period can cost a missed cancellation, and a model's confidence alone is not checked against anything (D-53). A flagged document costs one look. `analyzer.py` is at its size limit, and a separate small schema keeps within the providers' schema limits.
+**Rationale:** A wrong end date or notice period can cost a missed cancellation, and a model's confidence alone is not checked against anything (D-53). A flagged document costs one look. `analyzer.py` is close to its size limit (D-40), and a separate small schema keeps within the providers' schema limits.
 
 **Not done:** The checks do not prove that the quoted passage is about the field. Other languages end up uncertain. The extraction quality of real models is not measured; `python -m backend.eval contracts` measures it.
 
@@ -878,3 +879,15 @@ Most important: **the effective embed endpoint is part of the index's identity.*
 **Limits:** A later scan that would fill other fields reopens a rejected proposal, `inaktiv` included. A rejection also covers later, different confirmations for the same target (a cancellation withdrawn and given again): they get the tag, no proposal. A status proposal stays open after a newer contract document arrives, until a scan or the reviewer settles it, and also after the confirmation is deleted: reject it. If creating the proposal fails, the analysis returns without contract values and only the log says so; analyze the confirmation again.
 
 **Rule:** A change to another document than the analyzed one is a proposal, also with auto-apply on.
+
+---
+
+## D-73 · A failed analysis is an error, auto-apply never empties the tags
+
+**Decision:** The analysis raises `llm_output.AnalysisError` if the parsed reply is not a JSON object, is empty, has a value for no suggestion field or has a field of the wrong type, and if tags, correspondents or document types cannot be read from Paperless, under every creation policy. Its message never contains the reply or document text. `parse_llm_response` still returns `{}`, because Discovery has its own fallback. Auto-apply asks `auto_apply.reason_to_wait` before approving: a suggestion with no tags, or only the contracts review tag, stays `pending`. An approval with `change_source="automation"` also raises before the PATCH if none of the tag names resolves to an ID. A manual approval may still remove all tags.
+
+**Rationale:** Both failures looked like a suggestion without tags, and auto-apply sent `tags: []`, which removes every tag of the document. Without the entity lists the model does not see the current tags either, so a partial result would be wrong too.
+
+**Limits:** If only some tags resolve, the others are still dropped. A failed analysis is only logged, and the inbox poller does not retry it.
+
+**Rule:** No usable reply or no entity lists: raise, store nothing. An automated write never sends `tags: []`. New conditions for waiting go into `reason_to_wait`.

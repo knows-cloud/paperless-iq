@@ -100,7 +100,7 @@ class _Paperless:
             "custom_fields": definitions,
             "document_types": [{"id": CONTRACT_TYPE, "name": "Vertrag"}, {"id": OTHER_TYPE, "name": "Brief"}],
             "correspondents": [{"id": CORRESPONDENT, "name": "Example Insurance"}],
-            "tags": [],
+            "tags": [{"id": 1, "name": "Versicherung"}],
             "storage_paths": [],
         }
 

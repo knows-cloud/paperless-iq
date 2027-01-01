@@ -23,6 +23,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.auto_apply import MustWaitError
 from backend.custom_field_values import CACHE_TTL, entity_cache, merge_with_document_fields
 from backend.models import MetadataSuggestion, PaperlessIQConfig, iso_date
 from backend.orm_models import AuditLogORM, SuggestionORM
@@ -199,6 +200,7 @@ class ApprovalQueueService:
         # Write to Paperless NGX
         sent = await self._patch_paperless(
             row.document_id, patch_payload, merge_tags=merge_tags, create_missing=create_missing,
+            never_empty_tags=change_source == "automation",
         )
 
         # Write audit log entries — one per changed field
@@ -427,6 +429,7 @@ class ApprovalQueueService:
         payload: dict[str, Any],
         merge_tags: bool = False,
         create_missing: CreateMissing = False,
+        never_empty_tags: bool = False,
     ) -> dict[str, Any]:
         """
         PATCH document metadata to Paperless NGX; returns the custom field values sent.
@@ -437,6 +440,9 @@ class ApprovalQueueService:
         ``create_missing`` decides whether entities absent from Paperless are
         created. Pass a mapping (see ``creation_policy_map``) to gate each
         entity type on its own policy, or a bool to apply one answer to all.
+
+        ``never_empty_tags`` raises MustWaitError, before the PATCH, instead of
+        writing an empty tag list (D-73).
         """
         pc = self._paperless
         sent: dict[str, Any] = {}
@@ -470,6 +476,8 @@ class ApprovalQueueService:
                 existing = await self._get_document_tag_ids(pc, document_id)
                 merged = list(dict.fromkeys(existing + tag_ids))  # preserve order, dedupe
                 tag_ids = merged
+            if never_empty_tags and not tag_ids:
+                raise MustWaitError("none of its tags exists in Paperless")
             patch["tags"] = tag_ids  # always set — empty list = remove all tags
 
         # Correspondent

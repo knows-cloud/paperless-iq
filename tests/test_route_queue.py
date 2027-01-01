@@ -176,7 +176,8 @@ def _record_paperless(monkeypatch) -> list[tuple[str, str]]:
 
     def handler(request: httpx.Request) -> httpx.Response:
         sent.append((request.method, request.url.path))
-        return httpx.Response(200, json={"id": 1, "next": None, "results": [], "tags": []})
+        results = [{"id": 1, "name": "invoice"}] if request.url.path == "/api/tags/" else []
+        return httpx.Response(200, json={"id": 1, "next": None, "results": results, "tags": []})
 
     client = PaperlessNGXClient(
         "http://paperless.test", "tok", transport=httpx.MockTransport(handler)
@@ -206,6 +207,7 @@ async def test_auto_apply_writes_to_paperless(app_client, db_engine, monkeypatch
         status="pending",
         created_at=datetime.now(timezone.utc),
         title="Test Invoice",
+        tags=["invoice"],
         llm_provider="openai",
         llm_model="gpt-4o",
         analysis_mode="ocr",

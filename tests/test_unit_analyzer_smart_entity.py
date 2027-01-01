@@ -94,7 +94,7 @@ class _CapturingProvider(_MockProvider):
 
     async def complete(self, prompt: str, max_tokens: int, **_: Any) -> str:
         self.prompt = prompt
-        return "{}"
+        return '{"title": "t"}'
 
 
 def _paperless(request: httpx.Request) -> httpx.Response:

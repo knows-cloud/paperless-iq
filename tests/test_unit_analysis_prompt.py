@@ -43,7 +43,7 @@ async def test_prompt_order_is_stable_parts_first_and_document_last(monkeypatch:
         )
     ]
     provider = AsyncMock()
-    provider.complete.return_value = "{}"
+    provider.complete.return_value = '{"title": "t"}'
     config = _config("INSTRUCTION", field_descriptions={"title": "short"}, target_language="German")
     client = PaperlessNGXClient("http://paperless.example.com", "x", transport=httpx.MockTransport(_paperless))
 
