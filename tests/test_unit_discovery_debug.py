@@ -14,7 +14,7 @@ from backend.discovery.debug import debug_info
 from backend.discovery.router import make_router
 from backend.orm_models import UserPermissionsORM
 from backend.permissions import is_admin
-from backend.vectors import Candidate, SearchTrace
+from backend.vectors import Candidate, ChromaVectorStore, SearchTrace
 from tests.test_unit_discovery_rewrite import (
     _HISTORY,
     _post,
@@ -79,6 +79,23 @@ async def test_a_failing_score_lookup_does_not_change_the_search(session_factory
     assert _marks(debug) == [(1, True), (2, False)]
     assert [c["dense_score"] for c in debug["candidates"]] == [None, None]
     assert "score lookup" in caplog.text
+
+
+class _Embedder:
+    async def embed(self, text: str, *, is_query: bool = False) -> list[float]:
+        return [1.0, 0.0]
+
+
+async def test_chroma_shows_the_applied_dates(session_factory, tmp_path):  # noqa: F811
+    store = ChromaVectorStore(_Embedder(), persist_directory=str(tmp_path))
+    await store.upsert(1, "text 1", {"created": "2024-03-01"})
+    await store.upsert(2, "text 2", {"created": "2025-03-01"})
+    reply = '{"search_query": "q", "date_from": "2025-01-01", "date_to": "2025-12-31"}'
+
+    answer, _ = await _post(_Provider(reply), store, history=_HISTORY, debug=True)
+
+    assert answer["debug"]["filters"] == {"created_from": "2025-01-01", "created_to": "2025-12-31"}
+    assert _marks(answer["debug"]) == [(2, True), (1, False)]
 
 
 def _chunk(doc_id: int, score: float = 0.9, **fields: Any) -> Candidate:

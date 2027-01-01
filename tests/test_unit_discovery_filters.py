@@ -124,13 +124,47 @@ async def test_qdrant_ranks_matches_first_and_fills_up(entity_filter, matching):
     assert sorted(_ids(filled)) == [1, 2, 3]  # each once
 
 
-async def test_chroma_filters_by_correspondent_and_type_only(tmp_path):
+_DATED: list[tuple[int, str, str]] = [
+    (1, "Example Club", "2024-12-31"),
+    (2, "Example Club", "2025-01-01"),
+    (3, "Example Insurance Ltd", "2025-12-31"),
+    (4, "Example Club", "2026-01-01"),
+    (5, "Example Club", ""),  # no created_ts
+]
+
+
+@pytest.mark.parametrize(
+    ("entity_filter", "matching"),
+    [
+        ({"created_ts_gte": _ts(2025, 1, 1)}, {2, 3, 4}),
+        ({"created_ts_lte": _ts(2025, 12, 31)}, {1, 2, 3}),
+        ({"created_ts_gte": _ts(2025, 1, 1), "created_ts_lte": _ts(2025, 12, 31)}, {2, 3}),
+        (
+            {"correspondent": "Example Club", "created_ts_gte": _ts(2025, 1, 1), "created_ts_lte": _ts(2025, 12, 31)},
+            {2},
+        ),
+    ],
+)
+async def test_chroma_ranks_date_matches_first_and_fills_up(tmp_path, entity_filter, matching):
+    store = ChromaVectorStore(_Embedder(), persist_directory=str(tmp_path))
+    for doc_id, correspondent, created in _DATED:
+        await store.upsert(doc_id, f"text {doc_id}", {"correspondent": correspondent, "created": created})
+
+    trace = SearchTrace()
+    filled = await store.query_chunks("q", 5, entity_filter, trace=trace)
+
+    assert {c.document_id for c in trace.candidates if c.matches_filter} == matching
+    assert set(_ids(filled)[: len(matching)]) == matching
+    assert sorted(_ids(filled)) == [1, 2, 3, 4, 5]  # each once
+
+
+async def test_chroma_ignores_tags(tmp_path):
     store = ChromaVectorStore(_Embedder(), persist_directory=str(tmp_path))
     await _filled(store)
 
     by_name = await store.query_chunks("q", 1, {"correspondent": "Example Insurance Ltd"})
     trace = SearchTrace()
-    ignored = await store.query_chunks("q", 3, {"tag_ids": [5], "created_ts_gte": _ts(2025, 1, 1)}, trace=trace)
+    ignored = await store.query_chunks("q", 3, {"tag_ids": [5]}, trace=trace)
 
     assert _ids(by_name) == [3]
     assert sorted(_ids(ignored)) == [1, 2, 3]

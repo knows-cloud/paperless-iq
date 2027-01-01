@@ -157,13 +157,16 @@ A follow-up question in Discovery can ask for a correspondent, document type, ta
 |--------|--------|----------|
 | Correspondent, document type | yes | yes |
 | Tags (any of them) | yes | **no** (Chroma cannot filter on the stored tag list) |
-| Document date range | yes | **no** |
+| Document date range (both days included) | yes | yes |
 
 On Qdrant and ChromaDB, a filter the backend cannot apply is ignored and the search still runs. Discovery does not work with Bedrock KB, which lacks the chunk search it needs.
 
-On Qdrant:
+On both:
 
 - The date filter needs `created_ts`. Chunks indexed without it never match a date filter until you run **Backfill metadata** (see above); they can still appear as unfiltered fill-up.
+
+On Qdrant only:
+
 - A collection created by an earlier version has no payload index on `created_ts`. A server that refuses filtering on unindexed fields (strict mode, e.g. Qdrant Cloud) then rejects a filtered search; Discovery logs `Filtered search failed` and searches without any filter. **Reindex all documents** creates the index.
 
 ---

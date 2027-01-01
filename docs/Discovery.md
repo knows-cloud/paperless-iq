@@ -53,7 +53,7 @@ The query rewrite also reads filters from a follow-up question: correspondent, d
 - Names must stand for an existing Paperless entity; small spelling differences are tolerated, and a correspondent may be given by its short name. A name that matches nothing, or more than one entity, is ignored. The model does not get the list of your entities, so a word that differs from your name for it (another language, a synonym) does not match.
 - Matching documents come first. If they do not fill the result list, other documents follow, so a wrong filter cannot empty the answer — but it does decide what the answer sees first.
 - The first question of a conversation has no filters, because it is not rewritten.
-- ChromaDB applies only correspondent and document type, see [[Vector-Stores#search-filters-in-discovery]].
+- ChromaDB applies correspondent, document type and document dates, but not tags. The date filter needs an indexed document date, see [[Vector-Stores#search-filters-in-discovery]].
 
 There is no setting for this. The server log names the kinds of filters taken from a question (not their values); the [debug view](#debug-view) shows the values the store applied.
 

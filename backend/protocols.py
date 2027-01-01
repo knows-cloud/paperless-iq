@@ -101,7 +101,7 @@ class VectorStore(Protocol):
 
         Used by Discovery. ``entity_filter`` (``correspondent``, ``document_type``,
         ``tag_ids``: any of, ``created_ts_gte`` / ``created_ts_lte``) ranks matching
-        chunks first and fills up with others. Chroma applies the first two only.
+        chunks first and fills up with others. Chroma ignores ``tag_ids``.
         ``top_n_documents`` sizes the candidate pool of a reranker. ``trace``
         collects all fetched candidates with their scores and the filters used,
         for the debug view; it never changes the result.
