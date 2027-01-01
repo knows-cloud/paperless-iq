@@ -17,7 +17,7 @@ from backend.analysis_state import record_success, retry_claimed
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService, creation_policy_map
 from backend.audit_log import AuditLogService
-from backend.auto_apply import MustWaitError, reason_to_wait
+from backend.auto_apply import MustWaitError, reason_to_wait, without_empty_custom_fields
 from backend.database import AsyncSessionLocal
 from backend.discovery.service import _extract_memories_from_session
 from backend.grooming import GroomingService
@@ -73,6 +73,10 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
             )
         else:
             suggestion = await manual_svc.analyze(doc_id)
+        reason = reason_to_wait(suggestion, config.auto_apply_scope)
+        if config.auto_apply and not reason:
+            # An empty value would clear a custom field that a person filled in (D-76).
+            suggestion = without_empty_custom_fields(suggestion)
         queue_svc = ApprovalQueueService(session, get_app_state(app).paperless_client)
         enqueued = await queue_svc.enqueue(suggestion)
         # Before auto-apply: a shutdown in there must not queue a second suggestion.
@@ -81,7 +85,7 @@ def _make_analysis_callbacks(app: FastAPI, session: AsyncSession, label: str):
             logger.info("%s enqueued suggestion for doc %d.", label, doc_id)
             return
         try:
-            if reason := reason_to_wait(enqueued):
+            if reason:
                 raise MustWaitError(reason)
             # LLM now outputs the complete desired tag set (current state
             # was passed to it), so merge_tags=False is correct.

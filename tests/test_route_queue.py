@@ -208,6 +208,7 @@ async def test_auto_apply_writes_to_paperless(app_client, db_engine, monkeypatch
         created_at=datetime.now(timezone.utc),
         title="Test Invoice",
         tags=["invoice"],
+        confidence_json='{"title": "high", "tags": "high"}',
         llm_provider="openai",
         llm_model="gpt-4o",
         analysis_mode="ocr",

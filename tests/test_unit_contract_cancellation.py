@@ -81,6 +81,32 @@ def _client(paperless: _Paperless) -> PaperlessNGXClient:
     return PaperlessNGXClient("http://paperless.test", "t", transport=httpx.MockTransport(paperless.handle))
 
 
+async def _automate(paperless: _Paperless, document_id: int, **suggested: Any) -> list[str]:
+    """Analyze one document the way the poller does; returns the paths that were PATCHed."""
+    patched: list[str] = []
+    handle = paperless.handle
+
+    def record(request: httpx.Request) -> httpx.Response:
+        if request.method == "PATCH":
+            patched.append(request.url.path)
+        return handle(request)
+
+    paperless.handle = record  # type: ignore[method-assign]
+
+    class Analysis:
+        async def analyze(self, document_id: int) -> MetadataSuggestion:
+            return await _analyze(paperless, document_id, **suggested)
+
+    app = FastAPI()
+    get_app_state(app).paperless_client = _client(paperless)
+    get_app_state(app).manual_analysis_svc = Analysis()  # type: ignore[assignment]
+    get_app_state(app).ollama_queue = None
+    async with AsyncSessionLocal() as session:
+        _, submit = _make_analysis_callbacks(app, session, "test")
+        await submit(document_id)
+    return patched
+
+
 async def _rows() -> list[ContractProposalORM]:
     async with AsyncSessionLocal() as db:
         return list(await db.scalars(select(ContractProposalORM)))
@@ -145,30 +171,22 @@ async def test_a_confirmation_proposes_inaktiv_for_the_contract_document() -> No
 async def test_with_auto_apply_the_contract_document_is_not_written(monkeypatch) -> None:
     monkeypatch.setattr(_settings_svc, "_config", _config(auto_apply=True))
     paperless = _contract()
-    patched: list[str] = []
-    handle = paperless.handle
-
-    def record(request: httpx.Request) -> httpx.Response:
-        if request.method == "PATCH":
-            patched.append(request.url.path)
-        return handle(request)
-
-    paperless.handle = record  # type: ignore[method-assign]
-
-    class Analysis:
-        async def analyze(self, document_id: int) -> MetadataSuggestion:
-            return await _analyze(paperless, document_id)
-
-    app = FastAPI()
-    get_app_state(app).paperless_client = _client(paperless)
-    get_app_state(app).manual_analysis_svc = Analysis()  # type: ignore[assignment]
-    get_app_state(app).ollama_queue = None
-    async with AsyncSessionLocal() as session:
-        _, submit = _make_analysis_callbacks(app, session, "test")
-        await submit(2)
+    patched = await _automate(paperless, 2, confidence_json='{"tags": "high"}')
 
     assert patched == ["/api/documents/2/"]
     assert (await _row()).status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_auto_apply_writes_a_contract_with_the_ratings_of_the_enricher(monkeypatch) -> None:
+    monkeypatch.setattr(_settings_svc, "_config", _config(auto_apply=True))
+    paperless = _Paperless(_document(1, POLICY))
+
+    patched = await _automate(paperless, 1, confidence_json='{"tags": "high"}')
+
+    assert patched == ["/api/documents/1/"]
+    written = {f["field"]: f["value"] for f in paperless.documents[1]["custom_fields"]}
+    assert written[FIELD_IDS[fields.CONTRACT_END]] == "2099-12-31"
 
 
 @pytest.mark.asyncio

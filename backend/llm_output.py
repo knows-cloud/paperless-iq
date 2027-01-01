@@ -28,7 +28,7 @@ The evidence is a few words copied exactly from the document content, never tran
 rephrased; use "" if no passage supports the value.
 """
 
-_NOTED_FIELDS = ("title", "tags", "correspondent", "document_type", "storage_path", "created")
+NOTED_FIELDS = ("title", "tags", "correspondent", "document_type", "storage_path", "created")
 _CONFIDENCE_LEVELS = ("high", "medium", "low")
 MAX_QUOTE_CHARS = 200
 
@@ -106,7 +106,7 @@ def build_output_schema(
 
     # One list instead of an object per field: Anthropic caps optional parameters per schema.
     # Last and optional, so it is written after the values it judges (D-53).
-    noted = [*_NOTED_FIELDS, *(f"cf:{name}" for name in cf_properties)]
+    noted = [*NOTED_FIELDS, *(f"cf:{name}" for name in cf_properties)]
     properties["field_notes"] = {
         "type": "array",
         "description": "Confidence and supporting quote for every field you filled",
@@ -226,7 +226,7 @@ def require_usable_reply(parsed: object) -> None:
         raise AnalysisError("The model's reply is not a usable JSON object.")
     custom = parsed.get("custom_fields")
     has_custom = isinstance(custom, dict) and any(value not in (None, "") for value in custom.values())
-    if not has_custom and not any(parsed.get(name) for name in _NOTED_FIELDS):
+    if not has_custom and not any(parsed.get(name) for name in NOTED_FIELDS):
         raise AnalysisError("The model's reply has no value for any field.")
 
 
@@ -279,7 +279,7 @@ def add_field_notes(suggestion: MetadataSuggestion, parsed: dict[str, Any], cont
     notes = parsed.get("field_notes")
     if not isinstance(notes, list):
         return suggestion
-    values: dict[str, Any] = {name: getattr(suggestion, name) for name in _NOTED_FIELDS}
+    values: dict[str, Any] = {name: getattr(suggestion, name) for name in NOTED_FIELDS}
     values |= {f"cf:{name}": value for name, value in suggestion.custom_fields.items()}
     text = comparable(content)
     confidence: dict[str, str] = {}

@@ -30,7 +30,10 @@ from backend.paperless_client import PaperlessNGXClient
 from backend.scheduler import _make_analysis_callbacks
 
 _TEXT = "annual example contract"
-_VALID = json.dumps({"title": "t", "tags": ["Archive"]})
+_VALID = json.dumps({
+    "title": "t", "tags": ["Archive"],
+    "field_notes": [{"field": name, "confidence": "high", "evidence": ""} for name in ("title", "tags")],
+})
 
 
 class _Paperless:
@@ -40,6 +43,8 @@ class _Paperless:
         self.down = False
         self.reject_patch_of: int | None = None
         self.patches: list[dict[str, Any]] = []
+        self.field_names = ["Total"]
+        self.custom_fields: list[dict[str, Any]] = []
         self.client = PaperlessNGXClient(
             "http://paperless.test", "tok", transport=httpx.MockTransport(self._handle)
         )
@@ -53,12 +58,16 @@ class _Paperless:
             return httpx.Response(200, json={})
         if path in ("/api/documents/7/", "/api/documents/8/"):
             return httpx.Response(
-                200, json={"id": int(path.split("/")[3]), "content": _TEXT, "tags": [1]}
+                200,
+                json={
+                    "id": int(path.split("/")[3]), "content": _TEXT, "tags": [1],
+                    "custom_fields": self.custom_fields,
+                },
             )
         if self.down and path in ("/api/tags/", "/api/correspondents/", "/api/document_types/"):
             return httpx.Response(500)
-        names = {"/api/tags/": "Archive", "/api/custom_fields/": "Total"}
-        results = [{"id": 1, "name": names[path]}] if path in names else []
+        entities = {"/api/tags/": ["Archive"], "/api/custom_fields/": self.field_names}
+        results = [{"id": i, "name": name} for i, name in enumerate(entities.get(path, []), 1)]
         return httpx.Response(200, json={"next": None, "results": results})
 
 
@@ -204,7 +213,7 @@ async def test_a_tagged_suggestion_is_applied(db_engine, monkeypatch) -> None:
 def test_the_review_tag_alone_does_not_count(tags: list[str], waits: bool) -> None:
     suggestion = build_suggestion(7, {"title": "t", "tags": tags}, "ollama", "test-model", "ocr", "", "")
 
-    assert (reason_to_wait(suggestion) is not None) is waits
+    assert (reason_to_wait(suggestion, "all") is not None) is waits
 
 
 @pytest.mark.asyncio

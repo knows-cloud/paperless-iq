@@ -26,6 +26,17 @@ export function AutomationTab({ s }: Props) {
               <Text size="xs" c="orange">{t("automation.autoApply.description")}</Text>
             }
           />
+          <Select
+            label={t("automation.autoApplyScope.label")}
+            description={t("automation.autoApplyScope.description")}
+            name="auto_apply_scope"
+            defaultValue={String(s.auto_apply_scope ?? "confident")}
+            allowDeselect={false}
+            data={[
+              { value: "confident", label: t("automation.autoApplyScope.confident") },
+              { value: "all",       label: t("automation.autoApplyScope.all") },
+            ]}
+          />
 
           <Divider label={t("automation.schedule.divider")} labelPosition="left" />
 
