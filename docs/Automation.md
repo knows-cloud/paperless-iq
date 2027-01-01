@@ -34,7 +34,18 @@ A [failed analysis](Document-Analysis.md) leaves no suggestion. The poller and t
 - An analysis cut off by a restart or crash counts as an attempt.
 - If Paperless cannot list the inbox, no attempt is counted.
 - The reason for the last failure is in the log.
-- A document that failed 5 times can be analysed on the **Manual** page. **Settings → Access Control → Reset seen documents** starts every inbox document over, also the analysed ones.
+- A document that failed 5 times can be [retried by hand](#failed-analyses) or analysed on the **Manual** page. **Settings → Access Control → Reset seen documents** starts every inbox document over, also the analysed ones.
+
+### Failed analyses
+
+The **Processing** page has a section **Failed analyses**, shown while there is something to report:
+
+- how many documents are waiting for a retry,
+- the documents that failed 5 times, newest first (at most 100), with the error, the number of attempts and the time of the last one. The time is empty for documents that failed before this was recorded.
+
+**Try again** and **Try all again** (which includes documents beyond the 100 shown) start one more attempt each, one document after another, in the background. A retry works like the poller's analysis (same queue, same auto-apply rules), also with automation off or without the inbox tag. If it succeeds, the document leaves the list; if not, it stays with the new error. A successful analysis on the **Manual** page or a re-analysis from the queue removes it too.
+
+Seeing the section needs the permission to view or approve the queue; the buttons need the permission to analyze. A restart drops retries that have not run yet.
 
 ### After an upgrade
 

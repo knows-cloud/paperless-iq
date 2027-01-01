@@ -28,7 +28,7 @@ Lines: 34. Public: `build_analysis_prompt()`
 
 Which inbox documents are analyzed next, and what a run leaves behind (D-74).
 
-Lines: 166. Public: `due_documents()`, `analyze_document()`, `record_success()`
+Lines: 233. Public: `due_documents()`, `analyze_document()`, `claim_failed()`, `retry_claimed()`, `failures()`, `record_manual_success()`, `record_success()`
 
 ## `backend/analyzer.py`
 
@@ -172,7 +172,7 @@ Lines: 49. Public: `Base`, `get_session()`
 
 Programmatic Alembic migration runner used at application startup.
 
-Lines: 183. Public: `run_migrations()`
+Lines: 186. Public: `run_migrations()`
 
 ## `backend/default_prompt.py`
 
@@ -538,7 +538,7 @@ Lines: 219. Public: `Priority`, `OllamaQueue`
 
 SQLAlchemy ORM models for Paperless IQ.
 
-Lines: 498. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `ContractFieldWriteORM`, `ContractProposalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
+Lines: 502. Public: `SuggestionORM`, `SuggestionFeedbackORM`, `AuditLogORM`, `DocumentTrackingORM`, `SettingsORM`, `ConversationSessionORM`, `UserMemoryORM`, `UserPermissionsORM`, `EntityDescriptionORM`, `GroomingDismissalORM`, `ContractDocumentORM`, `ContractFieldWriteORM`, `ContractProposalORM`, `FireflyShopProfileORM`, `FireflyUploadORM`, `FireflyOrderItemORM`, `FireflyProposalORM`, `FireflyCategoryRuleORM`, `FireflyCounterpartyIgnoreORM`, `FireflyAutomationRuleORM`, `FireflyAutomationLogORM`
 
 ## `backend/paperless_client.py`
 
@@ -646,7 +646,7 @@ Lines: 99. Public: `make_router()`
 
 HTTP routes for documents: Paperless proxy and lists, and analysis.
 
-Lines: 431. Public: `AnalyzeBody`, `VisionAnalyzeBody`, `UpdateContentBody`, `make_router()`
+Lines: 434. Public: `AnalyzeBody`, `VisionAnalyzeBody`, `UpdateContentBody`, `make_router()`
 
 ## `backend/routers/grooming.py`
 
@@ -664,7 +664,7 @@ Lines: 47. Public: `make_router()`
 
 HTTP routes of the approval queue: review, tracking and re-analysis.
 
-Lines: 359. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `make_router()`
+Lines: 441. Public: `ApproveBody`, `BulkIdsBody`, `ReanalyzeBody`, `RetryBody`, `FailedAnalysis`, `make_router()`
 
 ## `backend/routers/settings.py`
 
@@ -688,7 +688,7 @@ Lines: 329. Public: `LoginBody`, `PiqUserUpdate`, `make_router()`
 
 Background loops and cron jobs; started by the lifespan in ``main.py`` (D-02).
 
-Lines: 411. Public: none
+Lines: 422. Public: `retry_failed_documents()`
 
 ## `backend/settings_service.py`
 

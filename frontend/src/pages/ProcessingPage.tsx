@@ -4,9 +4,10 @@ import {
   Box, Alert, Code,
 } from "@mantine/core";
 import { api } from "../api";
+import { FailedAnalyses } from "../components/FailedAnalyses";
 import { useTranslation } from "react-i18next";
 
-export default function ProcessingPage() {
+export default function ProcessingPage({ canAnalyze }: { canAnalyze: boolean }) {
   const { t } = useTranslation();
   const status = useQuery({ queryKey: ["status"], queryFn: api.getStatus, refetchInterval: 3000, retry: false });
   const tracking = useQuery({ queryKey: ["tracking"], queryFn: api.getTrackingStats, refetchInterval: 10000, retry: false });
@@ -115,6 +116,11 @@ export default function ProcessingPage() {
           </Text>
         )}
       </Paper>
+
+      <FailedAnalyses
+        canAnalyze={canAnalyze}
+        paperlessUrl={(d?.paperless_public_url || d?.paperless_url || "").replace(/\/$/, "")}
+      />
 
       {/* Document Tracking */}
       <Paper withBorder p="md" radius="md">

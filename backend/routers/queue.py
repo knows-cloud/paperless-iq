@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Annotated, Any, cast
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy import CursorResult, func, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.analysis_state import claim_failed, failures, record_manual_success
 from backend.app_state import get_app_state
 from backend.approval_queue import ApprovalQueueService
 from backend.background import spawn
@@ -27,9 +30,13 @@ from backend.manual_analysis import ManualAnalysisService
 from backend.models import MetadataSuggestion
 from backend.ollama_queue import OllamaQueue, Priority
 from backend.orm_models import DocumentTrackingORM, SuggestionORM
+from backend.paperless_client import PaperlessNGXClient
+from backend.scheduler import retry_failed_documents
 from backend.suggestion_feedback import field_acceptance
 
 logger = logging.getLogger(__name__)
+
+FAILED_LIMIT = 100
 
 
 class ApproveBody(BaseModel):
@@ -49,6 +56,37 @@ def _queue_service(
 
 class ReanalyzeBody(BaseModel):
     suggestion_id: UUID
+
+
+class RetryBody(BaseModel):
+    document_ids: list[int] = []
+
+
+class FailedAnalysis(BaseModel):
+    document_id: int
+    title: str | None
+    attempts: int
+    error: str | None
+    last_attempt_at: datetime | None
+
+    @field_validator("last_attempt_at")
+    @classmethod
+    def _utc(cls, at: datetime | None) -> datetime | None:
+        # SQLite drops the zone.
+        return at.replace(tzinfo=UTC) if at and not at.tzinfo else at
+
+
+async def _titles(pc: PaperlessNGXClient | None, doc_ids: list[int]) -> dict[int, str]:
+    """Titles from Paperless; none if it cannot be read."""
+    if pc is None or not doc_ids:
+        return {}
+    params = {"id__in": ",".join(map(str, doc_ids)), "page_size": len(doc_ids)}
+    try:
+        page = await pc.get_documents_page(params, timeout=10)
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Titles of failed documents not read (%s).", type(exc).__name__)
+        return {}
+    return {d["id"]: d["title"] for d in page.get("results", []) if d.get("title")}
 
 
 def make_router(require_perm: Callable[..., Any]) -> APIRouter:
@@ -216,6 +254,48 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             "field_acceptance": await field_acceptance(session),
         }
 
+    @router.get("/api/tracking/failures", tags=["queue"],
+             dependencies=[Depends(require_perm("can_view_queue", "can_approve"))])
+    async def analysis_failures(
+        request: Request,
+        session: Annotated[AsyncSession, Depends(get_session)],
+    ) -> dict[str, Any]:
+        """Documents whose automated analysis failed for good, newest first."""
+        retrying, total, rows = await failures(session, FAILED_LIMIT)
+        titles = await _titles(
+            get_app_state(request.app).paperless_client, [r.document_id for r in rows]
+        )
+        return {
+            "retrying": retrying,
+            "failed_total": total,
+            "failed": [
+                FailedAnalysis(
+                    document_id=r.document_id,
+                    title=titles.get(r.document_id),
+                    attempts=r.analysis_attempts,
+                    error=r.last_analysis_error,
+                    last_attempt_at=r.last_attempt_at,
+                ).model_dump(mode="json")
+                for r in rows
+            ],
+        }
+
+    @router.post("/api/tracking/failures/retry", tags=["queue"],
+              dependencies=[Depends(require_perm("can_analyze"))])
+    async def retry_failures(
+        request: Request,
+        session: Annotated[AsyncSession, Depends(get_session)],
+        body: RetryBody = Body(default_factory=RetryBody),
+    ) -> dict[str, int]:
+        """Analyze failed documents again in the background (all if no IDs are given)."""
+        state = get_app_state(request.app)
+        if state.manual_analysis_svc is None or state.paperless_client is None:
+            raise HTTPException(status_code=503, detail="Analysis service not configured.")
+        doc_ids = await claim_failed(session, body.document_ids)
+        if doc_ids:
+            spawn(retry_failed_documents(request.app, doc_ids))
+        return {"started": len(doc_ids)}
+
     @router.post("/api/tracking/reset", tags=["queue"],
               dependencies=[Depends(require_perm("can_settings"))])
     async def reset_tracking(
@@ -307,6 +387,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
             pass
 
         enqueued = await svc.enqueue(suggestion)
+        await record_manual_success(session, doc_id)
         return enqueued.model_dump(mode="json")
 
     @router.post("/api/queue/reanalyze-all", tags=["queue"],
@@ -349,6 +430,7 @@ def make_router(require_perm: Callable[..., Any]) -> APIRouter:
                         except ValueError:
                             pass
                         await q.enqueue(suggestion)
+                        await record_manual_success(session, doc_id)
                         logger.info("Re-analyzed doc %d successfully.", doc_id)
                 except Exception:
                     logger.exception("Re-analysis failed for doc %d (original kept)", doc_id)

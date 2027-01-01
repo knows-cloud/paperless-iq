@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.llm_output import AnalysisError
@@ -99,19 +99,86 @@ async def analyze_document(
         row.analysis_status = "retry"
         row.analysis_attempts += 1
         row.next_analysis_at = now + _pause(row.analysis_attempts)
+        row.last_attempt_at = now
         await session.commit()
 
-        try:
-            await submit(doc_id)
-        except Exception as exc:
-            logger.exception("Analysis failed for document %d.", doc_id)
-            await session.rollback()
-            await _record_failure(session, doc_id, exc)
-        else:
-            await record_success(session, doc_id)
+        await _attempt(session, doc_id, submit)
         return True
     finally:
         _running.discard(doc_id)
+
+
+async def _attempt(session: AsyncSession, doc_id: int, submit: Submit) -> None:
+    try:
+        await submit(doc_id)
+    except Exception as exc:
+        logger.exception("Analysis failed for document %d.", doc_id)
+        await session.rollback()
+        await _record_failure(session, doc_id, exc)
+    else:
+        await record_success(session, doc_id)
+
+
+async def claim_failed(session: AsyncSession, doc_ids: list[int]) -> list[int]:
+    """Reserve the ``failed`` documents of ``doc_ids`` (all if empty) for a manual retry.
+
+    Documents being analyzed or already reserved are left out. Every returned ID
+    must be passed to :func:`retry_claimed`, which releases it.
+    """
+    tracked = DocumentTrackingORM
+    stmt = select(tracked.document_id).where(tracked.analysis_status == "failed")
+    if doc_ids:
+        stmt = stmt.where(tracked.document_id.in_(doc_ids))
+    failed = (await session.execute(stmt.order_by(tracked.document_id))).scalars().all()
+    # No await from here on, so two requests cannot reserve the same document.
+    claimed = [d for d in failed if d not in _running]
+    _running.update(claimed)
+    return claimed
+
+
+async def retry_claimed(session: AsyncSession, doc_id: int, submit: Submit) -> None:
+    """One more attempt for a ``failed`` document; it stays ``failed`` until it succeeds."""
+    try:
+        row = await _load(session, doc_id)
+        if row is None or row.analysis_status != "failed":
+            return
+        row.analysis_attempts += 1
+        row.last_attempt_at = _now()
+        await session.commit()
+        await _attempt(session, doc_id, submit)
+    finally:
+        _running.discard(doc_id)
+
+
+async def failures(
+    session: AsyncSession, limit: int
+) -> tuple[int, int, list[DocumentTrackingORM]]:
+    """``(waiting for a retry, failed, newest failed rows)``."""
+    tracked = DocumentTrackingORM
+    count = select(func.count()).select_from(tracked)
+    # A first attempt is committed as ``retry`` before it runs: not waiting yet.
+    waiting = count.where(
+        tracked.analysis_status == "retry", tracked.document_id.not_in(_running)
+    )
+    failed = tracked.analysis_status == "failed"
+    newest = (
+        select(tracked)
+        .where(failed)
+        .order_by(tracked.last_attempt_at.desc(), tracked.document_id.desc())
+        .limit(limit)
+    )
+    return (
+        (await session.execute(waiting)).scalar_one(),
+        (await session.execute(count.where(failed))).scalar_one(),
+        list((await session.execute(newest)).scalars()),
+    )
+
+
+async def record_manual_success(session: AsyncSession, doc_id: int) -> None:
+    """A manual analysis is queued: the poller no longer has to retry the document."""
+    row = await _load(session, doc_id)
+    if row is not None and row.analysis_status in ("retry", "failed"):
+        await record_success(session, doc_id)
 
 
 async def record_success(session: AsyncSession, doc_id: int) -> None:
@@ -128,7 +195,7 @@ async def record_success(session: AsyncSession, doc_id: int) -> None:
 
 async def _record_failure(session: AsyncSession, doc_id: int, exc: Exception) -> None:
     row = await _load(session, doc_id)
-    if row is None:
+    if row is None or row.analysis_status == "done":  # a manual analysis was faster
         return
     if _is_gone(exc, doc_id):
         await session.delete(row)

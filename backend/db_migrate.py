@@ -70,7 +70,9 @@ def _revision_from_009(inspector: Inspector, tables: set[str]) -> str:  # noqa: 
     if "contract_proposals" not in tables:
         return "014"
     tracking = {c["name"] for c in inspector.get_columns("document_tracking")}
-    return "016" if "analysis_status" in tracking else "015"
+    if "analysis_status" not in tracking:
+        return "015"
+    return "017" if "last_attempt_at" in tracking else "016"
 
 
 def _run_migrations_sync() -> None:
@@ -116,6 +118,7 @@ def _run_migrations_sync() -> None:
                 #   014 — contract_field_writes
                 #   015 — contract_proposals
                 #   016 — document_tracking.analysis_status and the other analysis columns
+                #   017 — document_tracking.last_attempt_at
                 user_perm_cols = (
                     {c["name"] for c in inspector.get_columns("user_permissions")}
                     if "user_permissions" in tables

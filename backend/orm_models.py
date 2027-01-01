@@ -129,6 +129,10 @@ class DocumentTrackingORM(Base):
     next_analysis_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Start of the last attempt; NULL for rows tracked before it was recorded.
+    last_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     last_analysis_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
     # Set when a re-embed is deferred (embed_refresh_mode != "immediate").
     # Cleared on successful re-embed. NULL = not dirty / immediate mode.
