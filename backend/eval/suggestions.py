@@ -7,14 +7,16 @@ written to Paperless.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, NamedTuple
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from backend.auto_apply import reason_to_wait
 from backend.manual_analysis import ManualAnalysisService
 from backend.models import PaperlessIQConfig
 from backend.paperless_client import PaperlessNGXClient
@@ -29,6 +31,8 @@ _SINGLE_FIELDS = {
     "storage_path": "storage_paths",
 }
 _DOCUMENT_KEYS = ("id", "tags", "custom_fields", *_SINGLE_FIELDS)
+_LEVELS = ("high", "medium", "low", "unrated")
+_ALL_VALUES = "all values"
 
 
 async def _refuse_writes(request: httpx.Request) -> None:
@@ -93,6 +97,10 @@ class DocumentResult(BaseModel):
     similar_search: Literal["used", "failed", "not used"] = "not used"
     corrections_used: bool = False  # earlier corrections were in the prompt
     error: str | None = None
+    ratings: dict[str, str] = {}  # the model's confidence per field (D-53)
+    passes_gate: bool = False  # auto-apply with scope "confident" would write it
+    link_fields: frozenset[str] = Field(default=frozenset(), exclude=True)  # never scored
+    tags_suggested: bool = Field(default=False, exclude=True)  # ``suggested.tags`` lacks the inbox tag
 
 
 class Score(NamedTuple):
@@ -102,6 +110,18 @@ class Score(NamedTuple):
     @property
     def value(self) -> float | None:
         return self.hits / self.total if self.total else None
+
+
+class Tally(NamedTuple):
+    """Suggested values of one confidence level; ``no_reference`` ones are not part of ``total``."""
+
+    hits: int
+    total: int
+    no_reference: int
+
+    @property
+    def value(self) -> float | None:
+        return Score(self.hits, self.total).value
 
 
 def _comparable(value: object, data_type: str) -> str:
@@ -175,6 +195,7 @@ async def run_documents(
     definitions = {d["id"]: d for d in await client.list_custom_field_definitions()}
     types = {d["name"].casefold(): d["data_type"] for d in definitions.values()}
     inbox_tag = maps["tags"].get(config.inbox_tag_id or 0, "").casefold()
+    links = frozenset(d["name"] for d in definitions.values() if d["data_type"] == "documentlink")
     # Bedrock Knowledge Bases cannot list similar metadata; the analyzer then skips that step.
     store = _WithoutOwnDocument(vector_store) if hasattr(vector_store, "query_similar_metadata") else None
     service = ManualAnalysisService(config, {config.llm_provider: provider}, client, vector_store=store)
@@ -182,7 +203,10 @@ async def run_documents(
     results: list[DocumentResult] = []
     for number, document in enumerate(documents, start=1):
         result = DocumentResult(
-            case=number, document_id=document["id"], current=_current_metadata(document, maps, definitions)
+            case=number,
+            document_id=document["id"],
+            current=_current_metadata(document, maps, definitions),
+            link_fields=links,
         )
         results.append(result)
         if store is not None:
@@ -193,6 +217,10 @@ async def run_documents(
             result.error = f"{type(exc).__name__}: {exc}"
         else:
             result.corrections_used = CORRECTIONS_HEADING in suggestion.prompt_used
+            result.ratings = json.loads(suggestion.confidence_json or "{}")
+            # On the suggestion as auto-apply would see it, inbox tag included.
+            result.passes_gate = reason_to_wait(suggestion, "confident") is None
+            result.tags_suggested = bool(suggestion.tags)
             result.suggested = Metadata(
                 correspondent=suggestion.correspondent,
                 document_type=suggestion.document_type,
@@ -252,6 +280,73 @@ def summarize(results: Sequence[DocumentResult]) -> dict[str, Score]:
     return metrics
 
 
+def _verdicts(result: DocumentResult) -> list[tuple[str, str, bool | None]]:
+    """(metric name, rating key, correct) per suggested value; None: the document has no value."""
+    verdicts = [(f, f, _matches(result, f)) for f in _SINGLE_FIELDS if getattr(result.suggested, f)]
+    # The list is one value with one rating. One of only the inbox tag counts too: it would replace all tags.
+    if result.tags_suggested:
+        current = _folded(result.current.tags)
+        verdicts.append(("tags", "tags", _folded(result.suggested.tags) == current if current else None))
+    fields = {name.casefold(): value for name, value in result.current.custom_fields.items()}
+    for name, value in result.suggested.custom_fields.items():
+        if value and name not in result.link_fields:
+            expected = fields.get(name.casefold())
+            verdicts.append((f"field: {name}", f"cf:{name}", None if expected is None else value == expected))
+    return verdicts
+
+
+def by_confidence(results: Sequence[DocumentResult]) -> dict[str, dict[str, Tally]]:
+    """Confidence level -> metric name (or all values together) -> how often the suggestion is right."""
+    levels: dict[str, dict[str, list[bool | None]]] = {level: {_ALL_VALUES: []} for level in _LEVELS}
+    for result in results:
+        for name, key, correct in _verdicts(result):
+            names = levels[result.ratings.get(key, "unrated")]
+            names[_ALL_VALUES].append(correct)
+            names.setdefault(name, []).append(correct)
+    return {
+        level: {
+            name: Tally(values.count(True), len(values) - values.count(None), values.count(None))
+            for name, values in names.items()
+        }
+        for level, names in levels.items()
+    }
+
+
+def gate_counts(results: Sequence[DocumentResult]) -> dict[str, int]:
+    """How many documents pass the ``confident`` rule, and in how many of those no scored value is wrong."""
+    passed = [r for r in results if r.passes_gate]
+    return {
+        "analysed": sum(r.error is None for r in results),
+        "passed": len(passed),
+        "all_correct": sum(all(correct is not False for *_, correct in _verdicts(r)) for r in passed),
+    }
+
+
+def _confidence_lines(results: Sequence[DocumentResult]) -> list[str]:
+    levels = by_confidence(results)
+    seen = {name for names in levels.values() for name in names}
+    order = [_ALL_VALUES, *_SINGLE_FIELDS, "tags", *sorted(n for n in seen if n.startswith("field: "))]
+    lines = [f"{'by confidence':<30}" + "".join(f"{level:>12}" for level in _LEVELS)]
+    for name in (n for n in order if n in seen):
+        cells = (levels[level].get(name) for level in _LEVELS)
+        row = "".join(
+            f"{f'{t.hits}/{t.total} +{t.no_reference}' if t and (t.total or t.no_reference) else '-':>12}"
+            for t in cells
+        )
+        lines.append(f"{name:<30}{row}")
+        if name == _ALL_VALUES:
+            shares = (levels[level][name].value for level in _LEVELS)
+            lines.append(f"{'share correct':<30}" + "".join(f"{'-' if v is None else f'{v:.3f}':>12}" for v in shares))
+    lines.append("correct/total of the suggested values; +n: no reference, the document has no value there")
+    lines.append("title and date are not scored (D-52), although the confident rule checks their rating too")
+    gate = gate_counts(results)
+    lines.append("")
+    lines.append(f"{'analysed documents':<30}{gate['analysed']:>6}")
+    lines.append(f"{'pass the confident rule':<30}{gate['passed']:>6}")
+    lines.append(f"{'  no scored value wrong':<30}{gate['all_correct']:>6}")
+    return lines
+
+
 def format_table(results: Sequence[DocumentResult]) -> str:
     """No titles or metadata values; custom field names are the only text from the archive."""
     yes_no = {True: "yes", False: "no", None: "-"}
@@ -275,4 +370,5 @@ def format_table(results: Sequence[DocumentResult]) -> str:
     lines.append(f"{'similar search failed':<30}{sum(r.similar_search == 'failed' for r in results):>6}")
     lines.append(f"{'earlier corrections used':<30}{sum(r.corrections_used for r in results):>6}")
     lines.append(f"{'errors':<30}{sum(r.error is not None for r in results):>6}")
+    lines += ["", *_confidence_lines(results)]
     return "\n".join(lines)

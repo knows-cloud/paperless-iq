@@ -244,7 +244,7 @@ Lines: 1. Public: none
 
 CLI of the evaluation harness. It uses the settings, providers and index of the installation.
 
-Lines: 225. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `run_contracts()`, `main()`
+Lines: 230. Public: `build_stack()`, `run_retrieval()`, `paperless_client()`, `run_suggestions()`, `run_contracts()`, `main()`
 
 ## `backend/eval/cases.py`
 
@@ -268,7 +268,7 @@ Lines: 198. Public: `CaseResult`, `run_cases()`, `cutoffs()`, `summarize()`, `fo
 
 Suggestion quality evaluation: analyze curated documents blind and compare with their metadata (D-44).
 
-Lines: 278. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `sample_documents()`, `run_documents()`, `summarize()`, `format_table()`
+Lines: 374. Public: `EvalPaperlessClient`, `Metadata`, `DocumentResult`, `Score`, `Tally`, `sample_documents()`, `run_documents()`, `summarize()`, `by_confidence()`, `gate_counts()`, `format_table()`
 
 ## `backend/firefly/__init__.py`
 

@@ -196,6 +196,92 @@ async def test_failed_analysis_is_reported_per_document(tmp_path, monkeypatch, c
     assert f"{'errors':<30}{3:>6}" in capsys.readouterr().out
 
 
+def _rated(answer: dict[str, Any], level: str | None, **levels: str | None) -> dict[str, Any]:
+    """The answer with a note per value: ``level``, or as named in ``levels`` (None: no note)."""
+    fields = [name for name in answer if name != "custom_fields"]
+    fields += [f"cf:{name}" for name in answer.get("custom_fields", {})]
+    notes = [
+        {"field": name, "confidence": rating, "evidence": ""}
+        for name in fields
+        if (rating := levels.get(name.removeprefix("cf:"), level))
+    ]
+    return answer | {"field_notes": notes}
+
+
+def _tallies(report: dict[str, Any], level: str) -> dict[str, tuple[int, int, int]]:
+    return {n: (t["hits"], t["total"], t["no_reference"]) for n, t in report["confidence"][level].items()}
+
+
+async def test_confidence_levels_and_the_confident_gate(tmp_path, monkeypatch, capsys, harness):
+    link = {"id": 3, "name": "Related", "data_type": "documentlink", "extra_data": None}
+    monkeypatch.setitem(FIXTURE, "custom_fields", [*FIXTURE["custom_fields"], link])
+    # Passes the gate although the correspondent is wrong.
+    household = {
+        "title": "t",
+        "tags": ["Insurance", "Household", "inbox"],
+        "correspondent": "Example Sports Club",
+        "document_type": "Contract",
+        "storage_path": "Home",
+        "custom_fields": {"Interval": "yearly", "Related": "101"},
+    }
+    monkeypatch.setitem(ANSWERS, "Household", _rated(household, "high"))
+    # Passes the gate and nothing scored is wrong; the document has no storage path.
+    membership = {"title": "t", "tags": ["club"], "correspondent": "Example Sports Club", "storage_path": "Home"}
+    monkeypatch.setitem(ANSWERS, "Membership", _rated(membership, "high"))
+    # One tag too many, so the whole list is wrong.
+    washing = {
+        "title": "t",
+        "tags": ["Household", "Club"],
+        "document_type": "Invoice",
+        "storage_path": "Home",
+        "custom_fields": {"Amount": "500,00"},
+    }
+    monkeypatch.setitem(ANSWERS, "washing", _rated(washing, "medium", document_type="low", Amount=None))
+
+    assert await cli.run_suggestions(50, tmp_path) == 0
+
+    report = _report(tmp_path)
+    assert _tallies(report, "high") == {
+        "all values": (6, 7, 1),
+        "correspondent": (1, 2, 0),
+        "document_type": (1, 1, 0),
+        "storage_path": (1, 1, 1),
+        "tags": (2, 2, 0),
+        "field: Interval": (1, 1, 0),
+    }
+    assert _tallies(report, "medium") == {"all values": (0, 1, 1), "storage_path": (0, 0, 1), "tags": (0, 1, 0)}
+    assert _tallies(report, "low") == {"all values": (1, 1, 0), "document_type": (1, 1, 0)}
+    assert _tallies(report, "unrated") == {"all values": (1, 1, 0), "field: Amount": (1, 1, 0)}
+    assert report["confident_gate"] == {"analysed": 3, "passed": 2, "all_correct": 1}
+    cases = {case["document_id"]: case for case in report["cases"]}
+    assert cases[103]["ratings"] == {"title": "medium", "tags": "medium", "document_type": "low",
+                                     "storage_path": "medium"}
+    assert [cases[i]["passes_gate"] for i in (101, 102, 103)] == [True, True, False]
+    table = capsys.readouterr().out
+    assert "Example" not in table
+    assert f"{'all values':<30}{'6/7 +1':>12}{'0/1 +1':>12}{'1/1 +0':>12}{'1/1 +0':>12}" in table
+    assert f"{'  no scored value wrong':<30}{1:>6}" in table
+
+
+@pytest.mark.parametrize("level", ["high", "medium", "low", None])
+async def test_each_level_counts_right_and_wrong_and_a_failed_analysis_counts_nowhere(
+    tmp_path, monkeypatch, harness, level
+):
+    monkeypatch.setitem(ANSWERS, "Household", {})  # not a usable reply
+    monkeypatch.setitem(ANSWERS, "Membership", {})
+    # The inbox tag alone would replace the tags of the document.
+    answer = {"tags": ["inbox"], "correspondent": "Example Electronics", "document_type": "Contract"}
+    monkeypatch.setitem(ANSWERS, "washing", _rated(answer, level))
+
+    assert await cli.run_suggestions(50, tmp_path) == 1
+
+    report = _report(tmp_path)
+    for name in ("high", "medium", "low", "unrated"):
+        expected = (1, 3, 0) if name == (level or "unrated") else (0, 0, 0)
+        assert _tallies(report, name)["all values"] == expected
+    assert report["confident_gate"] == {"analysed": 1, "passed": int(level == "high"), "all_correct": 0}
+
+
 async def test_client_refuses_to_write():
     paperless = _Paperless()
     client = EvalPaperlessClient("http://paperless.example.com", "x", transport=httpx.MockTransport(paperless))
