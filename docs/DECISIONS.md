@@ -84,6 +84,7 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 | D-74 | Automation records the outcome of each analysis and retries failures | A tracking row says nothing about an analysis; `analysis_status` does. Select documents only in `analysis_state.py`. |
 | D-75 | The model fills custom fields, it never invents them | Keep only names Paperless has. Approval never creates a custom field named like a built-in one. |
 | D-76 | Auto-apply writes only what the model is sure of | All of a suggestion or nothing. By default every valued field is rated `high`; automation never writes an empty custom field. |
+| D-77 | One amount per document, detection never guesses | Read amounts only through `backend/amounts/`, as `Decimal`. In doubt: no field, unreadable value. |
 
 ---
 
@@ -190,10 +191,11 @@ Read the index, then only the sections that apply (search for `## D-NN ·`). A n
 - `AccessControlTab`: its own `/api/piq-users` CRUD, and the metadata backfill button, which calls `api.backfillPayload()` itself (its busy flag and message concern no one else and do not feed into `handleSubmit`; lifting them would add state and props to the already oversized `SettingsPage`). The other maintenance actions are callbacks from `SettingsPage`
 - `FireflyTab`: queries the Firefly rule groups (`useQuery`)
 - `PromptsFieldsTab`: calls the prompt translation; the result goes into `promptText` through the setter prop and is saved by `handleSubmit`
+- `DiscoveryFields` (inside `AIProviderTab`): queries the amount fields (`useQuery`, D-77); the chosen IDs reach `handleSubmit` as a form field
 
 **Rule:**
-- Tab components must not import `useQuery` or `useMutation` (except `FireflyTab`)
-- Tab components must not call `api.*` directly (except `MemoriesTab`, `AccessControlTab`, `FireflyTab` and `PromptsFieldsTab`, for the calls above)
+- Tab components must not import `useQuery` or `useMutation` (except `FireflyTab` and `DiscoveryFields`)
+- Tab components must not call `api.*` directly (except `MemoriesTab`, `AccessControlTab`, `FireflyTab`, `PromptsFieldsTab` and `DiscoveryFields`, for the calls above)
 - Do not add `settingsTab`-awareness to tab components — the orchestrator controls which tab is visible
 - Any constant needed by both a tab component and `SettingsPage.tsx` belongs in `settings/constants.ts`
 
@@ -934,3 +936,15 @@ A `failed` document can be retried by hand: one attempt each through the poller'
 **Limits:** The rating is the model's own judgement and is not calibrated (measure it with the suggestion eval, D-44). A document date rescued from an invented field (D-75) is unrated, so it waits.
 
 **Rule:** An automated write is all of a suggestion or nothing. New conditions for waiting go into `reason_to_wait`, which names fields and never values. Code that adds a value to a suggestion rates it, or the suggestion waits.
+
+---
+
+## D-77 · One amount per document, detection never guesses
+
+**Decision:** `backend/amounts/` says which custom fields hold amounts and reads them. `discovery_amount_fields` lists them in order of priority; empty means detection: total-named fields (`monetary` first, then `float`/`integer`/`string`), else the only `monetary` field. A name counts only if every word of it (`normalise_name`, D-49) is a known total word or qualifier; names of parts (tax, net, discount …) never count. A document has one amount, from the first filled field; if that one is unreadable, so is the document. Values are `Decimal`, sums are per currency, an unknown currency is a group of its own.
+
+**Rationale:** Net and gross added together count twice, and a wrong field or a guessed `1.234` gives a sum that looks right. A missing field shows on the settings page and can be chosen.
+
+**Limits:** The word lists are closed, so an unusual name (also a total with an extra word) is not detected. Thousands separators without a decimal part (`1,000`) are unreadable in text fields, also for currencies without decimals.
+
+**Rule:** Read amounts only through `backend/amounts/`. In doubt: no field, unreadable value. Don't fall through to the next field and don't switch from a stale choice to detection.

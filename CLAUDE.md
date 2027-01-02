@@ -59,6 +59,7 @@ vectors/            vector stores and their shared retrieval pipeline (D-34)
 routers/            API routes by area, each with make_router(require_perm, …)
 providers/          LLM adapters
 discovery/          semantic search, chat, sessions, memories
+amounts/            which custom fields hold a document's amount; reading and adding them (D-77)
 eval/               eval CLI: retrieval via the Discovery route (D-43), suggestions (D-44), contracts
 contracts/          optional contracts module (D-28): certainty gate (D-67), analysis (D-68), proposals (D-70), setup
 firefly/            optional Firefly III module (D-28)
