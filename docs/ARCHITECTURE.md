@@ -66,7 +66,7 @@ All background loops; `lifespan()` creates the tasks.
 - `_session_expiry_loop(app)` — hourly: extracts memories from sessions older than 24 hours, then deletes them (see D-19)
 
 ### `backend/discovery/`
-All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Memory extraction (`_extract_memories_from_session`) is called from explicit session close and from `_session_expiry_loop`. The `discovery_system_prompt` setting overrides the default system prompt. `citations.py` labels the passages `[1a]` and checks the citations of the answer against them (D-62). `debug.py` builds the admin's debug view of a search from the `trace` of `query_chunks` (D-65).
+All routes (search, RAG chat, sessions, memories) are behind `can_discover`. Memory extraction (`_extract_memories_from_session`) is called from explicit session close and from `_session_expiry_loop`. `filters.py` resolves the filters of a question to Paperless IDs and names and collects what it cannot resolve; `sessions.py` saves each turn and compresses old ones. The `discovery_system_prompt` setting overrides the default system prompt. `citations.py` labels the passages `[1a]` and checks the citations of the answer against them (D-62). `debug.py` builds the admin's debug view of a search from the `trace` of `query_chunks` (D-65).
 
 **Session management rule:**
 - HTTP route handlers receive `session: AsyncSession = Depends(get_session)` — the session lifecycle is managed by FastAPI's dependency injection.

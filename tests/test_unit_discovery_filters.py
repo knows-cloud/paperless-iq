@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
 
-from backend.discovery.service import SelfQuery, search_filter
+from backend.discovery.filters import ResolvedFilters, resolve_filters
+from backend.discovery.service import SelfQuery
 from backend.vectors import Candidate, ChromaVectorStore, QdrantVectorStore, SearchTrace
 
 _MAPS = {
@@ -41,7 +42,7 @@ async def test_names_are_resolved_and_dates_become_timestamps():
         date_to="2025-12-31",
     )
 
-    assert await search_filter(query, _Paperless()) == {
+    assert (await resolve_filters(query, _Paperless())).entity_filter() == {
         "correspondent": "Example Insurance Ltd",
         "document_type": "Invoice",
         "tag_ids": [5],
@@ -55,20 +56,53 @@ async def test_unresolved_names_and_invalid_dates_are_dropped():
         search_query="q", correspondent="Nobody", document_type="Letter", tags=["x"], date_from="last year"
     )
 
-    assert await search_filter(query, _Paperless()) == {}
+    assert (await resolve_filters(query, _Paperless())).entity_filter() == {}
 
 
 async def test_reversed_date_range_is_dropped():
     query = SelfQuery(search_query="q", date_from="2025-02-01", date_to="2025-01-01")
 
-    assert await search_filter(query, None) == {}
+    assert (await resolve_filters(query, None)).entity_filter() == {}
 
 
 @pytest.mark.parametrize("paperless", [None, _Paperless(RuntimeError("down"))])
 async def test_without_entity_lists_only_the_dates_filter(paperless):
     query = SelfQuery(search_query="q", correspondent="Example Club", date_to="2025-01-01")
 
-    assert await search_filter(query, paperless) == {"created_ts_lte": _ts(2025, 1, 1)}
+    assert (await resolve_filters(query, paperless)).entity_filter() == {"created_ts_lte": _ts(2025, 1, 1)}
+
+
+async def test_unmatched_lists_what_no_filter_stands_for():
+    query = SelfQuery(
+        search_query="q",
+        correspondent="Nobody",
+        document_type="invoice",
+        tags=["household", "Unknown", ""],
+        date_from="last year",
+        date_to="2025-12-31",
+    )
+
+    assert await resolve_filters(query, _Paperless()) == ResolvedFilters(
+        document_type=(3, "Invoice"),
+        tags=[(5, "Household")],
+        date_to=date(2025, 12, 31),
+        unmatched=["Nobody", "Unknown", "last year"],
+    )
+
+
+async def test_both_ends_of_a_reversed_range_are_unmatched():
+    query = SelfQuery(search_query="q", date_from="2025-02-01", date_to="2025-01-01")
+
+    assert await resolve_filters(query, None) == ResolvedFilters(unmatched=["2025-02-01", "2025-01-01"])
+
+
+@pytest.mark.parametrize("paperless", [None, _Paperless(RuntimeError("down"))])
+async def test_unavailable_entity_lists_are_reported(paperless):
+    query = SelfQuery(search_query="q", correspondent="Example Club", tags=["Household"])
+
+    assert await resolve_filters(query, paperless) == ResolvedFilters(
+        unmatched=["Example Club", "Household"], entities_unavailable=True
+    )
 
 
 def test_a_malformed_filter_field_does_not_cost_the_query():

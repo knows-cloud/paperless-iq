@@ -83,6 +83,7 @@ class _Provider:
 def session_factory(db_engine, monkeypatch):
     factory = async_sessionmaker(bind=db_engine, expire_on_commit=False)
     monkeypatch.setattr("backend.discovery.router.AsyncSessionLocal", factory)
+    monkeypatch.setattr("backend.discovery.sessions.AsyncSessionLocal", factory)
     monkeypatch.setattr(_settings_svc.config, "memory_enabled", True)
     return factory
 

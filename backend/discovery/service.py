@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import update as sa_update
@@ -19,11 +19,8 @@ from backend.discovery.prompts import (
 from backend.llm_output import parse_llm_response
 from backend.memory_store import MemoryStore
 from backend.models import PaperlessIQConfig
-from backend.name_matching import resolve_to_existing
 from backend.orm_models import ConversationSessionORM, UserMemoryORM
-from backend.paperless_client import PaperlessNGXClient
 from backend.protocols import LLMProvider
-from backend.vectors.base import location_date_meta
 
 logger = logging.getLogger(__name__)
 
@@ -89,45 +86,6 @@ async def rewrite_question(
     except Exception:
         logger.warning("Discovery: query rewrite failed", exc_info=True)
     return SelfQuery(search_query=question)
-
-
-async def search_filter(query: SelfQuery, paperless: PaperlessNGXClient | None) -> dict[str, Any]:
-    """``query``'s filters as a vector store ``entity_filter`` (D-57).
-
-    Names are mapped to existing Paperless entities; what cannot be resolved,
-    and dates that are no dates, are dropped.
-    """
-    result: dict[str, Any] = {}
-    # Same conversion as the stored ``created_ts``.
-    start = location_date_meta({"created": query.date_from}).get("created_ts")
-    end = location_date_meta({"created": query.date_to}).get("created_ts")
-    if start is None or end is None or start <= end:
-        if start is not None:
-            result["created_ts_gte"] = start
-        if end is not None:
-            result["created_ts_lte"] = end
-
-    if paperless is None or not (query.correspondent or query.document_type or query.tags):
-        return result
-    try:
-        maps = await paperless.entity_maps()
-    except Exception:
-        logger.warning("Discovery: entity lists unavailable, searching without entity filters", exc_info=True)
-        return result
-
-    if query.correspondent and (
-        match := resolve_to_existing(query.correspondent, list(maps["correspondents"].values()), short_forms=True)
-    ):
-        result["correspondent"] = match
-    if query.document_type and (
-        match := resolve_to_existing(query.document_type, list(maps["document_types"].values()))
-    ):
-        result["document_type"] = match
-    tags = maps["tags"]
-    wanted = {resolve_to_existing(tag, list(tags.values())) for tag in query.tags}
-    if tag_ids := [tag_id for tag_id, name in tags.items() if name in wanted]:
-        result["tag_ids"] = tag_ids
-    return result
 
 
 async def _extract_memories_from_session(  # pyright: ignore[reportUnusedFunction]  # used by sibling modules

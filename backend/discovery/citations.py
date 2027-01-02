@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import string
 from collections.abc import Callable
@@ -33,6 +34,19 @@ class Source(TypedDict):
     deeplink_url: str
     cited: bool
     passages: list[Passage]
+
+
+def public_deeplink(url: str, public_url: str) -> str:
+    """``url`` with the internal Paperless address replaced by ``public_url``, if one is set.
+
+    ``PAPERLESS_URL`` is the internal Docker network address; ``public_url`` (the
+    ``paperless_public_url`` setting) is what the user's browser can reach.
+    """
+    internal_base = os.getenv("PAPERLESS_URL", "").rstrip("/")
+    public_base = (public_url or "").rstrip("/")
+    if public_base and internal_base and url.startswith(internal_base):
+        return public_base + url[len(internal_base):]
+    return url
 
 
 def label_passages(passages: list[Candidate], deeplink: Callable[[str], str]) -> tuple[str, list[Source]]:
