@@ -13,7 +13,7 @@ General rules: root `CLAUDE.md`.
 - `pages/SettingsPage.tsx` owns the form state and `handleSubmit` (save order: D-13).
   `pages/settings/*Tab.tsx` receive values and setters as props (D-10). Don't add queries
   or API calls to a tab; the existing exceptions are `AccessControlTab`, `MemoriesTab`,
-  `FireflyTab` and `PromptsFieldsTab`.
+  `FireflyTab` and `PromptsFieldsTab`, and `DiscoveryFields` (part of `AIProviderTab`).
 - Constants shared by the page and a tab live in `pages/settings/constants.ts`.
 
 ## Tests

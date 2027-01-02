@@ -38,7 +38,7 @@ async def with_paperless[T](request: Request, action: Callable[[PaperlessNGXClie
     try:
         return await action(paperless)
     except httpx.HTTPError as exc:
-        logger.warning("Contracts: Paperless call failed: %r", exc)
+        logger.warning("Paperless call failed: %r", exc)
         reason = (
             f"HTTP {exc.response.status_code}"
             if isinstance(exc, httpx.HTTPStatusError)

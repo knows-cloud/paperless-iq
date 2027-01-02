@@ -177,6 +177,9 @@ Pydantic v2 models. Separate from ORM models — the API serialises Pydantic, pe
 ### `backend/settings_service.py`
 Loads `PaperlessIQConfig` from the database; falls back to `PIQ_*` env vars on first run. After the first UI save the database value is canonical. Credentials are Fernet-encrypted before storage (via `providers/encryption.py` + `SECRET_KEY`).
 
+### `backend/amounts/`
+Which custom fields hold the amount of a document, and what they say (D-77). `fields.py`: `select_fields` returns the fields chosen in `discovery_amount_fields` or detected by name, with the state `configured` / `detected` / `ambiguous` / `none`; `document_amount` reads the one amount of a document from its `custom_fields`. `values.py`: `read_value` gives an `Amount` (`Decimal`, currency or None), `EMPTY` or `UNREADABLE`; `sum_by_currency` adds them. Both are pure. `router.py` serves `GET /api/amounts/fields` (`can_settings`) for the settings page.
+
 ### `backend/contracts/` (optional module, D-28)
 Contract terms of one document: `fields.py` (custom field names and options), `extraction.py` (one LLM call with its own schema) and `terms.py`, the certainty gate (`value` / `absent` / `uncertain`, D-67). `enrich.py` adds the terms to a suggestion: `ManualAnalysisService` calls it after the analyzer (`main.py` and the settings route pass it in; the suggestion eval does not). `selection.py` decides which document of a contract gets which value (pure, D-68), `store.py` keeps what was read per document (`contract_documents`). `ownership.py` says whether PIQ may overwrite a contract field (`may_write`) and records what it wrote; `suggestion_feedback.record_approval` calls it on every approval (D-69). `setup.py` checks the Paperless custom fields and the tag and creates the missing ones, never changing existing ones; `router.py` serves that as `GET`/`POST /api/contracts/setup` (`can_settings`, also while the module is off). `backfill.py` is the one-off scan over the existing contract documents (`/api/contracts/backfill`): it only reads Paperless, shares `enrich.read_document` with analysis (stored result, else one LLM call), submits each LLM call as its own background entry of the `OllamaQueue`, and runs in one in-memory job slot per router. It skips what is stored, so a new start resumes. A scan that reads to the end then calls `proposals.generate`, which keeps one reviewable row per contract in `contract_proposals` (D-70), served by `GET /api/contracts/proposals`. `apply.py` decides a proposal (`POST /api/contracts/proposals/{id}/accept` and `/reject`, `can_approve`): accept checks the target document against `ownership.py` right before one PATCH, records provenance and audit entries and re-embeds (D-71). For a cancellation confirmation `enrich.py` also calls `proposals.propose_cancellation` (D-72). Decisions, the scan and that call share the lock `proposals.deciding`. Accept is the only way a proposal reaches Paperless. The UI is `pages/ContractsPage.tsx`; `/api/piq-users/me` reports `contracts_enabled` for its navigation entry, both decisions send the proposal's `updated_at` (`proposal_changed` if stale), and a refused accept carries `code: changed_by_hand` so the page can tell it from other 409s. User guide: `docs/Contracts.md`.
 
@@ -230,6 +233,7 @@ frontend/src/
 │       ├── ConnectionTab.tsx
 │       ├── AIProviderTab.tsx
 │       ├── SearchQueryFields.tsx  # Overfetch, min score, Discovery top N (part of AIProviderTab)
+│       ├── DiscoveryFields.tsx    # Question analysis switch, amount fields (part of SearchQueryFields)
 │       ├── PromptsFieldsTab.tsx
 │       ├── MetadataRulesTab.tsx
 │       ├── AutomationTab.tsx
@@ -255,6 +259,7 @@ Tab components (`settings/*.tsx`):
   - `MemoriesTab` owns its fire-and-forget memory CRUD (lifting would require 4+ extra callback props for trivial state)
   - `AccessControlTab` owns its `/api/piq-users` CRUD and the metadata backfill call (same reasoning, D-10; the other maintenance actions are callbacks from `SettingsPage`)
   - `FireflyTab` queries the Firefly rule groups; `PromptsFieldsTab` calls the prompt translation
+  - `DiscoveryFields` (part of `AIProviderTab`) queries the amount fields
 - Receive props via explicit TypeScript `interface Props`
 - **Never** define constants that are also needed by `SettingsPage` — put shared constants in `constants.ts`
 

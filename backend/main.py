@@ -21,6 +21,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.amounts.router import make_router as _make_amounts_router
 from backend.app_state import get_app_state
 from backend.auth import _is_auth_required, require_auth
 from backend.background import spawn
@@ -386,6 +387,7 @@ _firefly_router = _make_firefly_router(
 app.include_router(_firefly_router)
 app.include_router(_make_contracts_router(lambda: _settings_svc.config, require_perm))
 app.include_router(_make_discovery_router(require_perm))
+app.include_router(_make_amounts_router(lambda: _settings_svc.config, require_perm))
 app.include_router(_make_queue_router(require_perm))
 app.include_router(_make_grooming_router(require_perm))
 app.include_router(_make_documents_router(require_perm, app))
