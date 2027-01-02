@@ -37,6 +37,10 @@ def _definitions(*fields: tuple[str, str]) -> list[dict[str, Any]]:
         pytest.param([("Total incl. VAT", "string")], "detected", [1], id="total with tax"),
         pytest.param([("Betrag (inkl. MwSt.)", "string")], "detected", [1], id="total with tax, German"),
         pytest.param([("VAT included", "string")], "none", [], id="the tax that is included"),
+        pytest.param([("VAT included", "monetary")], "none", [], id="included tax, only monetary"),
+        pytest.param(
+            [("Included VAT amount", "monetary"), ("Total", "monetary")], "detected", [2], id="included tax and total"
+        ),
         pytest.param([("Total pages", "integer"), ("Gross weight", "float")], "none", [], id="unknown words"),
         pytest.param([("Amounts", "string"), ("Summertime", "string")], "none", [], id="whole words only"),
     ],
@@ -54,7 +58,10 @@ def test_detection(fields: list[tuple[str, str]], state: str, ids: list[int]) ->
         "Montant", "Montant total TTC", "Montant de la facture", "Montant à payer",  # fr
         "Importe", "Importe total", "Total factura",  # es
         "Importo", "Totale fattura",  # it
-        "金額", "合計金額", "ご請求金額", "金額（税込）",  # ja
+        "金額", "合計金額", "ご請求金額", "金額（税込）", "税込金額",  # ja
+        # The tax is included in these totals.
+        "Total incl. VAT", "Total (incl. tax)", "Betrag (inkl. MwSt.)", "Gesamtbetrag inkl. Umsatzsteuer",
+        "Importe IVA incluido", "Totale IVA inclusa", "Montant TVA incluse", "Montant TTC",
     ],
 )
 def test_total_names_in_all_ui_languages(name: str) -> None:
@@ -65,8 +72,19 @@ def test_total_names_in_all_ui_languages(name: str) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["Tax amount", "Nettobetrag", "Montant HT", "Montant TVA", "Importe neto", "Total IVA",
-     "Importo netto", "消費税", "税抜金額", "Mahngebühr"],
+    [
+        "Tax amount", "Nettobetrag", "Montant HT", "Montant TVA", "Importe neto", "Total IVA",
+        "Importo netto", "消費税", "税抜金額", "Mahngebühr",
+        # Compounds and plurals.
+        "Umsatzsteuerbetrag", "Mehrwertsteuerbetrag", "Steuern", "Steueranteil", "Nettopreis",
+        "Versandgebühr", "Bearbeitungsgebühr", "Rabatte", "Mietkaution", "Anzahlungsbetrag", "Skontobetrag",
+        "Taxable amount", "Discounts", "Deposits", "Remises", "Impuestos", "Descuentos", "Gastos de envío",
+        "Imposte", "Sconti", "Commissioni", "Spese di spedizione",
+        "消費税額", "うち消費税", "税抜き金額", "税抜合計", "税別金額", "割引額", "手数料額", "源泉徴収税額",
+        # The tax that is included, not the total that includes it.
+        "Included VAT amount", "VAT amount included", "Tax amount included", "Amount of VAT included",
+        "VAT included in total", "Included tax (total)", "Montant de la TVA incluse", "Importe del IVA incluido",
+    ],
 )
 def test_part_names_are_never_detected(name: str) -> None:
     assert select_fields(_definitions((name, "monetary")), []).state == "none"

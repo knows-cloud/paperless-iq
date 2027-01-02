@@ -44,35 +44,56 @@ _QUALIFIERS = _vocabulary(
 )
 # "Total incl. VAT" is a total, not the tax.
 _INCLUDING = _vocabulary(
-    "incl inkl including included inklusive ttc incluse inclus compris comprise "
-    "incluido incluida incluso inclusa compreso compresa 税込"
+    "incl inkl including included inklusive ttc incluse incluses inclus compris comprise "
+    "incluido incluida incluidos incluidas incluso inclusa inclusi compreso compresa 税込"
 )
+# Only these may stand before the tax: "incl. VAT" is a total, "included VAT" is the tax.
+_BEFORE_TAX = _vocabulary("incl inkl including inklusive")
 _TAX = _vocabulary(
-    "tax taxes vat gst mwst ust steuer mehrwertsteuer umsatzsteuer tva taxe iva impuesto imposta tassa 税 消費税 税額"
+    "tax taxes vat gst mwst ust steuer mehrwertsteuer umsatzsteuer tva taxe impot impots iva "
+    "impuesto impuestos imposta imposte tassa tasse 税 消費税 税額"
 )
 _PART = _vocabulary(
-    "net netto neto ht hors nettobetrag nettosumme steuerbetrag mwstbetrag base imponible imponibile "
+    "net neto ht hors taxable base imponible imponibile "
     "sub subtotal sous zwischen zwischensumme zwischenbetrag teil teilbetrag "
-    "discount rabatt rabattbetrag skonto remise descuento sconto "
-    "deposit anzahlung kaution pfand acompte caution anticipo fianza deposito acconto cauzione "
-    "fee fees gebühr gebuehr gebühren mahngebühr frais comisión commissione "
-    "shipping versand versandkosten porto tip trinkgeld "
-    "税抜 税抜金額 小計 割引 値引き 手数料 保証金 敷金 手付金 送料"
+    "discount discounts remise remises descuento descuentos sconto sconti "
+    "deposit deposits pfand acompte caution anticipo fianza deposito acconto cauzione "
+    "fee fees frais comisión commissione commissioni "
+    "shipping envío spedizione porto tip trinkgeld "
+    "保証金 敷金 手付金"
+)
+# Also found inside a word ("Versandgebühr", "消費税額"). They only exclude: at worst a field is missed.
+_TAX_STEMS = _vocabulary("steuer mwst 消費税 税額")
+_PART_STEMS = _vocabulary(
+    "netto gebühr gebuehr rabatt kaution anzahlung skonto versand "
+    "源泉 税抜 税別 小計 手数料 割引 値引 送料"
 )
 
 
-def _is_part(words: set[str]) -> bool:
-    """The name means a part of an amount (tax, net, discount, fee …)."""
-    return bool(words & _PART) or bool(words & _TAX and not (words & _INCLUDING and words & _TOTAL))
+def _is_part(words: Sequence[str]) -> bool:
+    """The name means a part of an amount (tax, net, discount, fee …).
+
+    A tax word is allowed in "total incl. <tax>" and "<total> <tax> included" only.
+    """
+    for i, word in enumerate(words):
+        if word in _PART or any(stem in word for stem in _PART_STEMS):
+            return True
+        if word in _TAX or any(stem in word for stem in _TAX_STEMS):
+            before = words[i - 1] if i else ""
+            after = words[i + 1] if i + 1 < len(words) else ""
+            if before in _BEFORE_TAX:
+                if not _TOTAL.intersection(words[: i - 1]):
+                    return True
+            elif before not in _TOTAL or after not in _INCLUDING - _BEFORE_TAX:
+                return True
+    return False
 
 
 def _means_total(name: str) -> bool:
     """Every word is known, so that "Gross weight" or "Total pages" are not taken for amounts."""
-    words = set(_words(name))
-    known = _TOTAL | _QUALIFIERS | _INCLUDING
-    if words & _INCLUDING:
-        known |= _TAX
-    return bool(words & _TOTAL) and words <= known and not _is_part(words)
+    words = _words(name)
+    known = _TOTAL | _QUALIFIERS | _INCLUDING | _TAX
+    return not _TOTAL.isdisjoint(words) and known.issuperset(words) and not _is_part(words)
 
 
 @dataclass(frozen=True)
@@ -110,9 +131,7 @@ def select_fields(definitions: Sequence[Mapping[str, Any]], chosen_ids: Sequence
     if named:
         # Monetary fields first; the sort keeps the ID order within both groups.
         return AmountFields("detected", tuple(sorted(named, key=lambda f: f.data_type != "monetary")))
-    monetary = tuple(
-        f for f in known.values() if f.data_type == "monetary" and not _is_part(set(_words(f.name)))
-    )
+    monetary = tuple(f for f in known.values() if f.data_type == "monetary" and not _is_part(_words(f.name)))
     if len(monetary) == 1:
         return AmountFields("detected", monetary)
     return AmountFields("ambiguous" if monetary else "none")
