@@ -18,6 +18,30 @@ Alembic environment configuration for async SQLAlchemy migrations.
 
 Lines: 62. Public: `run_migrations_offline()`, `do_run_migrations()`, `run_migrations_online()`
 
+## `backend/amounts/__init__.py`
+
+Which custom fields hold the amount of a document, and what they say (D-77).
+
+Lines: 1. Public: none
+
+## `backend/amounts/fields.py`
+
+Which custom fields hold the amount: chosen in the settings or detected by name (D-77).
+
+Lines: 131. Public: `AmountField`, `AmountFields`, `select_fields()`, `document_amount()`
+
+## `backend/amounts/router.py`
+
+HTTP route of the amount fields. ``main.py`` includes what :func:`make_router` returns.
+
+Lines: 48. Public: `FieldInfo`, `AmountFieldsResponse`, `make_router()`
+
+## `backend/amounts/values.py`
+
+Read an amount from a custom field value, and add amounts up. ``Decimal`` only (D-77).
+
+Lines: 109. Public: `Amount`, `Unread`, `read_value()`, `sum_by_currency()`
+
 ## `backend/analysis_prompt.py`
 
 Assembly of the analysis prompt.
@@ -514,7 +538,7 @@ Lines: 303. Public: `AnalysisError`, `select_option_labels()`, `build_output_sch
 
 FastAPI application entry point for Paperless IQ.
 
-Lines: 397. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
+Lines: 399. Public: `lifespan()`, `auth_middleware()`, `rate_limit_middleware()`
 
 ## `backend/manual_analysis.py`
 
@@ -532,7 +556,7 @@ Lines: 320. Public: `MemoryStore`, `ChromaMemoryStore`, `QdrantMemoryStore`, `ma
 
 Pydantic v2 data models for Paperless IQ.
 
-Lines: 499. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
+Lines: 512. Public: `iso_date()`, `MetadataSuggestion`, `VisionAnalysisResult`, `AuditLogEntry`, `SearchResult`, `PaperlessIQConfig`
 
 ## `backend/name_matching.py`
 

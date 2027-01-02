@@ -142,6 +142,19 @@ export interface ContractSetupStatus {
   tag_exists: boolean;
 }
 
+interface AmountField {
+  id: number;
+  name: string;
+  data_type: string;
+}
+
+export interface AmountFieldsStatus {
+  state: "configured" | "detected" | "ambiguous" | "none";
+  fields: AmountField[];
+  missing_ids: number[];
+  available: AmountField[];
+}
+
 export interface ContractBackfillStatus {
   state: "idle" | "running" | "done" | "failed" | "cancelled";
   total: number;
@@ -782,6 +795,7 @@ export const api = {
   getFireflyRuleGroups: () => request<string[]>("/firefly/automation/rule-groups"),
   testFireflyConnection: (url: string, token: string) =>
     request<FireflyTestResult>("/firefly/test", { method: "POST", body: JSON.stringify({ url, token }) }),
+  getAmountFields: () => request<AmountFieldsStatus>("/amounts/fields"),
   getContractSetup: () => request<ContractSetupStatus>("/contracts/setup"),
   createContractSetup: () => request<ContractSetupStatus>("/contracts/setup", { method: "POST" }),
   getContractBackfill: () => request<ContractBackfillStatus>("/contracts/backfill"),

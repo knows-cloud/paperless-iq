@@ -19,6 +19,7 @@ vi.mock("../api", () => ({
     getDocumentTypes: vi.fn(),
     getContractSetup: vi.fn(),
     createContractSetup: vi.fn(),
+    getAmountFields: vi.fn(),
   },
 }));
 
@@ -47,6 +48,14 @@ const SETUP = {
   tag_exists: false,
 };
 
+const TOTAL = { id: 4, name: "Total", data_type: "monetary" };
+const DETECTED = {
+  state: "detected" as const,
+  fields: [TOTAL],
+  missing_ids: [],
+  available: [TOTAL, { id: 9, name: "Gross", data_type: "string" }],
+};
+
 beforeEach(() => {
   vi.mocked(api.getSettings).mockResolvedValue({ ...SERVER });
   vi.mocked(api.updateSettings).mockResolvedValue({});
@@ -55,6 +64,7 @@ beforeEach(() => {
   vi.mocked(api.getDocumentTypes).mockResolvedValue([{ id: 3, name: "Contract" }]);
   vi.mocked(api.getContractSetup).mockResolvedValue(SETUP);
   vi.mocked(api.createContractSetup).mockResolvedValue(SETUP);
+  vi.mocked(api.getAmountFields).mockResolvedValue(DETECTED);
 });
 
 const openTab = (id: string) =>
@@ -193,6 +203,34 @@ describe("First-question analysis switch", () => {
     openTab("connection");
 
     expect((await save()).discovery_question_analysis).toBe(sent);
+  });
+});
+
+describe("Amount fields", () => {
+  it("keeps the order of the stored fields when another tab is saved", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ ...SERVER, discovery_amount_fields: [9, 4] });
+    await loadPage();
+
+    // Sent as text; the server splits it.
+    expect((await save()).discovery_amount_fields).toBe("9,4");
+  });
+
+  it("names the detected fields while none is chosen", async () => {
+    await loadPage();
+    openTab("aiProvider");
+
+    await screen.findByText(i18n.t("aiProvider.search.amountFields.detected", { fields: "Total" }));
+    expect((await save()).discovery_amount_fields).toBe("");
+  });
+
+  it("reports a chosen field that Paperless no longer has", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ ...SERVER, discovery_amount_fields: [2] });
+    vi.mocked(api.getAmountFields).mockResolvedValue({ ...DETECTED, state: "none", fields: [], missing_ids: [2] });
+    await loadPage();
+    openTab("aiProvider");
+
+    await screen.findByText(i18n.t("aiProvider.search.amountFields.missing"));
+    expect((await save()).discovery_amount_fields).toBe("2");
   });
 });
 

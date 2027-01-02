@@ -142,6 +142,8 @@ class PaperlessIQConfig(BaseModel):
     discovery_top_n: int = Field(8, ge=1, le=50)  # Discovery retrieves 4 × this many chunks
     discovery_context_tokens: int = Field(8000, ge=1000, le=100_000)  # budget for the passages (D-61)
     discovery_question_analysis: bool = True  # utility call reads filters from a first question (D-56)
+    # Custom fields that hold a document's amount, in order of priority. Empty = detect (D-77).
+    discovery_amount_fields: list[int] = []
     chunk_size: int = 1000  # chars per chunk
     chunk_overlap: int = 200  # overlap between chunks
     chunk_strategy: Literal["char", "sentence"] = "sentence"
@@ -329,6 +331,17 @@ class PaperlessIQConfig(BaseModel):
     # collector exports (see docs/SETTINGS.md).
     firefly_status_source: str = "json"
     firefly_status_metric_prefix: str = "firefly_import_"
+
+    @field_validator("discovery_amount_fields", mode="before")
+    @classmethod
+    def split_amount_fields(cls, v: object) -> object:
+        """The settings form sends a multi select as one comma-separated string."""
+        return [part for part in v.split(",") if part] if isinstance(v, str) else v
+
+    @field_validator("discovery_amount_fields")
+    @classmethod
+    def drop_repeated_amount_fields(cls, v: list[int]) -> list[int]:
+        return list(dict.fromkeys(v))
 
     @field_validator("audit_retention_days")
     @classmethod

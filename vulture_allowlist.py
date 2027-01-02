@@ -33,6 +33,10 @@ _.entities_unavailable
 # Dataclass field filled from the vector payload; tests read it.
 _.tag_ids_json
 
+# backend/amounts: built for the Discovery sums (D-77); until then only tests call them.
+_.document_amount
+_.sum_by_currency
+
 # Setting that only the frontend reads.
 _.vision_max_pages_warning
 # Fields of the GET /api/contracts/setup reply that only the frontend reads.
