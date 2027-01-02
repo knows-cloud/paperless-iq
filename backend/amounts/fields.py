@@ -51,23 +51,34 @@ _INCLUDING = _vocabulary(
 _BEFORE_TAX = _vocabulary("incl inkl including inklusive")
 _TAX = _vocabulary(
     "tax taxes vat gst mwst ust steuer mehrwertsteuer umsatzsteuer tva taxe impot impots iva "
-    "impuesto impuestos imposta imposte tassa tasse 税 消費税 税額"
+    "impuesto impuestos imposta imposte tassa tasse 税 消費税 税額 税金"
 )
 _PART = _vocabulary(
-    "net neto ht hors taxable base imponible imponibile "
-    "sub subtotal sous zwischen zwischensumme zwischenbetrag teil teilbetrag "
+    "net neto ht hors taxable base imponible imponibile 内税 外税 "
+    "sub subtotal subtotals sous zwischen zwischensumme zwischensummen zwischenbetrag teil teilbetrag "
+    "teilsumme teilzahlung "
     "discount discounts remise remises descuento descuentos sconto sconti "
-    "deposit deposits pfand acompte caution anticipo fianza deposito acconto cauzione "
-    "fee fees frais comisión commissione commissioni "
-    "shipping envío spedizione porto tip trinkgeld "
+    "deposit deposits depósitos depositi pfand pfandbetrag acompte acomptes caution anticipo anticipi "
+    "fianza fianzas deposito acconto cauzione cauzioni "
+    "fee fees frais comisión comisiones commissione commissioni "
+    "shipping envío spedizione porto portokosten tip tips trinkgeld "
     "保証金 敷金 手付金"
 )
-# Also found inside a word ("Versandgebühr", "消費税額"). They only exclude: at worst a field is missed.
+# Also found inside a word ("Versandgebühr", "消費税額"), to exclude a field only.
 _TAX_STEMS = _vocabulary("steuer mwst 消費税 税額")
 _PART_STEMS = _vocabulary(
     "netto gebühr gebuehr rabatt kaution anzahlung skonto versand "
     "源泉 税抜 税別 小計 手数料 割引 値引 送料"
 )
+# A left out name with one of these can still be the total ("Total incl. 20% VAT", "Total with tax").
+_MAY_BE_TOTAL = _INCLUDING | _vocabulary(
+    "with after plus mit nach einschl einschließlich enthalten avec après comprises con comprensivo"
+)
+_MAY_BE_TOTAL_STEMS = ("込", "内税", "外税")
+
+
+def _may_be_total(name: str) -> bool:
+    return not _MAY_BE_TOTAL.isdisjoint(_words(name)) or any(stem in name for stem in _MAY_BE_TOTAL_STEMS)
 
 
 def _is_part(words: Sequence[str]) -> bool:
@@ -131,10 +142,12 @@ def select_fields(definitions: Sequence[Mapping[str, Any]], chosen_ids: Sequence
     if named:
         # Monetary fields first; the sort keeps the ID order within both groups.
         return AmountFields("detected", tuple(sorted(named, key=lambda f: f.data_type != "monetary")))
-    monetary = tuple(f for f in known.values() if f.data_type == "monetary" and not _is_part(_words(f.name)))
-    if len(monetary) == 1:
-        return AmountFields("detected", monetary)
-    return AmountFields("ambiguous" if monetary else "none")
+    monetary = [f for f in known.values() if f.data_type == "monetary"]
+    candidates = tuple(f for f in monetary if not _is_part(_words(f.name)))
+    # If a left out field may be the real total, taking the other one would be a guess.
+    if len(candidates) == 1 and not any(_may_be_total(f.name) for f in monetary if f not in candidates):
+        return AmountFields("detected", candidates)
+    return AmountFields("ambiguous" if candidates else "none")
 
 
 def document_amount(custom_fields: Sequence[Mapping[str, Any]], fields: Sequence[AmountField]) -> Reading:

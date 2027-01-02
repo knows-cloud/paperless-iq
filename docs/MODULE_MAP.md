@@ -28,7 +28,7 @@ Lines: 1. Public: none
 
 Which custom fields hold the amount: chosen in the settings or detected by name (D-77).
 
-Lines: 150. Public: `AmountField`, `AmountFields`, `select_fields()`, `document_amount()`
+Lines: 163. Public: `AmountField`, `AmountFields`, `select_fields()`, `document_amount()`
 
 ## `backend/amounts/router.py`
 

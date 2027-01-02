@@ -262,7 +262,7 @@ Nothing in Discovery uses the amounts yet; this setting prepares sums over docum
 
 1. `monetary` fields whose name means a total (Amount, Total, Invoice amount, Gross, Betrag, Gesamtbetrag, Rechnungsbetrag, Summe, Brutto and the French, Spanish, Italian and Japanese words),
 2. and `float`, `integer` and `string` fields with such a name,
-3. only without any of these: the `monetary` field, if there is exactly one.
+3. only without any of these: the `monetary` field, if there is exactly one that does not mean a part. Not if a left-out `monetary` name may still be the total ("Total incl. 20% VAT"): then the field has to be chosen.
 
 Every word of a name must be known, so "Gross weight" is not taken. Names that mean a part (tax, VAT, net, discount, deposit, fee …) are never detected. With several monetary fields and no telling name nothing is detected: choose the field. A chosen field that was deleted in Paperless is ignored and shown; if none is left, there is no amount field, detection does not take over.
 

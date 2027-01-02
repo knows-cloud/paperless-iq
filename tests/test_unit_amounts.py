@@ -84,10 +84,37 @@ def test_total_names_in_all_ui_languages(name: str) -> None:
         # The tax that is included, not the total that includes it.
         "Included VAT amount", "VAT amount included", "Tax amount included", "Amount of VAT included",
         "VAT included in total", "Included tax (total)", "Montant de la TVA incluse", "Importe del IVA incluido",
+        "Incl. VAT", "Incl. VAT amount", "Total included VAT",
+        "Subtotals", "Zwischensummen", "Teilsumme", "Teilzahlung", "Portokosten", "Pfandbetrag", "Tips", "Acomptes",
+        "Anticipi", "Depositi", "Depósitos", "Fianzas", "Comisiones", "Cauzioni", "税金", "内税", "外税",
     ],
 )
 def test_part_names_are_never_detected(name: str) -> None:
     assert select_fields(_definitions((name, "monetary")), []).state == "none"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Gesamtbetrag inkl. 19% MwSt.", "Betrag inkl. 19 % MwSt", "Total incl. 20% VAT", "Total VAT incl.",
+        "Betrag MwSt. inkl.", "Total incl. all taxes", "Gesamtbetrag (inkl. gesetzl. MwSt.)",
+        "Montant TVA 20% incluse", "Importe IVA 21% incluido", "Totale IVA 22% inclusa", "消費税込金額",
+        "金額（消費税込）", "Total incl. shipping", "Gesamtbetrag inkl. Versand", "Gesamtbetrag inkl. Versandkosten",
+        "Total incl. fees",
+        # Other ways to say that something is included.
+        "Total with VAT", "Total after discount", "Gesamtbetrag mit MwSt.", "Betrag einschl. MwSt.",
+        "Total toutes taxes comprises", "Montant avec TVA", "Total con IVA", "送料込合計", "合計（内税）",
+    ],
+)  # fmt: skip
+def test_left_out_total_does_not_make_another_field_the_only_one(name: str) -> None:
+    selection = select_fields(_definitions((name, "monetary"), ("Restwert", "monetary")), [])
+    assert selection.state == "ambiguous" or [f.id for f in selection.fields] == [1]
+
+
+@pytest.mark.parametrize("name", ["Tax amount", "Steuern"])
+def test_plain_part_leaves_the_other_field_the_only_one(name: str) -> None:
+    selection = select_fields(_definitions((name, "monetary"), ("Restwert", "monetary")), [])
+    assert (selection.state, [f.id for f in selection.fields]) == ("detected", [2])
 
 
 def test_chosen_fields_keep_their_order_and_report_missing_ones() -> None:
